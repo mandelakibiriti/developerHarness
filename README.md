@@ -27,8 +27,27 @@ The harness is a single program. You build it once, then initialise it in each p
 ### Step 2. Build and install
 
 ```sh
-git clone <this repository> && cd devEx_Harness
-go install ./cmd/harness          # installs into $(go env GOPATH)/bin; put that on your PATH
+git clone https://github.com/mandelakibiriti/developerHarness.git && cd developerHarness
+go install ./cmd/harness          # writes the binary to $(go env GOPATH)/bin, usually ~/go/bin
+```
+
+That folder is often not on your PATH, and then `harness` gives `command not found`. Add it once
+(zsh shown; use `~/.bashrc` for bash), then check:
+
+```sh
+echo 'export PATH="$(go env GOPATH)/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+harness                           # prints the usage; "command not found" means PATH is still wrong
+```
+
+**Without installing.** Run it with `go run`, pointing at `cmd/harness` (not the repository root).
+For example, with the harness cloned inside your project:
+
+```sh
+cd ~/code/my-project              # contains developerHarness/
+go work init                      # once; skip if the folder already has a go.work
+go work use developerHarness      # once; without these Go says "go.mod file not found"
+go run ./developerHarness/cmd/harness init
+go run ./developerHarness/cmd/harness up
 ```
 
 To hand binaries to others instead, run `bash scripts/package.sh`. It writes macOS, Linux and
@@ -42,11 +61,11 @@ cp dist/harness-darwin-arm64 /usr/local/bin/harness     # Apple Silicon; darwin-
 
 ```sh
 cd ~/code/my-project
-harness init                      # or: harness init path/to/project --port 4500
+harness init                      # always first: `up` needs the harness.json this writes
 harness doctor                    # optional: reports missing tools, with a fix for each
 ```
 
-`init` writes `harness.json`, `rules/` (chosen from your project's languages), `tracks/`,
+You can also run `harness init path/to/project --port 4500` from anywhere. `init` writes `harness.json`, `rules/` (chosen from your project's languages), `tracks/`,
 `.claude/` skills and hooks, and `.mcp.json`. It never overwrites a file you already have, and
 adds `.harness/` to `.gitignore`. If you already have `.claude/settings.json`, add the harness
 hooks (§6) yourself.
@@ -165,6 +184,9 @@ Known differences:
 
 | Symptom | Fix |
 |---|---|
+| `zsh: command not found: harness` | Put `$(go env GOPATH)/bin` on your PATH (Step 2), or use `go run ./path/to/developerHarness/cmd/harness` |
+| `read harness.json: open harness.json: no such file or directory` | Run `harness init` in this folder first, or `cd` to a project that has one |
+| `stat …/developerHarness/harness: directory not found` | The command is in `cmd/harness`: `go run ./developerHarness/cmd/harness …` |
 | `listen …: is another harness already running?` | `harness down` in that project, or change `listen` in `harness.json` |
 | Model menu says *No working key* | Settings → test the key again |
 | Trail says it failed to start | Read `.harness/logs/trail.log`; check `agent-trail` is on your PATH |
