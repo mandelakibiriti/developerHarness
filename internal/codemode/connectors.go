@@ -253,7 +253,8 @@ func (env Env) Embedder() (graph.Embedder, error) {
 	return graph.NewAPI(base, keys[p.ID], p.EmbedModel, p.EmbedInputType)
 }
 
-type searchResult struct {
+// SearchResult is what a code-graph query returns: ranked file:line hits.
+type SearchResult struct {
 	Mode     string      `json:"mode"`
 	Embedder string      `json:"embedder,omitempty"`
 	Note     string      `json:"note,omitempty"` // why the default fell back to keyword search
@@ -272,30 +273,25 @@ func (env Env) EmbedCache() string {
 	return filepath.Join(env.Root, ".harness", "cache", "graph-embeddings")
 }
 
-func (env Env) graphSearch(ctx context.Context, args map[string]any) (any, error) {
-	q, _ := args["q"].(string)
-	if strings.TrimSpace(q) == "" {
-		return nil, errors.New("q is required")
-	}
-	k, err := intArg(args, "k", defaultHits, 1, maxHits)
-	if err != nil {
-		return nil, err
-	}
-	mode, _ := args["mode"].(string)
+// SearchGraph runs one code-graph query: semantic when embeddings are
+// available, else keyword search, saying why in Note. An explicit mode is
+// honoured or fails loudly. This is the one implementation behind both Code
+// Mode's graph.search connector and the web Graph tab's /api/graph/search.
+func (env Env) SearchGraph(ctx context.Context, q string, k int, mode string) (SearchResult, error) {
 	g, err := env.Graph()
 	if err != nil {
-		return nil, err
+		return SearchResult{}, err
 	}
 	emb, embErr := env.Embedder()
 	if mode != "" { // an explicit mode is honoured or fails loudly
 		if embErr != nil && mode != "lexical" {
-			return nil, embErr
+			return SearchResult{}, embErr
 		}
 		hits, err := g.Find(ctx, q, k, mode, emb, env.EmbedCache())
 		if err != nil {
-			return nil, err
+			return SearchResult{}, err
 		}
-		return searchResult{Mode: mode, Hits: nonNil(hits)}, nil
+		return SearchResult{Mode: mode, Hits: nonNil(hits)}, nil
 	}
 	// Default: semantic when embeddings work, else keyword search, saying why.
 	note := "no embeddings available (the active LLM provider has no embeddings API, or no key is saved); keyword search only"
@@ -309,14 +305,29 @@ func (env Env) graphSearch(ctx context.Context, args map[string]any) (any, error
 		cancel()
 		switch {
 		case err == nil:
-			return searchResult{Mode: "semantic", Embedder: emb.Name(), Hits: nonNil(hits)}, nil
+			return SearchResult{Mode: "semantic", Embedder: emb.Name(), Hits: nonNil(hits)}, nil
 		case errors.Is(ectx.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
 			note = "embeddings still building (later calls resume; `harness graph embed` finishes them now); keyword search only"
 		default:
 			note = "embeddings failed (" + err.Error() + "); keyword search only"
 		}
 	}
-	return searchResult{Mode: "lexical", Note: note, Hits: nonNil(g.Search(q, k))}, nil
+	return SearchResult{Mode: "lexical", Note: note, Hits: nonNil(g.Search(q, k))}, nil
+}
+
+// graphSearch is the graph.search connector: it parses the sandbox args and
+// delegates to SearchGraph.
+func (env Env) graphSearch(ctx context.Context, args map[string]any) (any, error) {
+	q, _ := args["q"].(string)
+	if strings.TrimSpace(q) == "" {
+		return nil, errors.New("q is required")
+	}
+	k, err := intArg(args, "k", defaultHits, 1, maxHits)
+	if err != nil {
+		return nil, err
+	}
+	mode, _ := args["mode"].(string)
+	return env.SearchGraph(ctx, q, k, mode)
 }
 
 func (env Env) graphNeighbors(_ context.Context, args map[string]any) (any, error) {

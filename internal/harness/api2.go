@@ -74,11 +74,13 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 		eff.MaxTokens = llm.DefaultMaxTokens
 	}
 	all := append([]llm.Message{{Role: "system", Content: b.System()}}, msgs...)
+	call := newCallID()
 	// Every model call leaves llm-request then llm-usage or llm-error in the
 	// timeline, so the project log shows what the LLM was asked to do and how it went.
 	rt.log.Append(events.Event{Ev: "llm-request", Tool: "llm", Data: map[string]any{
 		"purpose": purpose, "provider": eff.Provider, "model": eff.Model, "messages": len(msgs),
 		"prompt_chars": promptChars(all), "max_tokens": eff.MaxTokens, "preview": lastUserPreview(msgs),
+		"call": call,
 	}})
 	start := time.Now()
 	reply, usage, err := llm.New(eff).Chat(ctx, all)
@@ -87,6 +89,7 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 		rt.log.Append(events.Event{Ev: "llm-error", Tool: "llm", Data: map[string]any{
 			"purpose": purpose, "provider": eff.Provider, "model": eff.Model, "duration_ms": ms,
 			"cancelled": errors.Is(ctx.Err(), context.Canceled), "error": err.Error(),
+			"call": call,
 		}})
 		return "", err
 	}
@@ -95,12 +98,20 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 		"prompt_tokens": usage.PromptTokens, "completion_tokens": usage.CompletionTokens,
 		"duration_ms": ms, "reply_chars": len(reply),
 		"harness_version": b.Version,
+		"call": call,
 	}})
 	if usd, ok := eff.CostUSD(usage); ok {
 		rt.log.Append(events.Event{Ev: "cost", Tool: "llm", Data: map[string]any{
 			"amount": usd, "currency": "USD", "feature": purpose, "harness_version": b.Version,
 		}})
 	}
+	// Persist the full request/response so the Trail can expand a call into the
+	// whole conversation. Best-effort: a full disk must not fail the chat.
+	_ = rt.saveTranscript(transcriptRecord{
+		Call: call, T: time.Now().UTC().Format(time.RFC3339),
+		Purpose: purpose, Provider: eff.Provider, Model: eff.Model, Mode: creq.Mode,
+		Messages: msgs, Reply: reply,
+	})
 	return reply, nil
 }
 

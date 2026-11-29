@@ -51,6 +51,19 @@ func TestCompileRepo(t *testing.T) {
 	}
 }
 
+// TestGraphModeCompiles checks the graph chat mode loads its grounding prompt
+// (file:line citation instruction) from the embedded defaults.
+func TestGraphModeCompiles(t *testing.T) {
+	c := &Compiler{Root: t.TempDir(), Defaults: harnessctx.FS}
+	b, err := c.Compile(Request{Mode: "graph"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Prefix, "file:line") {
+		t.Fatalf("graph mode missing file:line grounding instruction: %q", b.Prefix)
+	}
+}
+
 func TestEmbeddedDefaultsAndOverride(t *testing.T) {
 	root := t.TempDir()
 	c := &Compiler{Root: root, Defaults: harnessctx.FS}
