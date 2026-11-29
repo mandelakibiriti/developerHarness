@@ -50,6 +50,7 @@ type dayAgg struct {
 
 type callRecord struct {
 	T                string `json:"t"`
+	Call             string `json:"call,omitempty"`
 	Status           string `json:"status"` // ok | error | cancelled
 	Purpose          string `json:"purpose"`
 	Provider         string `json:"provider"`

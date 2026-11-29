@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DevEx Harness</title>
   <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="vendor/codemirror/lib/codemirror.min.css">
+  <link rel="stylesheet" href="vendor/codemirror/theme/dracula.min.css">
   <script>
     // Set theme before first paint to avoid a flash: saved choice, else OS preference.
     document.documentElement.dataset.theme = localStorage.getItem("theme") ||
@@ -86,6 +88,13 @@
       <section id="pane-evals" class="pane" hidden></section>
     </main>
   </div>
+  <script src="vendor/codemirror/lib/codemirror.min.js"></script>
+  <script src="vendor/codemirror/addon/selection/active-line.min.js"></script>
+  <script src="vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
+  <script src="vendor/codemirror/addon/edit/closebrackets.min.js"></script>
+  <script src="vendor/codemirror/mode/go/go.min.js"></script>
+  <script src="vendor/codemirror/mode/python/python.min.js"></script>
+  <script src="vendor/codemirror/mode/javascript/javascript.min.js"></script>
   <script src="shell.js"></script>
   <script src="filetree.js"></script>
   <script src="explorer.js"></script>

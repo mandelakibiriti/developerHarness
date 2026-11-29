@@ -38,7 +38,7 @@ const lessonsPerTurn = 5
 
 // Request selects what to compile.
 type Request struct {
-	Mode   string `json:"mode"`   // architect | build | explain | "" (general)
+	Mode   string `json:"mode"`   // architect | build | explain | graph | "" (general)
 	Level  string `json:"level"`  // beginner | intermediate | advanced
 	Domain string `json:"domain"` // lessons file; "" means "general"
 }

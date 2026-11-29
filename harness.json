@@ -101,7 +101,7 @@
       "env": {
         "TT_ANONYMOUS_STATS": "0"
       },
-      "health": "http://127.0.0.1:4403/",
+      "health": "http://127.0.0.1:13000/",
       "id": "spend",
       "note": "telemetry-off key name NEEDS VERIFICATION; on by default upstream",
       "profile": "observe",

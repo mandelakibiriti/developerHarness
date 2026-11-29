@@ -1,7 +1,9 @@
 // Explorer: agent chat (left) | code editor (right), run console across the bottom.
 // The chat sees the editor buffer with each turn (only when it changed), so the
 // agent can guide, confirm the code will work, or suggest a better approach.
-// Uses globals from shell.js: el, fetchJSON, buildChat, state.
+// The editor is CodeMirror 5 (vendored in web/vendor/codemirror): syntax
+// highlighting, line numbers, active-line highlight, bracket matching, and a
+// light/dark theme toggle. Uses globals from shell.js: el, fetchJSON, buildChat, state.
 (function () {
   'use strict';
 
@@ -12,6 +14,10 @@
   };
   const EXT_LANG = { go: 'go', py: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript' };
   const MAX_CTX_CHARS = 12000; // keep chat context bounded for large files
+
+  // CodeMirror themes: "default" ships in the core css; "dracula" is vendored.
+  const DARK_THEME = 'dracula';
+  const LIGHT_THEME = 'default';
 
   let api = null; // set by init; window.Explorer.open forwards to it
 
@@ -28,41 +34,32 @@
     return { card: c, head };
   }
 
+  // buildEditor creates the CodeMirror instance with a plain value getter/setter
+  // and a scrollToLine helper, so the rest of the module is editor-agnostic.
   function buildEditor() {
     const wrap = el('div', 'editor mono');
-    const gutter = el('pre', 'gutter', '1');
-    gutter.setAttribute('aria-hidden', 'true');
     const ta = el('textarea', '', '');
-    ta.spellcheck = false;
     ta.setAttribute('aria-label', 'Code editor');
-    wrap.appendChild(gutter);
     wrap.appendChild(ta);
-
-    function syncGutter() {
-      const lines = ta.value.split('\n').length;
-      let s = '';
-      for (let i = 1; i <= lines; i++) s += i + '\n';
-      gutter.textContent = s;
-      gutter.scrollTop = ta.scrollTop;
-    }
-    ta.addEventListener('input', syncGutter);
-    ta.addEventListener('scroll', () => { gutter.scrollTop = ta.scrollTop; });
-    // Tab inserts a tab; Esc then Tab moves focus on, so keyboard users aren't trapped.
-    let escaped = false;
-    ta.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { escaped = true; return; }
-      const passThrough = escaped || e.key !== 'Tab' || e.shiftKey || e.metaKey || e.ctrlKey;
-      escaped = false;
-      if (passThrough) return;
-      e.preventDefault();
-      ta.setRangeText('\t', ta.selectionStart, ta.selectionEnd, 'end');
-      syncGutter();
+    const cm = CodeMirror.fromTextArea(ta, {
+      lineNumbers: true,
+      styleActiveLine: true,
+      matchBrackets: true,
+      autoCloseBrackets: true,
+      indentUnit: 4,
+      tabSize: 4,
+      lineWrapping: false,
+      theme: LIGHT_THEME,
     });
-
     return {
-      wrap, ta,
-      get value() { return ta.value; },
-      set value(v) { ta.value = v; ta.scrollTop = 0; syncGutter(); },
+      wrap, cm,
+      get value() { return cm.getValue(); },
+      set value(v) { cm.setValue(v); cm.clearHistory(); cm.scrollTo(0, 0); },
+      scrollToLine(line) {
+        cm.setCursor({ line: line - 1, ch: 0 });
+        cm.scrollIntoView({ line: line - 1, ch: 0 }, 80);
+        cm.focus();
+      },
     };
   }
 
@@ -84,12 +81,15 @@
     }
     const resetBtn = el('button', 'btn secondary', 'Reset');
     resetBtn.title = 'Replace the buffer with the starter for this language';
+    const themeBtn = el('button', 'btn secondary', 'Theme: Light');
+    themeBtn.title = 'Toggle the code editor light/dark theme';
     const runBtn = el('button', 'btn', '▶ Run');
     runBtn.title = 'Run (⌘/Ctrl + Enter)';
     ed.head.appendChild(fileLabel);
     ed.head.appendChild(el('span', 'spacer'));
     ed.head.appendChild(langSel);
     ed.head.appendChild(resetBtn);
+    ed.head.appendChild(themeBtn);
     ed.head.appendChild(runBtn);
     const editor = buildEditor();
     ed.card.appendChild(editor.wrap);
@@ -128,6 +128,28 @@
     grid.appendChild(co.card);
     pane.appendChild(grid);
 
+    // ---- editor theme (light/dark) ----
+    // The editor follows the app theme by default; the header toggle overrides
+    // it (persisted in localStorage) so the editor can be light while the shell
+    // is dark, or vice versa.
+    function effectiveTheme() {
+      const o = localStorage.getItem('editor-theme');
+      if (o === 'light' || o === 'dark') return o;
+      return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    }
+    function applyEditorTheme() {
+      const t = effectiveTheme();
+      editor.cm.setOption('theme', t === 'light' ? LIGHT_THEME : DARK_THEME);
+      themeBtn.textContent = t === 'light' ? 'Theme: Light' : 'Theme: Dark';
+    }
+    themeBtn.onclick = () => {
+      localStorage.setItem('editor-theme', effectiveTheme() === 'light' ? 'dark' : 'light');
+      applyEditorTheme();
+    };
+    applyEditorTheme();
+    new MutationObserver(() => { if (!localStorage.getItem('editor-theme')) applyEditorTheme(); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
     // ---- behaviour ----
     async function run() {
       if (runBtn.disabled) return;
@@ -158,6 +180,7 @@
 
     function setLang(lang, withStarter) {
       langSel.value = lang;
+      editor.cm.setOption('mode', lang || null);
       if (withStarter) editor.value = LANGS[lang].starter;
     }
 
@@ -172,10 +195,9 @@
       // swap in the starter only when the buffer is still an untouched starter
       const untouched = Object.values(LANGS).some((l) => l.starter === editor.value) || !editor.value.trim();
       if (untouched) setLang(langSel.value, true);
+      else editor.cm.setOption('mode', langSel.value || null);
     };
-    editor.ta.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); }
-    });
+    editor.cm.setOption('extraKeys', { 'Cmd-Enter': run, 'Ctrl-Enter': run });
     checkBtn.onclick = () => chat.ask(lastRun
       ? 'I ran this code. Does it do what it should, and will it hold up? Point out bugs or edge cases.'
       : 'Will this code work as written? Walk through it and point out any bugs or edge cases before I run it.');
@@ -185,13 +207,15 @@
     setLang('go', true);
 
     api = {
-      open(path, content) {
+      open(path, content, line) {
         fileName = path;
         fileLabel.textContent = path;
         fileLabel.title = path;
         const lang = langFor(path);
         if (lang) langSel.value = lang;
+        editor.cm.setOption('mode', lang || null);
         editor.value = content;
+        if (line > 0) editor.scrollToLine(line);
         lastRun = null;
         status.textContent = lang ? '' : 'Run supports Go, Python and JavaScript';
         status.className = 'run-status';
@@ -201,6 +225,6 @@
 
   window.Explorer = {
     init,
-    open(path, content) { if (api) api.open(path, content); },
+    open(path, content, line) { if (api) api.open(path, content, line); },
   };
 })();

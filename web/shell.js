@@ -278,6 +278,19 @@ function initOverview() {
 
 // ---- chat component ----
 
+// openInExplorer opens a project file in the Explorer tab (switching to it and
+// scrolling to an optional 1-based line). Used by chat "Files:" links.
+async function openInExplorer(path, line) {
+  showPane("explorer");
+  await renderExplorer();
+  try {
+    const d = await fetchJSON("/api/files?path=" + encodeURIComponent(path) + "&mode=read");
+    if (window.Explorer && window.Explorer.open) window.Explorer.open(path, d.content, line || 0);
+  } catch (e) {
+    alert("Could not open " + path + ": " + e.message);
+  }
+}
+
 // contextFn (optional) returns text the agent should see with the next turn, e.g.
 // the editor buffer; it is sent only when it changed, to keep history small.
 function buildChat(mode, contextFn) {
@@ -308,20 +321,51 @@ function buildChat(mode, contextFn) {
     if (!text || send.disabled) return;
     append("user", text);
     send.disabled = true; // before awaiting context, so a second Enter can't double-send
-    const ctx = contextFn ? await contextFn(text) : "";
-    const withCtx = ctx && ctx !== lastCtx ? text + "\n\n" + ctx : text;
-    lastCtx = ctx || lastCtx;
-    history.push({ role: "user", content: withCtx });
-    const bubble = append("assistant", "…");
+    send.textContent = "…";
+    wrap.classList.add("busy");
+    // Show a "Thinking…" indicator immediately, before the (possibly slow)
+    // context fetch and model call, so the user waits instead of re-asking.
+    const bubble = append("assistant", "");
+    const thinking = el("span", "thinking", "");
+    thinking.appendChild(el("span", "thinking-label", "Thinking"));
+    const dots = el("span", "thinking-dots", "");
+    for (let i = 0; i < 3; i++) dots.appendChild(el("span", "dot", ""));
+    thinking.appendChild(dots);
+    bubble.appendChild(thinking);
     try {
+      // contextFn may return a plain string, or { text, sources } where
+      // sources are file references to render as clickable "Files:" links.
+      const ctxResult = contextFn ? await contextFn(text) : "";
+      const ctx = typeof ctxResult === "string" ? ctxResult : (ctxResult && ctxResult.text) || "";
+      const sources = (ctxResult && ctxResult.sources) || [];
+      const withCtx = ctx && ctx !== lastCtx ? text + "\n\n" + ctx : text;
+      lastCtx = ctx || lastCtx;
+      history.push({ role: "user", content: withCtx });
       const d = await sendChat(history, mode, {});
+      bubble.replaceChildren();
       bubble.textContent = d.reply;
+      if (sources.length) {
+        const box = el("div", "chat-sources", "");
+        box.appendChild(el("span", "chat-sources-label", "Files:"));
+        for (const s of sources.slice(0, 20)) {
+          if (!s || !s.file) continue;
+          const a = el("a", "chat-source-link", (s.line ? s.file + ":" + s.line : s.file));
+          a.href = "#";
+          if (s.label) a.title = s.label;
+          a.addEventListener("click", (ev) => { ev.preventDefault(); openInExplorer(s.file, s.line || 0); });
+          box.appendChild(a);
+        }
+        bubble.appendChild(box);
+      }
       history.push({ role: "assistant", content: d.reply });
     } catch (e) {
+      bubble.replaceChildren();
       bubble.textContent = "Error: " + e.message;
       bubble.style.color = "var(--err)";
     } finally {
+      wrap.classList.remove("busy");
       send.disabled = false;
+      send.textContent = "Send";
     }
   }
 
@@ -704,19 +748,25 @@ async function renderGraph() {
   const name = (id) => (byId.get(id) || {}).label || id;
   const describe = (l, id) => (l.source === id ? "→ " + l.relation + " " + name(l.target) : "← " + name(l.source) + " " + l.relation + " this");
 
-  // each question is grounded with the selected node's edges and a `graphify query` traversal
-  const chat = buildChat("general", async (question) => {
-    let ctx = "Codebase knowledge graph (graphify): " + nodes.length + " nodes.";
+  // each question is grounded with the selected node's edges and a code-graph
+  // search (the same file:line index the coding agents use).
+  const chat = buildChat("graph", async (question) => {
+    let ctx = "Codebase knowledge graph: " + nodes.length + " nodes.";
     const n = selected && byId.get(selected);
     if (n) {
       ctx += "\nSelected node: " + n.label + " (" + (n.source_file || "no file") + ")\nConnections:\n" +
         linksOf(n.id).slice(0, 60).map((l) => describe(l, n.id)).join("\n");
     }
+    const q = n ? question + " " + n.label : question;
     try {
-      const d = await fetchJSON("/api/graph/query", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: n ? question + " " + n.label : question }) });
-      ctx += "\nGraph traversal for this question:\n" + d.answer.slice(0, 6000);
-    } catch (e) { /* graphify CLI missing: the node context above still applies */ }
-    return ctx;
+      const d = await fetchJSON("/api/graph/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, k: 12 }) });
+      const hits = (d.hits || []).filter((h) => h.file);
+      ctx += "\nCode-graph matches for this question (" + (d.mode || "lexical") + "):\n" +
+        hits.map((h) => (h.file || "") + (h.line ? ":" + h.line : "") + " — " + (h.label || "")).join("\n");
+      return { text: ctx, sources: hits.map((h) => ({ file: h.file, line: h.line || 0, label: h.label || "" })) };
+    } catch (e) {
+      return { text: ctx, sources: [] }; // no graph built yet: the node context still applies
+    }
   });
   chat.input.placeholder = "Ask about the codebase and its connections… (Enter to send)";
   chat.append("assistant", "Search or click a node, then ask how it connects to the rest of the codebase.");
@@ -874,26 +924,25 @@ async function renderTrail() {
   const card = el("section", "ide-card trail-card");
   const head = el("div", "ide-head");
   const views = el("div", "doc-tabs");
-  const trailBtn = el("button", "doc-tab", "Agent Trail");
+  const callsBtn = el("button", "doc-tab", "Recent LLM calls");
   const liveBtn = el("button", "doc-tab", "Live activity");
-  views.appendChild(trailBtn);
+  views.appendChild(callsBtn);
   views.appendChild(liveBtn);
   head.appendChild(views);
   const sub = el("span", "sub", "");
   head.appendChild(sub);
   head.appendChild(el("span", "spacer"));
   const reload = el("button", "btn secondary", "Reload");
-  const open = el("a", "btn secondary", "Open in new tab ↗");
-  open.target = "_blank";
-  open.rel = "noopener";
-  open.hidden = true;
   head.appendChild(reload);
-  head.appendChild(open);
   card.appendChild(head);
-  const trail = el("div", "trail");
+
+  // The harness's own model calls (chat + generation), newest first — the same
+  // calls that stream into the Overview timeline, persisted and readable here.
+  const calls = el("div", "llm-calls");
+  card.appendChild(calls);
+
   const list = el("ul", "events activity-list");
   list.setAttribute("aria-label", "Activity timeline");
-  card.appendChild(trail);
   card.appendChild(list);
   pane.appendChild(card);
 
@@ -906,67 +955,104 @@ async function renderTrail() {
   activity.render();
   setInterval(() => { if (runningCalls().length) updateActivity(); }, 1000); // elapsed time
 
-  function help(text, command) {
-    const box = el("div", "trail-help");
-    box.appendChild(el("p", "", text));
-    if (command) box.appendChild(el("code", "", command));
-    trail.replaceChildren(box);
+  function fmtTokens(n) {
+    if (n == null) return "0";
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
+    return String(n);
+  }
+  function when(iso) { return iso ? iso.replace("T", " ").replace(/\.\d+Z$/, "") : ""; }
+
+  async function loadCalls() {
+    calls.replaceChildren(el("p", "hint", "Loading calls…"));
+    try {
+      const d = await fetchJSON("/api/llm/calls?limit=200");
+      const cs = (d && d.calls) || [];
+      sub.textContent = "· " + cs.length + " LLM call" + (cs.length === 1 ? "" : "s") + " · newest first";
+      calls.replaceChildren();
+      if (!cs.length) {
+        calls.appendChild(el("p", "hint", "No LLM calls recorded yet. They appear here as you chat or generate in this harness."));
+        return;
+      }
+      for (const c of cs) calls.appendChild(callCard(c));
+    } catch (e) {
+      sub.textContent = "";
+      calls.replaceChildren(el("p", "hint", "Could not load calls: " + e.message));
+    }
   }
 
-  // The harness starts Agent Trail itself, so wait a while for it to come up.
-  let attempt = 0;
-  let tries = 0;
-  async function loadTrail(run) {
-    let app;
-    try {
-      app = ((await fetchJSON("/api/apps")).apps || []).find((a) => a.id === "trail");
-      await loadStatus();
-      // harness.json decides the port when the harness runs Agent Trail itself
-      const own = state.tools.find((t) => t.id === "trail" && t.healthy && t.upstream);
-      if (own) app = { running: true, url: await themedURL(own) };
-    }
-    catch (e) { help("Could not check for Agent Trail: " + e.message); return; }
-    if (run !== attempt) return; // a newer Reload took over
-    if (app && app.running) {
-      open.href = app.url;
-      open.hidden = trail.hidden;
-      sub.textContent = "· sessions from your coding agents";
-      const frame = el("iframe", "trail-frame");
-      frame.title = "Agent Trail sessions";
-      frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups"); // other origin; no top navigation
-      frame.addEventListener("load", () => sendTrailTheme(frame));
-      frame.src = app.url;
-      trail.replaceChildren(frame);
-      return;
-    }
-    const tool = state.tools.find((t) => t.id === "trail");
-    if (!app) return help("Agent Trail is not installed. Install it, then restart the harness:", "npm install -g @camtrik/agent-trail");
-    if (tool && tool.status === "error") return help("Agent Trail failed to start: " + (tool.error || "unknown error") + ". See .harness/logs/trail.log, then restart the harness.");
-    if (!tool) return help("Agent Trail isn't started by this configuration. Start it by hand:", "HOSTNAME=127.0.0.1 agent-trail");
-    if (++tries > 30) return help("Agent Trail did not respond. See .harness/logs/trail.log, then press Reload.");
-    help("Starting Agent Trail…");
-    setTimeout(() => { if (run === attempt) loadTrail(run); }, 2000);
+  function callCard(c) {
+    const cls = "llm-call" + (c.status === "error" ? " llm-call-error" : c.status === "cancelled" ? " llm-call-cancelled" : "");
+    const row = el("div", cls);
+    const clickable = c.call && c.status === "ok";
+    if (clickable) row.classList.add("llm-call-clickable");
+    const h = el("div", "llm-call-head", "");
+    if (c.t) h.appendChild(el("span", "llm-call-time", when(c.t)));
+    if (c.purpose) h.appendChild(el("span", "llm-call-purpose", c.purpose));
+    if (c.status && c.status !== "ok") h.appendChild(el("span", "llm-call-status", c.status));
+    if (clickable) h.appendChild(el("span", "llm-call-expand", "▸"));
+    row.appendChild(h);
+    const meta = el("div", "llm-call-meta", "");
+    meta.appendChild(el("span", "llm-call-model", c.model || c.provider));
+    meta.appendChild(el("span", "", fmtTokens(c.prompt_tokens) + " → " + fmtTokens(c.completion_tokens) + " tok"));
+    if (c.duration_ms) meta.appendChild(el("span", "", "· " + (c.duration_ms / 1000).toFixed(1) + "s"));
+    row.appendChild(meta);
+    if (c.preview) row.appendChild(el("div", "llm-call-preview", c.preview));
+    if (c.error) row.appendChild(el("div", "llm-call-preview llm-call-error-text", c.error));
+    if (clickable) row.onclick = () => toggleTranscript(c, row);
+    return row;
   }
-  const start = () => { tries = 0; loadTrail(++attempt); };
+
+  function toggleTranscript(c, row) {
+    const arrow = row.querySelector(".llm-call-expand");
+    const existing = row.querySelector(".llm-call-transcript");
+    if (existing) { existing.remove(); if (arrow) arrow.textContent = "▸"; return; }
+    const box = el("div", "llm-call-transcript");
+    box.appendChild(el("p", "hint", "Loading conversation…"));
+    row.appendChild(box);
+    if (arrow) arrow.textContent = "▾";
+    fetchJSON("/api/llm/calls/" + encodeURIComponent(c.call)).then((d) => {
+      box.replaceChildren();
+      renderTranscript(box, d);
+    }).catch((e) => {
+      box.replaceChildren(el("p", "hint", "Could not load conversation: " + e.message));
+      if (arrow) arrow.textContent = "▸";
+    });
+  }
+
+  function renderTranscript(box, d) {
+    const msgs = (d && d.messages) || [];
+    for (const m of msgs) {
+      if (!m || !m.content) continue;
+      box.appendChild(transcriptMsg(m.role, m.content));
+    }
+    if (d && d.reply) box.appendChild(transcriptMsg("assistant", d.reply));
+  }
+
+  function transcriptMsg(role, content) {
+    const isUser = role === "user";
+    const wrap = el("div", "transcript-msg transcript-" + (isUser ? "user" : "assistant"));
+    wrap.appendChild(el("div", "transcript-role", isUser ? "You" : "Assistant"));
+    wrap.appendChild(el("div", "transcript-content", content));
+    return wrap;
+  }
 
   function show(view) {
-    const isTrail = view === "trail";
-    trailBtn.classList.toggle("active", isTrail);
-    liveBtn.classList.toggle("active", !isTrail);
-    trailBtn.setAttribute("aria-pressed", String(isTrail));
-    liveBtn.setAttribute("aria-pressed", String(!isTrail));
-    trail.hidden = !isTrail;
-    list.hidden = isTrail;
-    reload.hidden = !isTrail;
-    open.hidden = !isTrail || !open.href;
+    const isCalls = view === "calls";
+    callsBtn.classList.toggle("active", isCalls);
+    liveBtn.classList.toggle("active", !isCalls);
+    callsBtn.setAttribute("aria-pressed", String(isCalls));
+    liveBtn.setAttribute("aria-pressed", String(!isCalls));
+    calls.hidden = !isCalls;
+    list.hidden = isCalls;
+    reload.hidden = !isCalls;
   }
-  new MutationObserver(() => sendTrailTheme(trail.querySelector("iframe")))
-    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  trailBtn.onclick = () => show("trail");
+
+  callsBtn.onclick = () => show("calls");
   liveBtn.onclick = () => show("live");
-  reload.onclick = start;
-  show("trail");
-  start();
+  reload.onclick = loadCalls;
+  show("calls");
+  loadCalls();
 }
 
 // ---- explorer (agent chat | editor; run console below) ----

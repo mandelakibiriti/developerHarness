@@ -42,6 +42,10 @@ const (
 	maxHits       = 30
 )
 
+// defaultEmbedBudget leaves room inside Code Mode's 30 s limit for the keyword
+// fallback; a var so tests can shorten it.
+var defaultEmbedBudget = 15 * time.Second
+
 var problemID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 // HarnessConnectors returns the connectors over the harness and its tools.
@@ -90,7 +94,7 @@ func HarnessConnectors(env Env) []Connector {
 			Params: []Param{
 				{Name: "q", Type: "string", Doc: "question or identifiers, e.g. \"where are budget alerts raised\""},
 				{Name: "k", Type: "number", Optional: true, Doc: fmt.Sprintf("results, default %d, max %d", defaultHits, maxHits)},
-				{Name: "mode", Type: `"hybrid" | "semantic" | "lexical"`, Optional: true, Doc: "default: semantic when embeddings work (local Ollama if configured, else the agent's LLM provider), otherwise lexical with a note; lexical is best for exact identifiers"},
+				{Name: "mode", Type: `"semantic" | "lexical"`, Optional: true, Doc: "default: semantic when embeddings work (local Ollama if configured, else the agent's LLM provider), otherwise lexical with a note; lexical is best for exact identifiers"},
 			},
 			Returns: "{ mode: string; embedder?: string; note?: string; hits: { id: string; label: string; symbol?: string; file?: string; line?: number; doc?: string; community: number; score: number }[] }",
 			Fn:      env.graphSearch,
@@ -224,9 +228,7 @@ func (env Env) trailSearch(ctx context.Context, args map[string]any) (any, error
 }
 
 // Graph loads the code graph.
-func (env Env) Graph() (*graph.Graph, error) { return env.graph() }
-
-func (env Env) graph() (*graph.Graph, error) {
+func (env Env) Graph() (*graph.Graph, error) {
 	return graph.Load(filepath.Join(env.Root, "graphify-out", "graph.json"), env.Root)
 }
 
@@ -251,7 +253,8 @@ func (env Env) Embedder() (graph.Embedder, error) {
 	return graph.NewAPI(base, keys[p.ID], p.EmbedModel, p.EmbedInputType)
 }
 
-type searchResult struct {
+// SearchResult is what a code-graph query returns: ranked file:line hits.
+type SearchResult struct {
 	Mode     string      `json:"mode"`
 	Embedder string      `json:"embedder,omitempty"`
 	Note     string      `json:"note,omitempty"` // why the default fell back to keyword search
@@ -270,6 +273,50 @@ func (env Env) EmbedCache() string {
 	return filepath.Join(env.Root, ".harness", "cache", "graph-embeddings")
 }
 
+// SearchGraph runs one code-graph query: semantic when embeddings are
+// available, else keyword search, saying why in Note. An explicit mode is
+// honoured or fails loudly. This is the one implementation behind both Code
+// Mode's graph.search connector and the web Graph tab's /api/graph/search.
+func (env Env) SearchGraph(ctx context.Context, q string, k int, mode string) (SearchResult, error) {
+	g, err := env.Graph()
+	if err != nil {
+		return SearchResult{}, err
+	}
+	emb, embErr := env.Embedder()
+	if mode != "" { // an explicit mode is honoured or fails loudly
+		if embErr != nil && mode != "lexical" {
+			return SearchResult{}, embErr
+		}
+		hits, err := g.Find(ctx, q, k, mode, emb, env.EmbedCache())
+		if err != nil {
+			return SearchResult{}, err
+		}
+		return SearchResult{Mode: mode, Hits: nonNil(hits)}, nil
+	}
+	// Default: semantic when embeddings work, else keyword search, saying why.
+	note := "no embeddings available (the active LLM provider has no embeddings API, or no key is saved); keyword search only"
+	if embErr != nil {
+		note = "embeddings misconfigured: " + embErr.Error() + "; keyword search only"
+	} else if emb != nil {
+		// Embedding a whole graph can outlast the sandbox; stop early so the fallback
+		// still returns. Finished batches are saved, so later calls resume.
+		ectx, cancel := context.WithTimeout(ctx, defaultEmbedBudget)
+		hits, err := g.Find(ectx, q, k, "semantic", emb, env.EmbedCache())
+		cancel()
+		switch {
+		case err == nil:
+			return SearchResult{Mode: "semantic", Embedder: emb.Name(), Hits: nonNil(hits)}, nil
+		case errors.Is(ectx.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
+			note = "embeddings still building (later calls resume; `harness graph embed` finishes them now); keyword search only"
+		default:
+			note = "embeddings failed (" + err.Error() + "); keyword search only"
+		}
+	}
+	return SearchResult{Mode: "lexical", Note: note, Hits: nonNil(g.Search(q, k))}, nil
+}
+
+// graphSearch is the graph.search connector: it parses the sandbox args and
+// delegates to SearchGraph.
 func (env Env) graphSearch(ctx context.Context, args map[string]any) (any, error) {
 	q, _ := args["q"].(string)
 	if strings.TrimSpace(q) == "" {
@@ -280,33 +327,7 @@ func (env Env) graphSearch(ctx context.Context, args map[string]any) (any, error
 		return nil, err
 	}
 	mode, _ := args["mode"].(string)
-	g, err := env.graph()
-	if err != nil {
-		return nil, err
-	}
-	emb, embErr := env.Embedder()
-	if mode != "" { // an explicit mode is honoured or fails loudly
-		if embErr != nil && mode != "lexical" {
-			return nil, embErr
-		}
-		hits, err := g.Find(ctx, q, k, mode, emb, env.EmbedCache())
-		if err != nil {
-			return nil, err
-		}
-		return searchResult{Mode: mode, Hits: nonNil(hits)}, nil
-	}
-	// Default: semantic when embeddings work (it beat hybrid in every recall run), else keyword search, saying why.
-	note := "no embeddings available (the active LLM provider has no embeddings API, or no key is saved); keyword search only"
-	if embErr != nil {
-		note = "embeddings misconfigured: " + embErr.Error() + "; keyword search only"
-	} else if emb != nil {
-		hits, err := g.Find(ctx, q, k, "semantic", emb, env.EmbedCache())
-		if err == nil {
-			return searchResult{Mode: "semantic", Embedder: emb.Name(), Hits: nonNil(hits)}, nil
-		}
-		note = "embeddings failed (" + err.Error() + "); keyword search only"
-	}
-	return searchResult{Mode: "lexical", Note: note, Hits: nonNil(g.Search(q, k))}, nil
+	return env.SearchGraph(ctx, q, k, mode)
 }
 
 func (env Env) graphNeighbors(_ context.Context, args map[string]any) (any, error) {
@@ -319,7 +340,7 @@ func (env Env) graphNeighbors(_ context.Context, args map[string]any) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	g, err := env.graph()
+	g, err := env.Graph()
 	if err != nil {
 		return nil, err
 	}
