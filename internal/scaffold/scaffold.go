@@ -196,8 +196,12 @@ func Init(dir string, port int) (Result, error) {
 		return res, err
 	}
 
+	var fresh []string // outermost new path of each file written: what git should ignore
 	put := func(rel string, data []byte) error {
 		dst := filepath.Join(dir, filepath.FromSlash(rel))
+		if ig := newPath(dir, rel); ig != "" && !covered(fresh, ig) {
+			fresh = append(fresh, ig)
+		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}
@@ -270,6 +274,18 @@ func Init(dir string, port int) (Result, error) {
 	if err := put("harness.json", append(b, '\n')); err != nil {
 		return res, err
 	}
+	// Everything the harness generated, plus its own checkout and the folders it
+	// fills later, stays out of the project's git history. docs/ is the user's.
+	later := []string{"floorplan/", "graphify-out/"}
+	if clone := harnessClone(dir); clone != "" {
+		later = append(later, clone+"/")
+	}
+	for _, line := range append(fresh, later...) {
+		if err := ignore(filepath.Join(dir, ".gitignore"), line); err != nil {
+			return res, err
+		}
+	}
+
 	return res, register(Project{Path: dir, Port: port})
 }
 
@@ -287,4 +303,50 @@ func ignore(path, line string) error {
 		b = append(b, '\n')
 	}
 	return os.WriteFile(path, append(b, []byte(line+"\n")...), 0o644)
+}
+
+// covered reports whether ig is already ignored by a folder in have.
+func covered(have []string, ig string) bool {
+	for _, h := range have {
+		if h == ig || (strings.HasSuffix(h, "/") && strings.HasPrefix(ig, h)) {
+			return true
+		}
+	}
+	return false
+}
+
+// newPath returns the outermost part of rel that does not exist yet ("tracks/",
+// ".claude/skills/x/", or "harness.json"), or "" when the file already exists.
+func newPath(dir, rel string) string {
+	segs := strings.Split(rel, "/")
+	for i := range segs {
+		if _, err := os.Lstat(filepath.Join(dir, filepath.Join(segs[:i+1]...))); err == nil {
+			continue
+		}
+		out := strings.Join(segs[:i+1], "/")
+		if i < len(segs)-1 {
+			out += "/"
+		}
+		return out
+	}
+	return ""
+}
+
+// harnessClone names a folder inside dir that holds a checkout of the harness
+// itself (a go.mod for this module plus cmd/harness), or "".
+func harnessClone(dir string) string {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		mod, err := os.ReadFile(filepath.Join(dir, e.Name(), "go.mod"))
+		if err != nil || !strings.Contains(string(mod), "module github.com/devex/harness") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, e.Name(), "cmd", "harness")); err == nil {
+			return e.Name()
+		}
+	}
+	return ""
 }

@@ -1046,3 +1046,15 @@ button.btn.destructive { background: var(--err); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
+
+/* @ picker */
+.mention-menu {
+  position: fixed; z-index: 1000; max-height: 220px; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .35); padding: 4px; font-size: 13px;
+}
+.mention-item { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.mention-item.active, .mention-item:hover { background: var(--secondary); }
+.mention-kind { color: var(--muted); font-family: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.mention-empty { padding: 8px; color: var(--muted); }

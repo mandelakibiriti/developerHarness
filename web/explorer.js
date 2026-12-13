@@ -103,7 +103,7 @@
       if (lastRun) ctx += '\nLast run (exit ' + lastRun.exit_code + (lastRun.timed_out ? ', timed out' : '') + '):\n```\n' + lastRun.output.slice(0, 4000) + '\n```';
       return ctx;
     });
-    chat.input.placeholder = 'Ask the agent about your code… (Enter to send)';
+    chat.input.placeholder = 'Ask the agent about your code… (Enter to send, @ to attach files)';
     ch.card.appendChild(chat.wrap);
     chat.append('assistant', 'Write or open code on the right (click a file in the sidebar), run it below, and ask me anything. I can see the editor and the last run output.');
 
