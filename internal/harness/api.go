@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -184,25 +183,18 @@ type docEntry struct {
 
 func (rt *Runtime) handleDocs(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
-	if name != "" && (name != filepath.Base(name) || !strings.HasSuffix(name, ".md") || strings.HasPrefix(name, ".")) {
-		http.Error(w, "name must be a .md file in docs/", http.StatusBadRequest)
-		return
+	if name != "" {
+		c, ok := cleanDocName(name)
+		if !ok {
+			http.Error(w, "name must be a .md file in docs/", http.StatusBadRequest)
+			return
+		}
+		name = filepath.FromSlash(c)
 	}
 	switch {
 	case r.Method == http.MethodGet && name == "":
-		entries, _ := os.ReadDir(rt.docsDir())
-		out := []docEntry{}
-		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
-				continue
-			}
-			if fi, err := e.Info(); err == nil {
-				out = append(out, docEntry{Name: e.Name(), Size: fi.Size()})
-			}
-		}
-		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"files": out, "dir": rt.docsDir()})
+		json.NewEncoder(w).Encode(map[string]any{"files": rt.listDocs(), "dir": rt.docsDir()})
 	case r.Method == http.MethodGet:
 		b, err := os.ReadFile(filepath.Join(rt.docsDir(), name))
 		if err != nil {
@@ -219,11 +211,12 @@ func (rt *Runtime) handleDocs(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if err := os.MkdirAll(rt.docsDir(), 0o755); err != nil {
+		dst := filepath.Join(rt.docsDir(), name)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if err := os.WriteFile(filepath.Join(rt.docsDir(), name), []byte(req.Content), 0o644); err != nil {
+		if err := os.WriteFile(dst, []byte(req.Content), 0o644); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}

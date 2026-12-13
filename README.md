@@ -13,6 +13,26 @@ A local, single-web-view harness that brings six open-source tools together. You
 
 The harness is a single program. You build it once, then initialise it in each project you want it to track.
 
+### Install with an AI agent
+
+Paste this into Claude Code (or another coding agent) from the project you want to track:
+
+````text
+Install the DevEx harness from https://github.com/mandelakibiriti/developerHarness for this project.
+
+1. Check `go version` is 1.26 or newer. If not, stop and tell me.
+2. Clone the repo into a folder next to this project (not inside it) and run
+   `go install ./cmd/harness` there.
+3. If `harness` is not found, add `$(go env GOPATH)/bin` to PATH in my shell profile, then
+   verify `harness` prints its usage.
+4. In THIS project's root run `harness init`, then `harness doctor`. Report any failed check
+   and its fix. Do not install optional tools without asking.
+5. Run `harness up` in the background and tell me the address it prints.
+6. Do not enter API keys. Tell me to add one in Settings.
+Do not overwrite existing files, and do not edit .claude/settings.json: if it already exists,
+tell me which hooks to add.
+````
+
 ### Step 1. Check what you need
 
 | Need | For | Required? |
@@ -146,6 +166,21 @@ harness improve report --base <old> --cand <new> --split test # adopt only if th
 ```
 
 Results appear in the **Evals** tab.
+
+### Step 9. Update a running project
+
+Each project runs the binary you installed, with the web page built into it, so updating means
+rebuilding that binary and restarting. Your `harness.json`, keys, docs and event log are untouched.
+
+```sh
+cd path/to/developerHarness && git pull && go install ./cmd/harness     # new binary
+cd ~/code/my-project && harness down && harness up                      # restart; refresh the browser tab
+```
+
+Using `go run` instead? Just `git pull` and restart. Rules, tracks and skills that `init` already
+wrote are never overwritten, so you keep your edits but also miss upstream changes to them: to take
+one, delete that file from your project and run `harness init` again. Compiled context (`context/`)
+falls back to the built-in defaults, so you get those changes without doing anything.
 
 ### Command reference
 
