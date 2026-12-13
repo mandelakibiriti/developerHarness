@@ -73,7 +73,13 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 	if eff.MaxTokens == 0 {
 		eff.MaxTokens = llm.DefaultMaxTokens
 	}
-	all := append([]llm.Message{{Role: "system", Content: b.System()}}, msgs...)
+	sys := b.System()
+	if creq.Mode == "architect" { // chat, spec and blueprint all work from the project's docs/
+		if dc := rt.docsContext(); dc != "" {
+			sys += "\n\n" + dc
+		}
+	}
+	all := append([]llm.Message{{Role: "system", Content: sys}}, msgs...)
 	call := newCallID()
 	// Every model call leaves llm-request then llm-usage or llm-error in the
 	// timeline, so the project log shows what the LLM was asked to do and how it went.
