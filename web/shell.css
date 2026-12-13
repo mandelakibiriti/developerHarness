@@ -1058,3 +1058,37 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .mention-item.active, .mention-item:hover { background: var(--secondary); }
 .mention-kind { color: var(--muted); font-family: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .mention-empty { padding: 8px; color: var(--muted); }
+
+/* ---- spec: document dropdown + rendered markdown ---- */
+.doc-pick { max-width: 280px; min-width: 0; flex: 0 1 280px; text-overflow: ellipsis; }
+.ide-docs .editor { position: relative; }
+.md-preview { flex: 1; min-width: 0; overflow: auto; padding: 18px 22px; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.md-preview[hidden], .ide-docs .editor textarea[hidden] { display: none; }
+.md-preview > :first-child { margin-top: 0; }
+.md-preview h1, .md-preview h2, .md-preview h3, .md-preview h4 { line-height: 1.25; margin: 1.5em 0 .5em; letter-spacing: -.01em; }
+.md-preview h1 { font-size: 1.6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+.md-preview h2 { font-size: 1.3em; padding-bottom: .25em; border-bottom: 1px solid var(--border); }
+.md-preview h3 { font-size: 1.1em; }
+.md-preview h4 { font-size: 1em; color: var(--muted); }
+.md-preview p, .md-preview ul, .md-preview ol, .md-preview table, .md-preview pre, .md-preview blockquote { margin: 0 0 1em; }
+.md-preview ul, .md-preview ol { padding-left: 1.5em; }
+.md-preview li + li { margin-top: .25em; }
+.md-preview code { font-family: var(--mono, ui-monospace, monospace); font-size: .9em; padding: .15em .4em; border-radius: 4px; background: var(--secondary); }
+.md-preview pre { padding: 12px 14px; border-radius: var(--radius); background: var(--secondary); overflow-x: auto; }
+.md-preview pre code { padding: 0; background: none; }
+.md-preview blockquote { padding: 2px 0 2px 14px; border-left: 3px solid var(--border); color: var(--muted); }
+.md-preview table { border-collapse: collapse; display: block; overflow-x: auto; }
+.md-preview th, .md-preview td { padding: 6px 12px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.md-preview th { background: var(--secondary); font-weight: 600; }
+.md-preview hr { border: 0; border-top: 1px solid var(--border); margin: 1.5em 0; }
+.md-preview a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- map: sub-blueprint breadcrumb + node badge ---- */
+.fp-crumbs { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; flex-wrap: wrap; }
+.fp-crumbs[hidden] { display: none; }
+.fp-crumb { background: none; border: 0; padding: 2px 6px; border-radius: var(--radius); color: var(--muted); cursor: pointer; font: inherit; }
+.fp-crumb:hover { color: var(--fg); background: var(--secondary); }
+.fp-crumb.current { color: var(--fg); font-weight: 600; }
+.fp-crumb-sep { color: var(--muted); }
+.fp-sub { margin-left: auto; font-size: 11px; color: var(--muted); }
+.fp-panel > .btn { margin: 10px 0 4px; width: 100%; }

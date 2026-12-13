@@ -421,10 +421,13 @@ async function renderArchitect() {
   const docCard = el("section", "ide-card");
   const docHead = el("div", "ide-head");
   docHead.appendChild(el("span", "", "Specification"));
-  const docTabs = el("div", "doc-tabs");
-  docTabs.setAttribute("role", "tablist");
-  docHead.appendChild(docTabs);
+  const docPick = el("select", "doc-pick");
+  docPick.setAttribute("aria-label", "Open a document from docs/");
+  docHead.appendChild(docPick);
   docHead.appendChild(el("span", "spacer"));
+  const modeBtn = el("button", "btn secondary", "Edit");
+  modeBtn.title = "Switch between the rendered preview and the markdown source";
+  docHead.appendChild(modeBtn);
   const dirtyLabel = el("span", "sub", "");
   const saveBtn = el("button", "btn", "Save");
   saveBtn.title = "Save (⌘/Ctrl + S)";
@@ -435,6 +438,9 @@ async function renderArchitect() {
   const docTa = el("textarea", "", "");
   docTa.spellcheck = true;
   docTa.setAttribute("aria-label", "Specification markdown");
+  const docView = el("div", "md-preview");
+  docView.setAttribute("aria-label", "Specification preview");
+  docWrap.appendChild(docView);
   docWrap.appendChild(docTa);
   docCard.appendChild(docWrap);
 
@@ -480,17 +486,39 @@ async function renderArchitect() {
   function setStatus(text, cls) { genStatus.textContent = text; genStatus.className = "test-out " + (cls || ""); }
   function updateDirty() { dirtyLabel.textContent = isDirty() ? "Unsaved changes" : ""; saveBtn.disabled = !isDirty(); }
 
+  // folders become groups in the dropdown, so long lists stay navigable
   function renderDocTabs() {
-    docTabs.innerHTML = "";
+    docPick.replaceChildren();
+    const groups = new Map();
     for (const name of docs) {
-      const b = el("button", "doc-tab" + (name === current ? " active" : ""), name.replace(/\.md$/, ""));
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", String(name === current));
-      b.title = "docs/" + name;
-      b.onclick = () => { if (name !== current && confirmDiscard()) openDoc(name); };
-      docTabs.appendChild(b);
+      const i = name.lastIndexOf("/");
+      const dir = i < 0 ? "" : name.slice(0, i);
+      if (!groups.has(dir)) groups.set(dir, dir ? Object.assign(document.createElement("optgroup"), { label: "docs/" + dir }) : docPick);
+      const o = el("option", "", name.slice(i + 1).replace(/\.md$/, ""));
+      o.value = name;
+      o.title = "docs/" + name;
+      groups.get(dir).appendChild(o);
     }
+    for (const g of groups.values()) if (g !== docPick) docPick.appendChild(g);
+    docPick.disabled = !docs.length;
+    docPick.value = current || "";
   }
+  docPick.onchange = () => {
+    if (docPick.value !== current && confirmDiscard()) openDoc(docPick.value);
+    else docPick.value = current || "";
+  };
+
+  // the spec reads as rendered markdown; Edit switches to the source
+  let editing = false;
+  function setEditing(on) {
+    editing = on || !current;
+    docView.innerHTML = window.Markdown ? window.Markdown.render(docTa.value) : "";
+    docView.hidden = editing;
+    docTa.hidden = !editing;
+    modeBtn.textContent = editing ? "Preview" : "Edit";
+    modeBtn.disabled = !current;
+  }
+  modeBtn.onclick = () => setEditing(!editing);
 
   function showEmpty() {
     current = null;
@@ -500,6 +528,7 @@ async function renderArchitect() {
     docTa.placeholder = "No specification yet. Describe what you are building above and click Generate spec.";
     chatSub.textContent = "";
     renderDocTabs();
+    setEditing(true);
     updateDirty();
   }
 
@@ -513,6 +542,7 @@ async function renderArchitect() {
       docTa.scrollTop = 0;
       chatSub.textContent = "· sees docs/" + name;
       renderDocTabs();
+      setEditing(false);
       updateDirty();
     } catch (e) { setStatus("✗ Could not open " + name + ": " + e.message, "err"); }
   }
@@ -638,7 +668,7 @@ async function renderMap() {
   const gen = el("section", "gen-card");
   const genHead = el("div", "gen-head");
   genHead.appendChild(el("span", "gen-title", "Generate blueprint"));
-  genHead.appendChild(el("span", "hint", "Derived from the /docs spec: modules, endpoints, screens and build order → floorplan/plan.json"));
+  genHead.appendChild(el("span", "hint", "Derived from the /docs spec. Each run adds to the blueprint; open a module to grow its own sub-blueprint → floorplan/"));
   gen.appendChild(genHead);
   const row = el("div", "row");
   const goal = el("input", "", "");
@@ -654,13 +684,35 @@ async function renderMap() {
   gen.appendChild(status);
   pane.appendChild(gen);
 
+  // path = component ids from the top blueprint down to the one on screen
+  let path = [];
+  const crumbs = el("nav", "fp-crumbs");
+  crumbs.setAttribute("aria-label", "Blueprint levels");
+  pane.appendChild(crumbs);
   const viz = el("div", "fp");
   pane.appendChild(viz);
+
+  function renderCrumbs() {
+    crumbs.replaceChildren();
+    crumbs.hidden = !path.length;
+    const go = (n) => { path = path.slice(0, n); selected = null; load(); };
+    const root = el("button", "fp-crumb", "Blueprint");
+    root.onclick = () => go(0);
+    crumbs.appendChild(root);
+    path.forEach((id, i) => {
+      crumbs.appendChild(el("span", "fp-crumb-sep", "›"));
+      const b = el("button", "fp-crumb" + (i === path.length - 1 ? " current" : ""), id);
+      b.onclick = () => go(i + 1);
+      crumbs.appendChild(b);
+    });
+    genHead.firstChild.textContent = path.length ? "Generate sub-blueprint for " + path[path.length - 1] : "Generate blueprint";
+    genBtn.textContent = path.length ? "Generate sub-blueprint" : "Generate blueprint";
+  }
 
   // the chat sees the blueprint and whichever module is selected on the map
   let plan = null, selected = null;
   const chat = buildChat("architect", () => plan
-    ? "Floorplan blueprint (floorplan/plan.json):\n```json\n" + JSON.stringify(plan) + "\n```" +
+    ? "Floorplan blueprint" + (path.length ? " for component " + path.join(" › ") : "") + " (floorplan/plan.json):\n```json\n" + JSON.stringify(plan) + "\n```" +
       (selected ? "\nSelected on the map: " + selected.name + " (" + selected.id + ")" : "")
     : "");
   chat.input.placeholder = "Discuss the blueprint: boundaries, build order, risks… (Enter to send, @ to attach files)";
@@ -669,10 +721,15 @@ async function renderMap() {
 
   async function load() {
     try {
-      const d = await fetchJSON("/api/floorplan");
+      renderCrumbs();
+      const d = await fetchJSON("/api/floorplan" + (path.length ? "?parent=" + encodeURIComponent(path.join("/")) : ""));
       if (!d.exists) { plan = null; viz.replaceChildren(el("p", "hint", d.hint || "No blueprint yet. Generate one above.")); return; }
       plan = d.plan;
-      window.Floorplan.render(viz, plan, { onSelect: (n) => { selected = n; } });
+      window.Floorplan.render(viz, plan, {
+        subs: d.subs,
+        onSelect: (n) => { selected = n; },
+        onOpen: (n) => { path = [...path, n.id]; selected = null; load(); },
+      });
     } catch (e) { viz.replaceChildren(el("p", "hint", "Could not load the blueprint: " + e.message)); }
   }
 
@@ -687,10 +744,10 @@ async function renderMap() {
       await fetchJSON("/api/floorplan/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal: goal.value.trim() || "the project", level: state.level, provider: m.provider, model: m.model }),
+        body: JSON.stringify({ goal: goal.value.trim() || "the project", parent: path.join("/"), level: state.level, provider: m.provider, model: m.model }),
       });
       status.className = "test-out ok";
-      status.textContent = "✓ Blueprint written to floorplan/plan.json";
+      status.textContent = "✓ Blueprint updated: new items were added, existing ones kept";
       await load();
     } catch (e) {
       status.className = "test-out err";

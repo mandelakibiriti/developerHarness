@@ -84,6 +84,7 @@
     const m = buildModel(plan);
     if (!m.nodes.length) { container.appendChild(el('p', 'hint', 'The blueprint has no components yet.')); return null; }
     const order = (plan.build_order || []).map((id) => m.byId.get(id)).filter(Boolean);
+    const subs = new Set(opts.subs || []); // components that already own a sub-blueprint
 
     // ---- overview header ----
     const head = el('div', 'fp-head');
@@ -152,6 +153,7 @@
       const top = el('div', 'fp-node-top');
       top.appendChild(el('span', 'fp-kind', node.kind === 'screen' ? 'Screen' : node === m.byId.get(m.api && m.api.id) ? 'API' : 'Module'));
       if (node.step) top.appendChild(el('span', 'fp-step-n', String(node.step)));
+      if (subs.has(node.id)) top.appendChild(el('span', 'fp-sub', '▸ sub'));
       card.appendChild(top);
       card.appendChild(el('div', 'fp-name', node.name));
       card.appendChild(el('div', 'fp-desc', node.description));
@@ -287,6 +289,11 @@
       panel.appendChild(el('h4', 'fp-panel-name', node.name));
       if (node.description) panel.appendChild(el('p', 'fp-panel-desc', node.description));
       if (node.kind === 'module') panel.appendChild(el('code', 'fp-id', node.id));
+      if (node.kind === 'module' && opts.onOpen) {
+        const open = el('button', 'btn', subs.has(node.id) ? 'Open sub-blueprint ▸' : 'Break down into a sub-blueprint ▸');
+        open.onclick = () => opts.onOpen(node);
+        panel.appendChild(open);
+      }
       if (node.deps.length) panel.appendChild(chips(node.kind === 'screen' ? 'Talks to' : 'Depends on', node.deps));
       if (node.usedBy.length) panel.appendChild(chips('Used by', node.usedBy));
       const eps = node.kind === 'screen' ? (plan.endpoints || []).filter((ep) => node.calls.includes(ep.path))
