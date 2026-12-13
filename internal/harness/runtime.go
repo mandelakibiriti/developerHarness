@@ -338,6 +338,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/llm/models", rt.handleLLMModels)
 	mux.HandleFunc("/api/llm/available", rt.handleLLMAvailable)
 	mux.HandleFunc("/api/files", rt.handleFiles)
+	mux.HandleFunc("/api/mentions", rt.handleMentions)
 	mux.HandleFunc("/api/terminal", rt.handleTerminal)
 	mux.HandleFunc("/api/run", rt.handleRun)
 	mux.HandleFunc("/api/apps", rt.handleApps)

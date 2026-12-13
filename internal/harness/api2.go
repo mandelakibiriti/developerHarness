@@ -73,12 +73,7 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 	if eff.MaxTokens == 0 {
 		eff.MaxTokens = llm.DefaultMaxTokens
 	}
-	sys := b.System()
-	if creq.Mode == "architect" { // chat, spec and blueprint all work from the project's docs/
-		if dc := rt.docsContext(); dc != "" {
-			sys += "\n\n" + dc
-		}
-	}
+	sys := strings.TrimSpace(b.System() + "\n\n" + rt.projectContext(creq.Mode, msgs))
 	all := append([]llm.Message{{Role: "system", Content: sys}}, msgs...)
 	call := newCallID()
 	// Every model call leaves llm-request then llm-usage or llm-error in the
@@ -104,7 +99,7 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 		"prompt_tokens": usage.PromptTokens, "completion_tokens": usage.CompletionTokens,
 		"duration_ms": ms, "reply_chars": len(reply),
 		"harness_version": b.Version,
-		"call": call,
+		"call":            call,
 	}})
 	if usd, ok := eff.CostUSD(usage); ok {
 		rt.log.Append(events.Event{Ev: "cost", Tool: "llm", Data: map[string]any{
@@ -341,4 +336,23 @@ func probe(url string) probeResult {
 	}
 	resp.Body.Close()
 	return probeResult{available: resp.StatusCode < 500, status: resp.StatusCode}
+}
+
+// projectContext is the project text a call is grounded in. Files the user
+// @-referenced in the latest message win; otherwise architect-mode calls (chat,
+// spec, blueprint) get the project's docs/ so nothing is invented.
+func (rt *Runtime) projectContext(mode string, msgs []llm.Message) string {
+	last := ""
+	for _, m := range msgs {
+		if m.Role == "user" {
+			last = m.Content
+		}
+	}
+	if refs := rt.mentionedPaths(last); len(refs) > 0 {
+		return rt.mentionContext(refs)
+	}
+	if mode == "architect" {
+		return rt.docsContext()
+	}
+	return ""
 }

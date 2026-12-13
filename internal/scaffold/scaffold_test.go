@@ -68,3 +68,39 @@ func TestInitMakesIndependentWorkingProjects(t *testing.T) {
 		t.Errorf("registry = %v", list)
 	}
 }
+
+func TestInitIgnoresWhatItGenerates(t *testing.T) {
+	t.Setenv("HARNESS_HOME", t.TempDir())
+	dir := t.TempDir()
+	// a harness clone inside the project, and a .claude/ folder the user already owns
+	os.MkdirAll(filepath.Join(dir, "developerHarness", "cmd", "harness"), 0o755)
+	os.WriteFile(filepath.Join(dir, "developerHarness", "go.mod"), []byte("module github.com/devex/harness\n"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+	os.MkdirAll(filepath.Join(dir, ".claude"), 0o755)
+	os.WriteFile(filepath.Join(dir, ".claude", "mine.md"), []byte("x"), 0o644)
+
+	if _, err := Init(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	ig, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	lines := "\n" + string(ig)
+	for _, want := range []string{".harness/", "harness.json", ".mcp.json", "tracks/", "rules/", "floorplan/", "developerHarness/", ".claude/settings.json"} {
+		if !strings.Contains(lines, "\n"+want+"\n") {
+			t.Errorf(".gitignore lacks %q:\n%s", want, ig)
+		}
+	}
+	for _, not := range []string{"docs/", ".claude/"} { // user's own folders stay tracked
+		if strings.Contains(lines, "\n"+not+"\n") {
+			t.Errorf(".gitignore must not contain %q:\n%s", not, ig)
+		}
+	}
+	// one line per new folder, not one per file inside it
+	for _, not := range []string{"rules/go.md", "tracks/beginner.json", ".claude/skills/harness-cycle/"} {
+		if strings.Contains(lines, "\n"+not+"\n") {
+			t.Errorf(".gitignore repeats %q:\n%s", not, ig)
+		}
+	}
+	if _, err := Init(dir, 0); err == nil { // second init refuses, so no duplicate block
+		t.Fatal("second init should fail")
+	}
+}

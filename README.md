@@ -87,7 +87,7 @@ harness doctor                    # optional: reports missing tools, with a fix 
 
 You can also run `harness init path/to/project --port 4500` from anywhere. `init` writes `harness.json`, `rules/` (chosen from your project's languages), `tracks/`,
 `.claude/` skills and hooks, and `.mcp.json`. It never overwrites a file you already have, and
-adds `.harness/` to `.gitignore`. If you already have `.claude/settings.json`, add the harness
+adds what it generated to `.gitignore` (`.harness/`, `harness.json`, `.mcp.json`, `rules/`, `tracks/`, `floorplan/`, `graphify-out/`, a harness checkout inside the project, and only the `.claude/` files it wrote). Your own `docs/` and existing files stay tracked. If you already have `.claude/settings.json`, add the harness
 hooks (§6) yourself.
 
 ### Step 4. Start it
@@ -122,6 +122,12 @@ Set **Skill** in the top bar first: *beginner* means you write the code with hin
 | 5 | **Trail** | Replay your coding agents' sessions; **Live activity** shows the harness timeline | what the agent did |
 | 6 | **Telemetry** | Calls, tokens, time, errors and cost by feature and model | what it cost |
 | 7 | **Evals** | Eval runs and their outcomes, proposed improvements, signals from daily use | whether the harness is improving |
+
+**Attach files with `@`.** In the Architect, Map and Explorer text boxes, type `@` to pick a file or
+folder from the project (arrows and Enter, or click). The harness then reads those files and the
+model answers from them alone, e.g. `Map @docs/spec into a modular monolith`. Without an `@`,
+Architect and Map still read everything under `docs/`, including subfolders. Hidden files, `.env`,
+keys and `node_modules` are never offered or read, and large folders are cut to a size limit.
 
 **Agent Trail's look.** With `"theme": "shadcn"` on the `trail` tool in `harness.json` (new
 projects have it), the Trail tab shows Agent Trail at `http://trail.localhost:<port>/`, where the

@@ -298,7 +298,8 @@ function buildChat(mode, contextFn) {
   const log = el("div", "chat-log");
   const inputWrap = el("div", "chat-input");
   const input = el("textarea", "", "");
-  input.placeholder = "Ask about the architecture, requirements, or next step…";
+  input.placeholder = "Ask about the architecture, requirements, or next step… (@ to attach files)";
+  if (window.Mentions) window.Mentions.attach(input);
   const send = el("button", "btn", "Send");
   const history = [];
   inputWrap.appendChild(input);
@@ -400,7 +401,8 @@ async function renderArchitect() {
   gen.appendChild(genHead);
   const genRow = el("div", "row");
   const goal = el("input", "", "");
-  goal.placeholder = "What are you building? e.g. 'A todo app: web UI + REST API + Postgres'";
+  goal.placeholder = "What are you building? e.g. 'A todo app: web UI + REST API + Postgres' (@ to attach docs)";
+  if (window.Mentions) window.Mentions.attach(goal);
   goal.setAttribute("aria-label", "Project goal");
   const genBtn = el("button", "btn", "Generate spec");
   const stopBtn = el("button", "btn destructive", "■ Stop");
@@ -453,7 +455,7 @@ async function renderArchitect() {
       " (other docs: " + (docs.filter((d) => d !== current).join(", ") || "none") + ")\n\n" +
       docTa.value.slice(0, 16000);
   });
-  chat.input.placeholder = "Discuss the spec: gaps, risks, trade-offs… (Enter to send)";
+  chat.input.placeholder = "Discuss the spec: gaps, risks, trade-offs… (Enter to send, @ to attach files)";
   chatCard.appendChild(chat.wrap);
   chat.append("assistant", "Generate a spec above or open one on the left. I can see the document you have open, so ask me to review it, find gaps, or weigh trade-offs.");
 
@@ -640,7 +642,8 @@ async function renderMap() {
   gen.appendChild(genHead);
   const row = el("div", "row");
   const goal = el("input", "", "");
-  goal.placeholder = "Goal for the blueprint, e.g. 'Modular monolith for the URL shortener spec'";
+  goal.placeholder = "Goal for the blueprint, e.g. 'Map @docs into a modular monolith' (@ to attach files)";
+  if (window.Mentions) window.Mentions.attach(goal);
   goal.setAttribute("aria-label", "Blueprint goal");
   const genBtn = el("button", "btn", "Generate blueprint");
   row.appendChild(goal);
@@ -660,7 +663,7 @@ async function renderMap() {
     ? "Floorplan blueprint (floorplan/plan.json):\n```json\n" + JSON.stringify(plan) + "\n```" +
       (selected ? "\nSelected on the map: " + selected.name + " (" + selected.id + ")" : "")
     : "");
-  chat.input.placeholder = "Discuss the blueprint: boundaries, build order, risks… (Enter to send)";
+  chat.input.placeholder = "Discuss the blueprint: boundaries, build order, risks… (Enter to send, @ to attach files)";
   pane.appendChild(el("p", "pane-title", "Discuss the blueprint"));
   pane.appendChild(chat.wrap);
 
