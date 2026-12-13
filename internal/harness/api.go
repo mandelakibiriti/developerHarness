@@ -359,16 +359,23 @@ func (rt *Runtime) handleFloorplan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	b, err := os.ReadFile(filepath.Join(rt.floorplanDir(), "plan.json"))
+	parent := r.URL.Query().Get("parent")
+	path, err := rt.planFile(parent)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"exists": false, "hint": "Generate a blueprint from the spec, or write floorplan/plan.json."})
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	var v any
-	_ = json.Unmarshal(b, &v)
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"exists": true, "plan": v})
+	plan, ok := readPlan(path)
+	if !ok {
+		hint := "Generate a blueprint from the spec, or write floorplan/plan.json."
+		if parent != "" {
+			hint = "No sub-blueprint for " + parent + " yet. Generate one."
+		}
+		json.NewEncoder(w).Encode(map[string]any{"exists": false, "hint": hint})
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"exists": true, "plan": plan, "subs": rt.subPlans(parent, plan)})
 }
 
 func (rt *Runtime) handleFloorplanGenerate(w http.ResponseWriter, r *http.Request) {
@@ -378,6 +385,7 @@ func (rt *Runtime) handleFloorplanGenerate(w http.ResponseWriter, r *http.Reques
 	}
 	var req struct {
 		Goal     string `json:"goal"`
+		Parent   string `json:"parent"` // component path whose sub-blueprint to grow ("" = top level)
 		Level    string `json:"level"`
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
@@ -386,16 +394,18 @@ func (rt *Runtime) handleFloorplanGenerate(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
+	path, err := rt.planFile(req.Parent)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	if rt.effectiveLLM(req.Provider, req.Model).APIKey == "" {
 		http.Error(w, "no API key configured", http.StatusBadRequest)
 		return
 	}
-	prompt := "Produce a Floorplan blueprint (plan.json) for: " + req.Goal + ".\n" +
-		"Respond with ONLY a JSON object: " +
-		`{"goal":"...","components":[{"id":"...","name":"...","description":"...","depends_on":["..."]}],"endpoints":[{"method":"GET","path":"/v1/...","purpose":"..."}],"screens":[{"id":"...","name":"...","calls":["..."]}],"build_order":["component id first to build first..."]}. ` +
-		"Base it on the docs/ specification if present. Prefer a modular monolith; production-grade and secure-by-design."
+	old, _ := readPlan(path)
 	reply, err := rt.chat(r.Context(), "floorplan-generate", req.Provider, req.Model,
-		compiler.Request{Mode: "architect", Level: req.Level}, []llm.Message{{Role: "user", Content: prompt}})
+		compiler.Request{Mode: "architect", Level: req.Level}, []llm.Message{{Role: "user", Content: rt.blueprintPrompt(req.Goal, req.Parent, old)}})
 	if err != nil {
 		http.Error(w, "generate failed: "+err.Error(), http.StatusBadGateway)
 		return
@@ -405,17 +415,73 @@ func (rt *Runtime) handleFloorplanGenerate(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "could not parse model output as JSON", http.StatusBadGateway)
 		return
 	}
-	if err := os.MkdirAll(rt.floorplanDir(), 0o755); err != nil {
+	var add map[string]any
+	if err := json.Unmarshal(raw, &add); err != nil {
+		http.Error(w, "could not parse model output as JSON", http.StatusBadGateway)
+		return
+	}
+	merged, err := json.MarshalIndent(mergePlan(old, add), "", "  ")
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(path), 0o755)
+	}
+	if err == nil {
+		err = os.WriteFile(path, merged, 0o644)
+	}
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := os.WriteFile(filepath.Join(rt.floorplanDir(), "plan.json"), raw, 0o644); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	rt.log.Append(events.Event{Ev: "floorplan-generated", Data: map[string]any{"goal": req.Goal}})
+	rt.log.Append(events.Event{Ev: "floorplan-generated", Data: map[string]any{"goal": req.Goal, "parent": req.Parent}})
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"written": filepath.Join(rt.floorplanDir(), "plan.json")})
+	json.NewEncoder(w).Encode(map[string]any{"written": path})
+}
+
+// blueprintPrompt asks for additions only, so earlier work is kept. For a
+// sub-blueprint it names the component being broken down.
+func (rt *Runtime) blueprintPrompt(goal, parent string, old map[string]any) string {
+	var b strings.Builder
+	if parent == "" {
+		b.WriteString("Produce a Floorplan blueprint (plan.json) for: " + goal + ".\n")
+	} else {
+		id := parent[strings.LastIndex(parent, "/")+1:]
+		b.WriteString("Produce a sub-blueprint that breaks the component \"" + id + "\" into its own inner components")
+		if d := rt.componentDescription(parent); d != "" {
+			b.WriteString(" (" + d + ")")
+		}
+		b.WriteString(". Focus: " + goal + ".\n")
+	}
+	if ids := idsOf(old); len(ids) > 0 {
+		b.WriteString("A blueprint already exists with these component ids: " + strings.Join(ids, ", ") +
+			". Return ONLY new components, endpoints and screens to add; never repeat or rename existing ids. New components may depend on existing ids.\n")
+	}
+	b.WriteString("Respond with ONLY a JSON object: " +
+		`{"goal":"...","components":[{"id":"...","name":"...","description":"...","depends_on":["..."]}],"endpoints":[{"method":"GET","path":"/v1/...","purpose":"..."}],"screens":[{"id":"...","name":"...","calls":["..."]}],"build_order":["component id first to build first..."]}. ` +
+		"Ids use letters, digits, '-' or '_' only. Base it on the docs/ specification if present. Prefer a modular monolith; production-grade and secure-by-design.")
+	return b.String()
+}
+
+func idsOf(plan map[string]any) []string {
+	var ids []string
+	for _, c := range list(plan, "components") {
+		ids = append(ids, fieldStr(c, "id"))
+	}
+	return ids
+}
+
+// componentDescription finds the description of the component at path in its parent plan.
+func (rt *Runtime) componentDescription(path string) string {
+	i := strings.LastIndex(path, "/")
+	pf, err := rt.planFile(path[:max(i, 0)])
+	if err != nil {
+		return ""
+	}
+	plan, _ := readPlan(pf)
+	for _, c := range list(plan, "components") {
+		if fieldStr(c, "id") == path[i+1:] {
+			return fieldStr(c, "description")
+		}
+	}
+	return ""
 }
 
 // --- /api/graph ---
