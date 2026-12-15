@@ -8,7 +8,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/devex/harness/internal/store"
+	"github.com/devex/harness/store"
 )
 
 var (

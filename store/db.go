@@ -16,7 +16,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite" // pure Go, so the image needs no C toolchain
 
-	pb "github.com/devex/harness/internal/store/storev1"
+	pb "github.com/devex/harness/store/storev1"
 )
 
 // schema is portable across SQLite and Postgres except the auto-increment column.

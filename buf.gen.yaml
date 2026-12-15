@@ -2,8 +2,8 @@
 version: v2
 plugins:
   - local: [go, run, google.golang.org/protobuf/cmd/protoc-gen-go]
-    out: internal/store
-    opt: module=github.com/devex/harness/internal/store
+    out: store
+    opt: module=github.com/devex/harness/store
   - local: [go, run, connectrpc.com/connect/cmd/protoc-gen-connect-go]
-    out: internal/store
-    opt: module=github.com/devex/harness/internal/store
+    out: store
+    opt: module=github.com/devex/harness/store

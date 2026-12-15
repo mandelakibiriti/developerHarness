@@ -9,9 +9,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/devex/harness/internal/store/storetest"
-	pb "github.com/devex/harness/internal/store/storev1"
-	"github.com/devex/harness/internal/store/storev1/storev1connect"
+	"github.com/devex/harness/store/storetest"
+	pb "github.com/devex/harness/store/storev1"
+	"github.com/devex/harness/store/storev1/storev1connect"
 )
 
 const tok = "unit-token-unit-token-unit-token"

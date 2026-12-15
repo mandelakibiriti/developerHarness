@@ -13,8 +13,8 @@ import (
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/events"
 	"github.com/devex/harness/internal/gate"
-	"github.com/devex/harness/internal/store"
-	"github.com/devex/harness/internal/store/storetest"
+	"github.com/devex/harness/store"
+	"github.com/devex/harness/store/storetest"
 )
 
 const token = "test-token-test-token-test-token"
