@@ -18,8 +18,8 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/devex/harness/internal/gate"
-	pb "github.com/devex/harness/internal/store/storev1"
-	"github.com/devex/harness/internal/store/storev1/storev1connect"
+	pb "github.com/devex/harness/store/storev1"
+	"github.com/devex/harness/store/storev1/storev1connect"
 	"github.com/devex/harness/web"
 )
 

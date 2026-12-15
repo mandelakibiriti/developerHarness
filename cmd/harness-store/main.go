@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/devex/harness/internal/store"
+	"github.com/devex/harness/store"
 )
 
 func env(k, def string) string {

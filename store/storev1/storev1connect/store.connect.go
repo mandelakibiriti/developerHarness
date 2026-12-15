@@ -11,7 +11,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	storev1 "github.com/devex/harness/internal/store/storev1"
+	storev1 "github.com/devex/harness/store/storev1"
 	http "net/http"
 	strings "strings"
 )

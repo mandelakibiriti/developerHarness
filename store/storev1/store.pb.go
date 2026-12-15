@@ -1574,7 +1574,7 @@ const file_store_v1_store_proto_rawDesc = "" +
 	"RecordRuns\x12\x1b.store.v1.RecordRunsRequest\x1a\x1c.store.v1.RecordRunsResponse\x12J\n" +
 	"\vGetInsights\x12\x1c.store.v1.GetInsightsRequest\x1a\x1d.store.v1.GetInsightsResponse\x12P\n" +
 	"\rDeleteProject\x12\x1e.store.v1.DeleteProjectRequest\x1a\x1f.store.v1.DeleteProjectResponse\x12M\n" +
-	"\fAllowProject\x12\x1d.store.v1.AllowProjectRequest\x1a\x1e.store.v1.AllowProjectResponseB9Z7github.com/devex/harness/internal/store/storev1;storev1b\x06proto3"
+	"\fAllowProject\x12\x1d.store.v1.AllowProjectRequest\x1a\x1e.store.v1.AllowProjectResponseB0Z.github.com/devex/harness/store/storev1;storev1b\x06proto3"
 
 var (
 	file_store_v1_store_proto_rawDescOnce sync.Once

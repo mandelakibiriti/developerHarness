@@ -7,7 +7,7 @@ import (
 
 	"github.com/devex/harness/internal/gate"
 	"github.com/devex/harness/internal/improve"
-	pb "github.com/devex/harness/internal/store/storev1"
+	pb "github.com/devex/harness/store/storev1"
 )
 
 const (

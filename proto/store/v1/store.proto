@@ -5,7 +5,7 @@ syntax = "proto3";
 // It never holds source code or command output.
 package store.v1;
 
-option go_package = "github.com/devex/harness/internal/store/storev1;storev1";
+option go_package = "github.com/devex/harness/store/storev1;storev1";
 
 service StandardsService {
   // Publish records a project's standards as a new revision, or returns the

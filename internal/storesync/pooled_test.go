@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	pb "github.com/devex/harness/internal/store/storev1"
+	pb "github.com/devex/harness/store/storev1"
 )
 
 func ver(v string, projects, runs, passed int32, score, secs float64) *pb.VersionInsight {

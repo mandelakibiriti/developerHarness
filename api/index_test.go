@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/devex/harness/internal/store/storetest"
+	"github.com/devex/harness/store/storetest"
 )
 
 func TestHandlerServesTheStoreFromTheEnvironment(t *testing.T) {
