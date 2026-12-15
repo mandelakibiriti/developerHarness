@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/proc"
@@ -23,6 +26,8 @@ func cmdStore(args []string) {
 	}
 	fs := flag.NewFlagSet("store "+args[0], flag.ExitOnError)
 	from := fs.String("from", "", "pull: the project whose gates to propose here")
+	project := fs.String("project", "", "delete, allow: the project to act on")
+	asJSON := fs.Bool("json", false, "insights: print JSON")
 	configPath := fs.String("config", "harness.json", "path to harness.json")
 	fs.Parse(args[1:])
 	cfg, root, _ := gateProject(*configPath)
@@ -42,10 +47,56 @@ func cmdStore(args []string) {
 		got, err := storesync.Pull(ctx, root, cfg, *from)
 		fatal(err)
 		fmt.Printf("proposed %d gate(s) from %s: %s\nreview them with: harness gate approve\n", len(got), *from, strings.Join(got, ", "))
+	case "projects":
+		ps, err := storesync.Projects(ctx, cfg)
+		fatal(err)
+		for _, p := range ps {
+			fmt.Printf("%-30s revision %s, updated %s\n", p.Name, p.Revision, p.UpdatedAt)
+		}
+	case "insights":
+		ins, err := storesync.Insights(ctx, cfg)
+		fatal(err)
+		if *asJSON {
+			b, err := protojson.MarshalOptions{Indent: "  "}.Marshal(ins)
+			fatal(err)
+			fmt.Println(string(b))
+			return
+		}
+		if out := storesync.Render(ins); out != "" {
+			fmt.Print(out)
+		} else {
+			fmt.Printf("nothing yet that %d runs in %d projects support\n", storesync.MinPooledRuns, storesync.MinPooledProjects)
+		}
+	case "delete":
+		storeDelete(ctx, cfg, *project)
+	case "allow":
+		if !isTerminal() {
+			fatal(fmt.Errorf("allowing a deleted project back is a human decision: run this yourself in a terminal"))
+		}
+		fatal(storesync.Allow(ctx, cfg, *project))
+		fmt.Printf("%s may publish again\n", *project)
 	default:
 		usage()
 		os.Exit(2)
 	}
+}
+
+// storeDelete removes a project from the store. It is irreversible, so a person
+// confirms by typing the project's name.
+func storeDelete(ctx context.Context, cfg *config.Config, project string) {
+	if project == "" {
+		fatal(fmt.Errorf("--project <name> is required (see `harness store projects`)"))
+	}
+	if !isTerminal() {
+		fatal(fmt.Errorf("deleting a project is a human decision: run this yourself in a terminal"))
+	}
+	fmt.Printf("This permanently removes %s's rules, gates, verdicts and runs from %s, and blocks it from publishing until `harness store allow`.\n", project, cfg.Store.URL)
+	if ask(bufio.NewReader(os.Stdin), "Type the project name to confirm:") != project {
+		fatal(fmt.Errorf("not confirmed"))
+	}
+	r, err := storesync.Delete(ctx, cfg, project)
+	fatal(err)
+	fmt.Printf("deleted %s: %d revisions, %d verdicts, %d runs\n", project, r.Revisions, r.Verdicts, r.Runs)
 }
 
 func storeStatus(root string, cfg *config.Config) string {

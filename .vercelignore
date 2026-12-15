@@ -1,0 +1,11 @@
+.git
+.harness
+**/node_modules
+innovation-developer-agent-idev
+graphify-out
+floorplan
+imgs
+runs
+docs
+*.db
+.DS_Store

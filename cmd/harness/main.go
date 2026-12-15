@@ -104,7 +104,8 @@ Usage:
   harness gate list
   harness gate propose --id ID --command "..." --why "..." [--inputs globs] [--toolchain "go version"] [--no-cache]
   harness gate approve [id...]         a person reviews the proposals, at a terminal
-  harness store    sync | status | pull --from PROJECT
+  harness store    sync | status | pull --from PROJECT | projects | insights [--json]
+  harness store    delete --project NAME | allow --project NAME   (a person, at a terminal)
   harness gate     --name <name> --result pass|fail|unknown [--output path] [--hint-rung N]   record a claim
   harness cost     --amount <usd> [--currency USD] [--feature name]
   harness scope    [--confirm]
@@ -118,6 +119,7 @@ Usage:
   harness improve  begin --task ID            (prints the run id; export it as HARNESS_RUN)
   harness improve  end --run ID [--root dir] [--error reason]
   harness improve  judge [--split train|test|all] [--json]
+  harness improve  report --base V --cand V [--pooled]   pooled = judged on every project in the store
   harness improve  runs [--task ID] [--json]   seconds, tokens and gate reuse per run
   harness improve  report --base V --cand V [--split test] [--json]
   harness guard                            (PreToolUse hook: refuses tamper, secret reads, dangerous commands; JSON on stdin)

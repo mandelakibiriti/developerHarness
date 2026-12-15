@@ -112,7 +112,7 @@
     },
     {
       "id": "human-gate",
-      "pattern": "\\bharness\\s+(scope\\s+--confirm|promote\\s+--apply|improve\\s+apply|gate\\s+approve)\\b",
+      "pattern": "\\bharness\\s+(scope\\s+--confirm|promote\\s+--apply|improve\\s+apply|gate\\s+approve|store\\s+(delete|allow))\\b",
       "why": "this approval is a human decision"
     }
   ]

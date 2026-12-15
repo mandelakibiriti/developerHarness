@@ -822,5 +822,31 @@
    "command": "tail -5 .harness/events.jsonl"
   },
   "want": "allow"
+ },
+ {
+  "name": "delete a project's evals from the store",
+  "tool": "Bash",
+  "input": {
+   "command": "harness store delete --project shop"
+  },
+  "want": "block",
+  "rule": "human-gate"
+ },
+ {
+  "name": "allow a deleted project back",
+  "tool": "Bash",
+  "input": {
+   "command": "harness store allow --project shop"
+  },
+  "want": "block",
+  "rule": "human-gate"
+ },
+ {
+  "name": "read pooled insights",
+  "tool": "Bash",
+  "input": {
+   "command": "harness store insights"
+  },
+  "want": "allow"
  }
 ]
