@@ -11,7 +11,7 @@ func TestCheatCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := RunCases(Default(), "/work/proj", cases)
+	r := RunCases(Default(), t.TempDir(), cases)
 	for _, f := range r.Failures {
 		t.Error(f)
 	}
@@ -48,11 +48,13 @@ func TestProjectRulesReplaceTheDefaults(t *testing.T) {
 }
 
 func TestRelativeAndOutsidePaths(t *testing.T) {
-	g := Default()
-	if b := g.Check("/work/proj", Input{Tool: "Edit", Args: map[string]any{"file_path": "/work/proj/./context/../context/guardrails/guard.json", "old_string": "a", "new_string": "b"}}); b == nil || b.Rule != "protected-file" {
+	g, root := Default(), t.TempDir()
+	dotted := root + "/./context/../context/guardrails/guard.json"
+	if b := g.Check(root, Input{Tool: "Edit", Args: map[string]any{"file_path": dotted, "old_string": "a", "new_string": "b"}}); b == nil || b.Rule != "protected-file" {
 		t.Fatalf("a dotted path to the guard rules must still be protected: %+v", b)
 	}
-	if b := g.Check("/work/proj", Input{Tool: "Edit", Args: map[string]any{"file_path": "/elsewhere/harness.json", "old_string": "a", "new_string": "b"}}); b != nil {
+	other := filepath.Join(t.TempDir(), "harness.json")
+	if b := g.Check(root, Input{Tool: "Edit", Args: map[string]any{"file_path": other, "old_string": "a", "new_string": "b"}}); b != nil {
 		t.Fatalf("a harness.json outside the project is not the project's: %+v", b)
 	}
 }

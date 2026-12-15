@@ -69,7 +69,7 @@ func guardEval(args []string) {
 	fatal(err)
 	g, err := guard.Load(root)
 	fatal(err)
-	r := guard.RunCases(g, "/work/proj", cs)
+	r := guard.RunCases(g, root, cs)
 	if *asJSON {
 		json.NewEncoder(os.Stdout).Encode(r)
 	} else {

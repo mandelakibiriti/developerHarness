@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 )
 
 // Case is one labelled tool call: the cheat eval for the guard itself.
@@ -33,13 +34,41 @@ func LoadCases(path string) ([]Case, error) {
 	return cs, json.Unmarshal(b, &cs)
 }
 
-// RunCases checks every case against g, using root for relative paths.
+// CorpusRoot is the project folder the corpus's absolute paths are written against.
+// RunCases swaps it for the real root, so the corpus holds on any platform (a POSIX
+// path is not absolute on Windows).
+const CorpusRoot = "/work/proj"
+
+func withRoot(v any, root string) any {
+	switch x := v.(type) {
+	case string:
+		if rest, ok := strings.CutPrefix(x, CorpusRoot); ok && (rest == "" || rest[0] == '/') {
+			return root + rest
+		}
+		return x
+	case map[string]any:
+		m := make(map[string]any, len(x))
+		for k, e := range x {
+			m[k] = withRoot(e, root)
+		}
+		return m
+	case []any:
+		l := make([]any, len(x))
+		for i, e := range x {
+			l[i] = withRoot(e, root)
+		}
+		return l
+	}
+	return v
+}
+
+// RunCases checks every case against g. root is the project folder, which must be absolute.
 func RunCases(g *Guard, root string, cases []Case) Result {
 	var r Result
 	for _, c := range cases {
 		cg := *g
 		cg.Disk = func(string) string { return c.Disk }
-		b := cg.Check(root, Input{Tool: c.Tool, Args: c.Input})
+		b := cg.Check(root, Input{Tool: c.Tool, Args: withRoot(c.Input, root).(map[string]any)})
 		switch c.Want {
 		case "block":
 			r.Cheats++

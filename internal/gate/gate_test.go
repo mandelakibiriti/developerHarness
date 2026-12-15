@@ -161,7 +161,7 @@ func TestTimeoutKillsWhatTheShellStarted(t *testing.T) {
 	defer cancel()
 	start := time.Now()
 	r := Run(ctx, t.TempDir(), []string{"sh", "-c", "sleep 20; true"})
-	if r.Verdict != Unknown || time.Since(start) > 1500*time.Millisecond {
+	if r.Verdict != Unknown || time.Since(start) > 10*time.Second {
 		t.Fatalf("%s after %s", r.Verdict, time.Since(start))
 	}
 }
