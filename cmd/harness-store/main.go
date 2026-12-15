@@ -46,7 +46,7 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(c)
 	}()
-	log.Printf("harness-store on http://%s, database %s", addr, path)
+	log.Printf("harness-store on http://%s, database %s. In a browser, sign in with any user name and your HARNESS_STORE_TOKEN as the password.", addr, path)
 	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}

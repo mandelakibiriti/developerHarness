@@ -106,8 +106,8 @@ func authed(token string, next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		if subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
-			h.Set("WWW-Authenticate", `Basic realm="harness store"`)
-			http.Error(w, "missing or wrong token", http.StatusUnauthorized)
+			h.Set("WWW-Authenticate", `Basic realm="harness store: any user name, the password is your HARNESS_STORE_TOKEN"`)
+			http.Error(w, "missing or wrong token: sign in with any user name and your HARNESS_STORE_TOKEN as the password", http.StatusUnauthorized)
 			return
 		}
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'")
