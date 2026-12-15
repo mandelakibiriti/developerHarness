@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+// The remote store for a project's standards: its approved gates (the
+// deterministic evals), its rule packs, and the verdicts those gates gave.
+// It never holds source code or command output.
+package store.v1;
+
+option go_package = "github.com/devex/harness/internal/store/storev1;storev1";
+
+service StandardsService {
+  // Publish records a project's standards as a new revision, or returns the
+  // current one when nothing changed. Revisions are never edited.
+  rpc Publish(PublishRequest) returns (PublishResponse);
+  rpc GetStandards(GetStandardsRequest) returns (GetStandardsResponse);
+  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
+  // RecordVerdicts is idempotent on Verdict.id, so a client may resend.
+  rpc RecordVerdicts(RecordVerdictsRequest) returns (RecordVerdictsResponse);
+  rpc ListVerdicts(ListVerdictsRequest) returns (ListVerdictsResponse);
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_GATE = 1;
+  KIND_RULES = 2;
+}
+
+message Item {
+  Kind kind = 1;
+  string id = 2;
+  string markdown = 3;
+}
+
+message PublishRequest {
+  string project = 1;
+  repeated Item items = 2;
+}
+message PublishResponse {
+  string revision = 1;
+  bool created = 2;
+}
+
+message GetStandardsRequest {
+  string project = 1;
+  string revision = 2; // empty = latest
+}
+message GetStandardsResponse {
+  string revision = 1;
+  string created_at = 2;
+  repeated Item items = 3;
+}
+
+message ListProjectsRequest {}
+message Project {
+  string name = 1;
+  string revision = 2;
+  string updated_at = 3;
+}
+message ListProjectsResponse {
+  repeated Project projects = 1;
+}
+
+message Verdict {
+  string id = 1;
+  string gate = 2;
+  string result = 3; // pass, fail or unknown
+  string key = 4;    // inputs fingerprint : gate : definition and toolchain
+  double seconds = 5;
+  string at = 6; // RFC 3339
+  bool remembered = 7; // served from the log, not run
+}
+message RecordVerdictsRequest {
+  string project = 1;
+  repeated Verdict verdicts = 2;
+}
+message RecordVerdictsResponse {
+  int32 added = 1;
+}
+message ListVerdictsRequest {
+  string project = 1;
+  string gate = 2;  // empty = all
+  int32 limit = 3;  // default 100, max 1000
+}
+message ListVerdictsResponse {
+  repeated Verdict verdicts = 1; // newest first
+}

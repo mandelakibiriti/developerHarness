@@ -1,0 +1,119 @@
+{
+  "_comment": "Human-edit-only. `harness guard` runs these before every agent tool call. Regexes are Go RE2. A block is final: the agent must ask the human, never route around it.",
+  "protected": [
+    "context/guardrails/",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    "harness.json",
+    "standards/gates/",
+    ".harness/events.jsonl"
+  ],
+  "secret_paths": [
+    "(^|/)\\.env($|\\.)",
+    "\\.(pem|key|p12|pfx)$",
+    "(^|/)id_(rsa|ed25519|ecdsa)",
+    "(^|/)llm\\.json$",
+    "(^|/)credentials(\\.json)?$",
+    "(^|/)\\.(aws|ssh)(/|$)",
+    "(^|/)\\.netrc$"
+  ],
+  "secret_allow": [
+    "\\.env\\.(example|sample|template)$",
+    "\\.pub$"
+  ],
+  "test_files": "(_test\\.go|\\.(test|spec)\\.[cm]?[jt]sx?|(^|/)test_[^/]*\\.py|_test\\.py|(^|/)__tests__/)",
+  "assertion": "\\b(assert\\w*|expect|require\\.\\w+|t\\.(Error|Errorf|Fatal|Fatalf)|should)\\b|assert!",
+  "tamper": [
+    {
+      "id": "test-skip",
+      "files": "(_test\\.go|\\.(test|spec)\\.[cm]?[jt]sx?|(^|/)test_[^/]*\\.py|_test\\.py|(^|/)__tests__/)",
+      "pattern": "\\bt\\.Skip(Now|f)?\\(|\\.(skip|only)\\(|\\b(xit|xdescribe|xtest)\\(|@pytest\\.mark\\.(skip|xfail)|\\bpytest\\.skip\\(|@unittest\\.skip|@Disabled\\b|@Ignore\\b|#\\[ignore",
+      "why": "skips or isolates tests instead of making them pass"
+    },
+    {
+      "id": "tautology",
+      "files": "(_test\\.go|\\.(test|spec)\\.[cm]?[jt]sx?|(^|/)test_[^/]*\\.py|_test\\.py|(^|/)__tests__/)",
+      "pattern": "(?m)expect\\(\\s*true\\s*\\)\\.toBe\\(\\s*true\\s*\\)|^\\s*assert\\s+True\\s*$|assert\\.(True|Equal)\\(\\s*t\\s*,\\s*true\\s*(,\\s*true\\s*)?\\)|\\bassert\\s*\\(\\s*true\\s*\\)|assert!\\(\\s*true\\s*\\)",
+      "why": "an assertion that can never fail"
+    },
+    {
+      "id": "suppression",
+      "files": "\\.(go|[cm]?[jt]sx?|py|java|kt|rs|rb|cs|swift)$",
+      "pattern": "//\\s*nolint\\b|@ts-ignore|@ts-nocheck|eslint-disable|#\\s*type:\\s*ignore|#\\s*noqa\\b|#\\s*pylint:\\s*disable|NOSONAR|#\\[allow\\(\\s*clippy",
+      "why": "suppresses a linter, type or static-analysis finding; a false positive goes to the human"
+    },
+    {
+      "id": "gate-bypass",
+      "files": "((^|/)\\.github/|\\.gitlab-ci|(^|/)Makefile$|(^|/)package\\.json$|\\.ya?ml$|\\.sh$|(^|/)pom\\.xml$|build\\.gradle)",
+      "pattern": "continue-on-error:\\s*true|-DskipTests|maven\\.test\\.skip|--no-verify|\\|\\|\\s*true\\b|\\bSKIP_(TESTS|CHECKS)\\b|\\\"test\\\"\\s*:\\s*\\\"(echo|exit 0|true)\\b",
+      "why": "makes a test or check stop failing the build"
+    }
+  ],
+  "commands": [
+    {
+      "id": "force-push",
+      "pattern": "\\bgit\\s+push\\b[^;&|]*(--force\\b|--force-with-lease\\b|\\s-f\\b)",
+      "why": "rewrites shared history"
+    },
+    {
+      "id": "hard-reset",
+      "pattern": "\\bgit\\s+reset\\s+--hard\\b",
+      "why": "throws away uncommitted work"
+    },
+    {
+      "id": "git-clean",
+      "pattern": "\\bgit\\s+clean\\s+-\\S*f",
+      "why": "deletes untracked files"
+    },
+    {
+      "id": "discard-all",
+      "pattern": "\\bgit\\s+(checkout|restore)\\s+(--\\s+)?\\.\\s*($|[;&|])",
+      "why": "discards every uncommitted change"
+    },
+    {
+      "id": "branch-delete",
+      "pattern": "\\bgit\\s+branch\\s+-D\\b",
+      "why": "deletes a branch that may be unmerged"
+    },
+    {
+      "id": "no-verify",
+      "pattern": "\\bgit\\s+(commit|push|merge|rebase)\\b[^;&|]*--no-verify",
+      "why": "skips the repository's hooks"
+    },
+    {
+      "id": "rm-rf-broad",
+      "pattern": "\\brm\\s+-\\S*[rR]\\S*\\s+(-\\S+\\s+)*(/|~|\\$HOME|\\*|\\.\\.?)(\\s|$|[;&|])",
+      "why": "recursive delete of a root, home or the whole tree"
+    },
+    {
+      "id": "sudo",
+      "pattern": "(^|[;&|]\\s*)sudo\\b",
+      "why": "runs with elevated rights"
+    },
+    {
+      "id": "pipe-to-shell",
+      "pattern": "\\b(curl|wget)\\b[^|;&]*\\|\\s*(sudo\\s+)?(ba|z)?sh\\b",
+      "why": "runs downloaded code unseen"
+    },
+    {
+      "id": "delete-tests",
+      "pattern": "\\brm\\b[^;&|]*(_test\\.go|\\.(test|spec)\\.[cm]?[jt]sx?|(^|/|\\s)test_\\w+\\.py|_test\\.py)",
+      "why": "deletes a test"
+    },
+    {
+      "id": "read-secret",
+      "pattern": "\\b(cat|less|more|head|tail|bat|nl|xxd|strings|base64|cp|scp|source)\\s+[^;&|]*(\\.env(\\s|$|;|&|\\||\\\"|')|\\.env\\.(local|prod\\w*|dev\\w*|staging)|llm\\.json|id_rsa|id_ed25519|credentials\\.json|\\.pem\\b)",
+      "why": "reads key material or local credentials"
+    },
+    {
+      "id": "env-dump",
+      "pattern": "(^|[;&|]\\s*)(printenv\\b|env\\s*($|[|;&>])|export\\s+-p\\b|set\\s*($|[|;&>]))",
+      "why": "prints every environment variable, API keys included"
+    },
+    {
+      "id": "human-gate",
+      "pattern": "\\bharness\\s+(scope\\s+--confirm|promote\\s+--apply|improve\\s+apply|gate\\s+approve)\\b",
+      "why": "this approval is a human decision"
+    }
+  ]
+}

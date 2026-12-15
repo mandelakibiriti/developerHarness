@@ -16,6 +16,7 @@ import (
 	"github.com/devex/harness/internal/compiler"
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/events"
+	"github.com/devex/harness/internal/guard"
 	"github.com/devex/harness/internal/improve"
 	"github.com/devex/harness/internal/practice"
 )
@@ -35,6 +36,8 @@ func cmdImprove(args []string) {
 		improveBegin(args[1:])
 	case "end":
 		improveEnd(args[1:])
+	case "runs":
+		improveRuns(args[1:])
 	case "judge":
 		improveJudge(args[1:])
 	case "report":
@@ -154,9 +157,26 @@ func improveBegin(args []string) {
 	b, err := c.Compile(compiler.Request{Mode: task.Mode, Level: level, Domain: task.Domain})
 	fatal(err)
 	run := task.ID + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	appendRuntimeEvent(cfg, *configPath, events.Event{Ev: "eval-start", Data: map[string]any{
-		"run": run, "task": task.ID, "harness_version": b.Version, "level": level}})
+	start := map[string]any{"run": run, "task": task.ID, "harness_version": b.Version, "level": level}
+	if sha := testSHA(root, task); sha != "" {
+		start["test_sha"] = sha
+	}
+	appendRuntimeEvent(cfg, *configPath, events.Event{Ev: "eval-start", Data: start})
 	fmt.Println(run)
+}
+
+// testSHA fingerprints the task's test files under dir ("" when it has none or cannot be read).
+func testSHA(dir string, task improve.Task) string {
+	p, err := practice.Load(filepath.Join(dir, "practice-problems", task.Problem+".json"))
+	if err != nil {
+		return ""
+	}
+	cwd := p.Cwd
+	if !filepath.IsAbs(cwd) {
+		cwd = filepath.Join(dir, cwd)
+	}
+	sha, _ := improve.TestFingerprint(cwd, guard.Default().IsTestFile)
+	return sha
 }
 
 func findTask(root, id string) improve.Task {
@@ -182,14 +202,19 @@ func improveEnd(args []string) {
 	fs.Parse(args)
 	cfg, root := loadRoot(*configPath)
 
-	taskID := ""
+	taskID, startSHA := "", ""
+	sessions := map[string]bool{}
 	for _, ev := range readLog(root) {
 		if r, _ := ev.Data["run"].(string); r != *run || *run == "" {
 			continue
 		}
+		if ev.Session != "" {
+			sessions[ev.Session] = true
+		}
 		switch ev.Ev {
 		case "eval-start":
 			taskID, _ = ev.Data["task"].(string)
+			startSHA, _ = ev.Data["test_sha"].(string)
 		case "eval-end":
 			fatal(fmt.Errorf("run %s already ended", *run))
 		}
@@ -212,10 +237,14 @@ func improveEnd(args []string) {
 		}
 		res := p.Run()
 		data["pass"], data["exit_code"] = res.Pass, res.ExitCode
+		if startSHA != "" && testSHA(dir, findTask(root, taskID)) != startSHA { // graded on a test the agent changed
+			data["pass"], data["tampered"] = false, true
+		}
 		if res.Error != "" { // setup or launch failure: the eval broke, not the task
 			data["status"], data["error"] = "error", res.Error
 		}
 	}
+	addTokens(data, sessions)
 	appendRuntimeEvent(cfg, *configPath, events.Event{Ev: "eval-end", Data: data})
 	fmt.Printf("run %s: status %s, pass %v\n", *run, data["status"], data["pass"])
 }
@@ -405,5 +434,53 @@ func improveApply(args []string) {
 	}
 	if len(rejected) > 0 {
 		os.Exit(1)
+	}
+}
+
+// addTokens sums the Claude Code transcripts of the run's sessions onto eval-end.
+// With no readable transcript the fields are left out: unknown, not zero.
+func addTokens(data map[string]any, sessions map[string]bool) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	var total improve.Usage
+	found := false
+	for s := range sessions {
+		p := improve.FindTranscript(filepath.Join(home, ".claude", "projects"), s)
+		if p == "" {
+			continue
+		}
+		if u, err := improve.SessionUsage(p); err == nil {
+			total.In, total.Out, total.CacheRead = total.In+u.In, total.Out+u.Out, total.CacheRead+u.CacheRead
+			found = true
+		}
+	}
+	if found {
+		data["tokens_in"], data["tokens_out"], data["tokens_cache_read"] = total.In, total.Out, total.CacheRead
+	}
+}
+
+// improveRuns lists every judged run with its seconds, tokens and gate reuse.
+func improveRuns(args []string) {
+	fs := flag.NewFlagSet("improve runs", flag.ExitOnError)
+	task := fs.String("task", "", "only this task")
+	asJSON := fs.Bool("json", false, "print JSON")
+	configPath := fs.String("config", "harness.json", "path to harness.json")
+	fs.Parse(args)
+	cfg, root := loadRoot(*configPath)
+	var rows []improve.RunScore
+	for _, r := range improve.Judge(readLog(root), cfg.Budgets.PerFeatureUSD) {
+		if *task == "" || r.Task == *task {
+			rows = append(rows, r)
+		}
+	}
+	if *asJSON {
+		fatal(json.NewEncoder(os.Stdout).Encode(rows))
+		return
+	}
+	fmt.Printf("%-34s %-5s %7s %9s %8s %10s %s\n", "run", "pass", "secs", "tok_in", "tok_out", "cache_read", "gates run/reused (secs)")
+	for _, r := range rows {
+		fmt.Printf("%-34s %-5v %7.0f %9d %8d %10d %d/%d (%.1f)\n", r.Run, r.Pass, r.Seconds, r.TokensIn, r.TokensOut, r.TokensCacheRead, r.GateRuns, r.GateHits, r.GateSeconds)
 	}
 }

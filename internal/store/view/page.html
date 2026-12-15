@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Project}}{{.Project}} · {{end}}Standards</title>
+<link rel="stylesheet" href="/view.css">
+</head>
+<body>
+<header><a href="/">Standards</a>{{if .Project}} <span>/</span> <strong>{{.Project}}</strong>{{end}}</header>
+<main>
+{{if .Project}}
+<h1>{{.Project}}</h1>
+<p class="meta">Revision <code>{{.Revision}}</code>, published {{.At}}</p>
+
+<section aria-labelledby="gates"><h2 id="gates">Gates</h2>
+{{range .Gates}}
+<article>
+  <h3>{{.ID}} {{if .Stat.Last}}<span class="v {{.Stat.Last}}">{{.Stat.Last}}</span>{{else}}<span class="v">not run yet</span>{{end}}</h3>
+  <pre><code>{{.Command}}</code></pre>
+  <dl>
+    <div><dt>Depends on</dt><dd>{{if .Inputs}}{{range .Inputs}}<code>{{.}}</code> {{end}}{{else}}every file{{end}}</dd></div>
+    {{if .Toolchain}}<div><dt>Toolchain</dt><dd><code>{{.Toolchain}}</code></dd></div>{{end}}
+    {{if not .Cache}}<div><dt>Remembered</dt><dd>never</dd></div>{{end}}
+    <div><dt>History</dt><dd>{{.Stat.Pass}} pass, {{.Stat.Fail}} fail, {{.Stat.Unknown}} unknown, {{.Stat.Reused}} reused</dd></div>
+  </dl>
+  <div class="md">{{.Why}}</div>
+</article>
+{{else}}<p>No gates published.</p>{{end}}
+</section>
+
+<section aria-labelledby="rules"><h2 id="rules">Rules</h2>
+{{range .Rules}}<details><summary>{{.Id}}</summary><div class="md">{{.Markdown}}</div></details>
+{{else}}<p>No rules published.</p>{{end}}
+</section>
+
+<section aria-labelledby="runs"><h2 id="runs">Latest runs</h2>
+{{if .Verdicts}}<div class="scroll"><table>
+<thead><tr><th>When</th><th>Gate</th><th>Verdict</th><th>Seconds</th></tr></thead>
+<tbody>{{range .Verdicts}}<tr><td>{{.At}}</td><td>{{.Gate}}</td><td><span class="v {{.Result}}">{{.Result}}</span></td><td>{{if .Remembered}}reused{{else}}{{printf "%.1f" .Seconds}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>{{else}}<p>No runs yet.</p>{{end}}
+</section>
+{{else}}
+<h1>Projects</h1>
+{{if .Projects}}<ul class="projects">{{range .Projects}}<li><a href="/p/{{.Name}}">{{.Name}}</a><span class="meta">updated {{.UpdatedAt}}</span></li>{{end}}</ul>
+{{else}}<p>Nothing published yet. In a project, set <code>store.url</code> in <code>harness.json</code> and run <code>harness store sync</code>.</p>{{end}}
+{{end}}
+</main>
+<script src="/markdown.js"></script>
+<script src="/view.js"></script>
+</body>
+</html>

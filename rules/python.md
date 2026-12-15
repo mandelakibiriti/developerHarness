@@ -17,7 +17,7 @@ Teach:    Practice problem "find the shared-default bug and fix it".
 ### PY-3  ruff in the gate
 Rule:     `ruff check .` and `ruff format --check .` run before merge.
 Prevents: style and lint drift that turns every review into a formatting argument.
-Detect:   The harness gate records it: `harness gate --name python-lint --result pass`.
+Detect:   A `python-lint` gate (`harness gate propose --id python-lint --command "ruff check . && ruff format --check ." --why …`), then `harness gate run`.
 Teach:    LearnHarness goal "which ruff rules catch real bugs, not just style".
 
 ### PY-4  raise specific exceptions

@@ -5,3 +5,5 @@ graphify-out/
 floorplan/
 docs/
 dist/
+innovation-developer-agent-idev/
+.docerkignore

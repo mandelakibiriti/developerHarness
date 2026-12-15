@@ -1,0 +1,8 @@
+.git
+.harness
+**/node_modules
+innovation-developer-agent-idev
+graphify-out
+imgs
+runs
+*.db

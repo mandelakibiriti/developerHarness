@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,5 +103,68 @@ func TestInitIgnoresWhatItGenerates(t *testing.T) {
 	}
 	if _, err := Init(dir, 0); err == nil { // second init refuses, so no duplicate block
 		t.Fatal("second init should fail")
+	}
+}
+
+func TestInitInstallsTheGuardHook(t *testing.T) {
+	t.Setenv("HARNESS_HOME", t.TempDir())
+	dir := t.TempDir()
+	if _, err := Init(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+	var s struct {
+		Hooks map[string][]struct {
+			Matcher string
+			Hooks   []struct{ Command string }
+		}
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	pre := s.Hooks["PreToolUse"]
+	if len(pre) != 1 || pre[0].Hooks[0].Command != "harness guard" || !strings.Contains(pre[0].Matcher, "Bash") || !strings.Contains(pre[0].Matcher, "Edit") {
+		t.Fatalf("PreToolUse guard hook missing or wrong: %+v", pre)
+	}
+}
+
+func TestInitInstallsTheOpencodeGuardPlugin(t *testing.T) {
+	t.Setenv("HARNESS_HOME", t.TempDir())
+	dir := t.TempDir()
+	if _, err := Init(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ".opencode", "plugins", "harness-guard.js"))
+	if err != nil || !strings.Contains(string(b), "tool.execute.before") || !strings.Contains(string(b), `"guard"`) {
+		t.Fatalf("opencode guard plugin missing or wrong: %v", err)
+	}
+}
+
+func TestUpgradingAnOlderProjectKeepsItsFiles(t *testing.T) {
+	dir := t.TempDir()
+	skill := filepath.Join(dir, ".claude", "skills", "rule-gate", "SKILL.md")
+	os.MkdirAll(filepath.Dir(skill), 0o755)
+	os.WriteFile(skill, []byte("mine"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(`{"model":"x","hooks":{"PreToolUse":[{"matcher":"Bash"}],"Stop":[1]}}`), 0o644)
+	added, err := AddMissingSkills(dir)
+	if err != nil || !contains(added, ".claude/skills/project-standards/SKILL.md") {
+		t.Fatal(added, err)
+	}
+	if b, _ := os.ReadFile(skill); string(b) != "mine" {
+		t.Fatal("overwrote an edited skill")
+	}
+	if HasGuardHook(dir) {
+		t.Fatal("no hook yet")
+	}
+	if err := AddGuardHook(dir); err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Model string
+		Hooks map[string][]any
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+	if err := json.Unmarshal(b, &m); err != nil || !HasGuardHook(dir) || m.Model != "x" || len(m.Hooks["PreToolUse"]) != 2 || len(m.Hooks["Stop"]) != 1 {
+		t.Fatalf("%v %s", err, b)
 	}
 }
