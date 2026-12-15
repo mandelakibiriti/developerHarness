@@ -143,6 +143,7 @@ func lastUserPreview(msgs []llm.Message) string {
 var maxTokensFor = map[string]int{
 	"docs-generate":      16384,
 	"floorplan-generate": 16384,
+	"qe-propose":         16384,
 }
 
 // --- /api/llm/test ---

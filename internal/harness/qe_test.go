@@ -84,3 +84,13 @@ func TestQEProposeNeedsAKeyAndDocs(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A reasoning model spends the default budget thinking and returns nothing, so
+// every whole-document generation must be listed with room to answer.
+func TestGenerationsHaveRoomToAnswer(t *testing.T) {
+	for _, purpose := range []string{"docs-generate", "floorplan-generate", "qe-propose"} {
+		if maxTokensFor[purpose] < 16384 {
+			t.Errorf("%s gets %d tokens", purpose, maxTokensFor[purpose])
+		}
+	}
+}
