@@ -14,6 +14,12 @@ func TestHandlerServesTheStoreFromTheEnvironment(t *testing.T) {
 	t.Setenv("POSTGRES_URL", storetest.DSN(t)) // sqlite unless HARNESS_TEST_PG is set
 	t.Setenv("HARNESS_STORE_TOKEN", "vercel-token-vercel-token-vercel")
 	once, srv, err = sync.Once{}, nil, nil
+	// Windows cannot delete the temp dir while the database file is open.
+	t.Cleanup(func() {
+		if srv != nil {
+			srv.Close()
+		}
+	})
 	get := func(path, token string) int {
 		r := httptest.NewRequest("GET", path, nil)
 		if token != "" {
