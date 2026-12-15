@@ -1092,3 +1092,14 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .fp-crumb-sep { color: var(--muted); }
 .fp-sub { margin-left: auto; font-size: 11px; color: var(--muted); }
 .fp-panel > .btn { margin: 10px 0 4px; width: 100%; }
+
+/* Quality tab */
+.qe-chart { width: 100%; max-width: 760px; height: auto; display: block; }
+.qe-pass { fill: var(--ok); }
+.qe-fail { fill: var(--err); }
+.qe-axis { stroke: var(--muted); stroke-width: 1; opacity: .5; }
+.qe-cov { fill: none; stroke: var(--accent); stroke-width: 2; }
+.qe-covdot { fill: var(--accent); }
+.qe-label { font-size: 10px; fill: var(--muted); }
+.qe-msg:empty { display: none; }
+.qe-msg { margin: 0 0 10px; }

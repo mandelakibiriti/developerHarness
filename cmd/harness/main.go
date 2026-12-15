@@ -62,6 +62,8 @@ func main() {
 		cmdStore(os.Args[2:])
 	case "gate":
 		cmdGate(os.Args[2:])
+	case "qe":
+		cmdQE(os.Args[2:])
 	case "cost":
 		cmdCost(os.Args[2:])
 	case "scope":
@@ -107,6 +109,7 @@ Usage:
   harness store    sync | status | pull --from PROJECT | projects | insights [--json]
   harness store    delete --project NAME | allow --project NAME   (a person, at a terminal)
   harness gate     --name <name> --result pass|fail|unknown [--output path] [--hint-rung N]   record a claim
+  harness qe       run | list   (run the project's Go tests and record them for the Quality tab / list proposed tests)
   harness cost     --amount <usd> [--currency USD] [--feature name]
   harness scope    [--confirm]
   harness practice <problem.json>
