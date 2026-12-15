@@ -29,7 +29,7 @@ Teach:    Practice problem "make a worker pool that shuts down clean under -race
 ### GO-5  -race in the gate
 Rule:     `go vet ./... && go test -race ./...` is the language gate; it must pass before a card is green.
 Prevents: shipping data races that pass in tests but corrupt production under concurrency.
-Detect:   The harness gate command records it: `harness gate --name go-test --result pass`.
+Detect:   `harness gate run go-test`: the harness runs the approved command and records the verdict.
 Teach:    LearnHarness goal "what the race detector actually detects".
 
 ### GO-6  no panic in a library

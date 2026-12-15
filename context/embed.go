@@ -6,5 +6,5 @@ package harnessctx
 
 import "embed"
 
-//go:embed system tools
+//go:embed system tools guardrails
 var FS embed.FS

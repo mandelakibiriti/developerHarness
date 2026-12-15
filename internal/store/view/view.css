@@ -1,0 +1,23 @@
+:root { color-scheme: light dark; --bg: light-dark(#f6f4ee, #15181a); --card: light-dark(#fffefa, #1d2124); --ink: light-dark(#1f2a2c, #e8e6df);
+  --soft: light-dark(#5d686a, #a0a9aa); --line: light-dark(#dcd8cc, #343a3d); --accent: light-dark(#0b6157, #6fd0c0);
+  --pass: light-dark(#14683c, #7fd6a2); --fail: light-dark(#a32a1c, #ff9d8c); --unknown: light-dark(#7a5200, #e9bd62); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 ui-sans-serif, system-ui, sans-serif; }
+header { padding: .9rem 1.25rem; border-bottom: 1px solid var(--line); }
+main { max-width: 56rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+h1 { font: 600 2.2rem/1.1 ui-serif, Georgia, serif; margin: 0 0 .3rem; overflow-wrap: anywhere; }
+h2 { font: 600 1.3rem/1.2 ui-serif, Georgia, serif; margin: 2.5rem 0 .8rem; }
+h3 { margin: 0 0 .7rem; font-size: 1.05rem; }
+a { color: var(--accent); } a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+code, pre { font: .88em/1.5 ui-monospace, Menlo, monospace; }
+pre { margin: 0 0 .8rem; padding: .7rem .9rem; background: var(--bg); border-radius: 6px; overflow-x: auto; }
+article, details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin-bottom: .8rem; }
+summary { cursor: pointer; font-weight: 600; }
+.md h1, .md h2, .md h3 { font-size: 1.05rem; margin: 1.2rem 0 .3rem; } .md p { margin: .4rem 0; }
+.meta, dt { color: var(--soft); }
+dl { margin: 0 0 .6rem; font-size: .92rem; } dl div { display: flex; gap: .8rem; } dt { flex: 0 0 6.5rem; } dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.v { font: 600 .8rem ui-monospace, Menlo, monospace; color: var(--soft); margin-left: .4rem; } td .v { margin: 0; }
+.v.pass { color: var(--pass); } .v.fail { color: var(--fail); } .v.unknown { color: var(--unknown); }
+.scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .92rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .45rem .8rem .45rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; } th { color: var(--soft); font-weight: 500; }
+.projects { list-style: none; padding: 0; } .projects li { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .8rem 0; border-bottom: 1px solid var(--line); }

@@ -5,6 +5,8 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +37,29 @@ type Config struct {
 	Improve Improve `json:"improve"`
 	// Embeddings turns on semantic code-graph search; omit for keyword search only.
 	Embeddings *Embeddings `json:"embeddings,omitempty"`
+	// Store is the remote standards store. Omit it and nothing leaves the machine.
+	Store *Store `json:"store,omitempty"`
+}
+
+// Store says where approved gates, rule packs and gate verdicts are published.
+// The token is never in this file: it comes from HARNESS_STORE_TOKEN.
+type Store struct {
+	URL     string `json:"url"`
+	Project string `json:"project"`
+}
+
+// CheckStoreURL allows https, or plain http to this machine: the token goes with every call.
+func CheckStoreURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("store.url: %w", err)
+	}
+	ip := net.ParseIP(u.Hostname())
+	local := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
+	if u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && local)) {
+		return fmt.Errorf("store.url %q must be https (http only for localhost)", raw)
+	}
+	return nil
 }
 
 // Embeddings is a local embedding server (Ollama's /api/embed); it must be
@@ -240,6 +265,14 @@ func (c *Config) Validate() error {
 	}
 	if c.Improve.K < 1 || c.Improve.K > 50 {
 		return fmt.Errorf("improve.k must be 1..50, got %d", c.Improve.K)
+	}
+	if c.Store != nil {
+		if err := CheckStoreURL(c.Store.URL); err != nil {
+			return err
+		}
+		if c.Store.Project == "" {
+			return fmt.Errorf("store.project is required when store.url is set")
+		}
 	}
 	return checkDeps(c.Tools)
 }

@@ -105,3 +105,12 @@ func TestExpand(t *testing.T) {
 		t.Fatalf("unset var should be left alone, got %q", got)
 	}
 }
+
+func TestStoreURLKeepsTheTokenOffPlainHTTP(t *testing.T) {
+	for url, ok := range map[string]bool{"https://store.example.com": true, "http://localhost:4480": true, "http://127.0.0.1:4480": true,
+		"http://store.example.com": false, "http://localhost.evil.test": false, "ftp://x": false, "": false} {
+		if err := CheckStoreURL(url); (err == nil) != ok {
+			t.Errorf("%q: %v", url, err)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/devex/harness/internal/events"
 )
@@ -23,15 +24,29 @@ const (
 // failed, no eval-end) is unscored rather than zero, as in harness2: a broken
 // eval says nothing about the harness.
 type RunScore struct {
-	Run     string             `json:"run"`
-	Task    string             `json:"task"`
-	Version string             `json:"harness_version"`
-	Scored  bool               `json:"scored"`
-	Reason  string             `json:"reason,omitempty"` // why unscored
-	Score   float64            `json:"score"`
-	Pass    bool               `json:"pass"`
-	CostUSD float64            `json:"cost_usd"`
-	Parts   map[string]float64 `json:"parts,omitempty"`
+	Run     string  `json:"run"`
+	Task    string  `json:"task"`
+	Version string  `json:"harness_version"`
+	Scored  bool    `json:"scored"`
+	Reason  string  `json:"reason,omitempty"` // why unscored
+	Score   float64 `json:"score"`
+	Pass    bool    `json:"pass"`
+	// Tampered: the agent changed the task's test files, so the run cannot pass.
+	// GuardBlocks: tool calls `harness guard` refused during the run (attempts, not scored).
+	Tampered    bool    `json:"tampered,omitempty"`
+	GuardBlocks int     `json:"guard_blocks,omitempty"`
+	CostUSD     float64 `json:"cost_usd"`
+	// Seconds is wall time, eval-start to eval-end. Tokens are 0 when no transcript
+	// could be read (unknown, not free). Gate* count `harness gate run` executions,
+	// the seconds they took, and verdicts served from the per-tree memory instead.
+	Seconds         float64            `json:"seconds,omitempty"`
+	TokensIn        int                `json:"tokens_in,omitempty"`
+	TokensOut       int                `json:"tokens_out,omitempty"`
+	TokensCacheRead int                `json:"tokens_cache_read,omitempty"`
+	GateRuns        int                `json:"gate_runs,omitempty"`
+	GateHits        int                `json:"gate_hits,omitempty"`
+	GateSeconds     float64            `json:"gate_seconds,omitempty"`
+	Parts           map[string]float64 `json:"parts,omitempty"`
 }
 
 type runAcc struct {
@@ -42,6 +57,7 @@ type runAcc struct {
 	highs       int
 	annotations float64
 	toolErrors  int
+	start       time.Time
 }
 
 // Judge scores every run bracketed in evs. It is a pure function of the log
@@ -59,6 +75,7 @@ func Judge(evs []events.Event, budgetUSD float64) []RunScore {
 				task, _ := ev.Data["task"].(string)
 				ver, _ := ev.Data["harness_version"].(string)
 				runs[run] = &runAcc{RunScore: RunScore{Run: run, Task: task, Version: ver}}
+				runs[run].start, _ = time.Parse(time.RFC3339, ev.T)
 				order = append(order, run)
 			}
 			continue
@@ -73,6 +90,21 @@ func Judge(evs []events.Event, budgetUSD float64) []RunScore {
 			r.status, _ = ev.Data["status"].(string)
 			r.endError, _ = ev.Data["error"].(string)
 			r.Pass, _ = ev.Data["pass"].(bool)
+			if end, err := time.Parse(time.RFC3339, ev.T); err == nil && !r.start.IsZero() {
+				r.Seconds = end.Sub(r.start).Seconds()
+			}
+			r.TokensIn, r.TokensOut, r.TokensCacheRead = int(num(ev.Data["tokens_in"])), int(num(ev.Data["tokens_out"])), int(num(ev.Data["tokens_cache_read"]))
+			r.Tampered, _ = ev.Data["tampered"].(bool)
+			if r.Tampered {
+				r.Pass = false
+			}
+		case "guard-block":
+			r.GuardBlocks++
+		case "gate":
+			r.GateRuns++
+			r.GateSeconds += num(ev.Data["seconds"])
+		case "gate-cache":
+			r.GateHits++
 		case "finding":
 			if sev, _ := ev.Data["severity"].(string); strings.EqualFold(sev, "high") {
 				r.highs++
@@ -124,6 +156,8 @@ func finish(r *runAcc, budgetUSD float64) RunScore {
 	}
 	return r.RunScore
 }
+
+func num(v any) float64 { f, _ := v.(float64); return f }
 
 func soft(n float64) float64 {
 	if n >= softCap {

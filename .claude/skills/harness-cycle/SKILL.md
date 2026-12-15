@@ -22,8 +22,10 @@ the shell's timeline shows in order.
 4. **Build** — one card at a time. Beginners write the code (tutor loop);
    intermediate and above, the agent writes and the user reviews every plan/diff.
 5. **Gate** — `plannotator review --gate` plus the language gate
-   (`go vet && go test -race`, `tsc --noEmit && vitest`, …). Record it:
-   `harness gate --name go-test --result pass`.
+   (`go vet && go test -race`, `tsc --noEmit && vitest`, …). Run the project's
+   approved gates: `harness gate run` (exit 0 pass, 1 fail, 3 unknown; unchanged
+   inputs are remembered, so a repeat costs nothing). `unknown` is never green: fix
+   what stopped the check. A missing gate: use the project-standards skill.
 6. **Cost** — check per-feature cost against budget. Record it:
    `harness cost --amount 0.42 --feature login`.
 7. **Secure** — an ARTEX audit scoped to loopback with approval gates on.

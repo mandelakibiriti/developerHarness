@@ -17,7 +17,7 @@ Teach:    Practice problem "change a consuming parameter to a borrow and make it
 ### RS-3  clippy -D warnings
 Rule:     `cargo clippy -- -D warnings` is part of the language gate; no warning survives.
 Prevents: an accumulation of cheap warnings that hide the one real bug.
-Detect:   The harness gate records it: `harness gate --name rust-clippy --result pass`.
+Detect:   `harness gate run rust-test`: the harness runs the approved command and records the verdict.
 Teach:    LearnHarness goal "which clippy lints map to which bug class".
 
 ### RS-4  no unsafe without justification

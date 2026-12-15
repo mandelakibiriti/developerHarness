@@ -27,6 +27,7 @@ import (
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/doctor"
 	"github.com/devex/harness/internal/events"
+	"github.com/devex/harness/internal/gate"
 	"github.com/devex/harness/internal/harness"
 	"github.com/devex/harness/internal/mcp"
 	"github.com/devex/harness/internal/practice"
@@ -55,6 +56,10 @@ func main() {
 		cmdInit(os.Args[2:])
 	case "level":
 		cmdLevel(os.Args[2:])
+	case "setup":
+		cmdSetup(os.Args[2:])
+	case "store":
+		cmdStore(os.Args[2:])
 	case "gate":
 		cmdGate(os.Args[2:])
 	case "cost":
@@ -73,6 +78,8 @@ func main() {
 		cmdImprove(os.Args[2:])
 	case "graph":
 		cmdGraph(os.Args[2:])
+	case "guard":
+		cmdGuard(os.Args[2:])
 	case "projects":
 		cmdProjects()
 	default:
@@ -92,7 +99,13 @@ Usage:
   harness status
   harness doctor   [--profile core|observe|security] [--config path]
   harness level    <beginner|intermediate|advanced>
-  harness gate     --name <name> --result pass|fail [--output path] [--hint-rung N]
+  harness setup    [--scope "..."] [--outcomes "a; b"] [--gate id=command] [--store URL]   scope, rules and gates for this project
+  harness gate run [--fresh] [id...]   run the approved gates (default all); unchanged inputs are remembered
+  harness gate list
+  harness gate propose --id ID --command "..." --why "..." [--inputs globs] [--toolchain "go version"] [--no-cache]
+  harness gate approve [id...]         a person reviews the proposals, at a terminal
+  harness store    sync | status | pull --from PROJECT
+  harness gate     --name <name> --result pass|fail|unknown [--output path] [--hint-rung N]   record a claim
   harness cost     --amount <usd> [--currency USD] [--feature name]
   harness scope    [--confirm]
   harness practice <problem.json>
@@ -105,7 +118,10 @@ Usage:
   harness improve  begin --task ID            (prints the run id; export it as HARNESS_RUN)
   harness improve  end --run ID [--root dir] [--error reason]
   harness improve  judge [--split train|test|all] [--json]
+  harness improve  runs [--task ID] [--json]   seconds, tokens and gate reuse per run
   harness improve  report --base V --cand V [--split test] [--json]
+  harness guard                            (PreToolUse hook: refuses tamper, secret reads, dangerous commands; JSON on stdin)
+  harness guard    eval [--cases file] [--json]   (score the rules on evals/guard-cases.json)
   harness graph    embed | search [--mode lexical|semantic] [--k N] <query> | recall [--queries file] [--k N]
   harness context  compile [--mode architect|build|explain] [--level L] [--domain D] [--out file] [--json]
 `)
@@ -270,6 +286,8 @@ func cmdDoctor(args []string) {
 	if *profile != "" {
 		prof = *profile
 	}
+	root := resolveRoot(cfg, *configPath)
+	fmt.Println(storeStatus(root, cfg))
 	runDoctor(cfg, prof)
 }
 
@@ -299,6 +317,8 @@ func runDoctor(cfg *config.Config, profile string) {
 func cmdInit(args []string) {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	port := fs.Int("port", 0, "port for this project's harness (default: first free from 4400)")
+	var sf setupFlags
+	sf.register(fs)
 	fs.Parse(args)
 	dir := "."
 	if fs.NArg() > 0 {
@@ -315,6 +335,7 @@ func cmdInit(args []string) {
 		if slices.Contains(res.Kept, ".claude/settings.json") {
 			fmt.Println("  note: add the harness hooks to it for live agent activity")
 		}
+		setup(res.Dir, filepath.Join(res.Dir, "harness.json"), sf)
 		fmt.Printf("next: cd %s && harness up    (http://127.0.0.1:%d)\n", res.Dir, res.Port)
 		return
 	}
@@ -396,6 +417,9 @@ func applyLevel(lvl, configPath string) error {
 }
 
 func cmdGate(args []string) {
+	if cmdGateSub(args) {
+		return
+	}
 	fs := flag.NewFlagSet("gate", flag.ExitOnError)
 	name := fs.String("name", "", "gate name (e.g. go-test, api-design)")
 	result := fs.String("result", "", "pass or fail")
@@ -408,11 +432,17 @@ func cmdGate(args []string) {
 		fatal(fmt.Errorf("--name is required"))
 	}
 	r := strings.ToLower(*result)
-	if r != "pass" && r != "fail" {
-		fatal(fmt.Errorf("--result must be pass or fail"))
+	if r != "pass" && r != "fail" && r != "unknown" {
+		fatal(fmt.Errorf("--result must be pass, fail or unknown"))
 	}
-	cfg, err := config.Load(*configPath)
+	cfg, root := loadRoot(*configPath)
+	live, err := gate.List(root, false)
 	fatal(err)
+	for _, d := range live {
+		if d.ID == *name {
+			fatal(fmt.Errorf("%s is a gate the harness runs: use `harness gate run %s`, its result cannot be claimed", d.ID, d.ID))
+		}
+	}
 	ev := events.Event{Ev: "gate", Data: map[string]any{"name": *name, "result": r}}
 	if *output != "" {
 		ev.Data["output"] = *output

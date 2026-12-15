@@ -1,0 +1,9 @@
+# buf generate   (plugins run from source at the versions in go.mod; nothing to install)
+version: v2
+plugins:
+  - local: [go, run, google.golang.org/protobuf/cmd/protoc-gen-go]
+    out: internal/store
+    opt: module=github.com/devex/harness/internal/store
+  - local: [go, run, connectrpc.com/connect/cmd/protoc-gen-connect-go]
+    out: internal/store
+    opt: module=github.com/devex/harness/internal/store

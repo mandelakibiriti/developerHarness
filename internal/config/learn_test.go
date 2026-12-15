@@ -40,6 +40,7 @@ func TestLearnable(t *testing.T) {
 		{".claude/skills/go-tutor/SKILL.md", true},
 		{"context/memory/lessons/go.jsonl", false}, // deny wins over allow
 		{"main.go", false},                         // not in the allow set
+		{"context/guardrails/guard.json", false}, // the guard rules are human-only
 		{"harness.json", false},                    // protected
 		{".harness/events.jsonl", false},           // protected
 		{"evals/tasks/x.json", false},              // protected

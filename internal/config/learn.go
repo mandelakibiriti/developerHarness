@@ -30,12 +30,13 @@ var defaultLearnAllow = []string{
 // parts of the harness whose integrity the judge depends on: editing the test,
 // the task set, or the guardrail file would let a candidate score itself.
 var protectedGlobs = []string{
-	"harness.json",         // guardrails, budgets, and this very manifest
-	".harness/**",          // the event log the judge reads
-	"evals/**",             // the task set and the fixed train/test split
-	"practice-problems/**", // the real tests that decide pass/fail
-	"runs/**",              // archived scores
-	".git/**",              // history the rollback depends on
+	"harness.json",          // guardrails, budgets, and this very manifest
+	"context/guardrails/**", // what `harness guard` enforces: a candidate must not loosen its own rules
+	".harness/**",           // the event log the judge reads
+	"evals/**",              // the task set and the fixed train/test split
+	"practice-problems/**",  // the real tests that decide pass/fail
+	"runs/**",               // archived scores
+	".git/**",               // history the rollback depends on
 }
 
 // Learnable reports whether a repo-relative, slash-separated path may be edited

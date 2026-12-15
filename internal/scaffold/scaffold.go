@@ -130,8 +130,35 @@ func contains(s []string, v string) bool {
 	return false
 }
 
+// opencodeGuard is opencode's side of `harness guard`: it has plugins, not stdin hooks,
+// so this hands each tool call to the same binary and throws when it refuses (exit 2).
+// A missing binary lets the call through, as the Claude Code hook does.
+const opencodeGuard = `import { spawnSync } from "node:child_process"
+
+export const HarnessGuard = async ({ directory }) => ({
+  "tool.execute.before": async (input, output) => {
+    const r = spawnSync("harness", ["guard"], {
+      encoding: "utf8",
+      input: JSON.stringify({ tool_name: input.tool, tool_input: output.args, cwd: directory, session_id: input.sessionID }),
+    })
+    if (!r.error && r.status === 2) throw new Error(r.stderr.trim())
+  },
+})
+`
+
 const claudeSettings = `{
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "harness guard"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|Bash",
@@ -233,6 +260,9 @@ func Init(dir string, port int) (Result, error) {
 		return res, err
 	}
 	if err := put(".claude/settings.json", []byte(claudeSettings)); err != nil {
+		return res, err
+	}
+	if err := put(".opencode/plugins/harness-guard.js", []byte(opencodeGuard)); err != nil {
 		return res, err
 	}
 	if err := put(".mcp.json", []byte(mcpConfig)); err != nil {
@@ -349,4 +379,71 @@ func harnessClone(dir string) string {
 		}
 	}
 	return ""
+}
+
+// AddMissingSkills writes the harness skills a project initialised by an older
+// version does not have. Existing files are left alone.
+func AddMissingSkills(dir string) ([]string, error) {
+	var added []string
+	err := fs.WalkDir(harnessassets.FS, ".claude/skills", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		dst := filepath.Join(dir, filepath.FromSlash(p))
+		if _, err := os.Stat(dst); !os.IsNotExist(err) {
+			return err
+		}
+		b, err := harnessassets.FS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		added = append(added, p)
+		return os.WriteFile(dst, b, 0o644)
+	})
+	return added, err
+}
+
+func settingsPath(dir string) string { return filepath.Join(dir, ".claude", "settings.json") }
+
+// HasGuardHook reports whether Claude Code calls `harness guard` in this project.
+func HasGuardHook(dir string) bool {
+	b, err := os.ReadFile(settingsPath(dir))
+	return err == nil && strings.Contains(string(b), "harness guard")
+}
+
+// AddGuardHook appends the guard to the project's PreToolUse hooks, keeping every
+// other setting.
+func AddGuardHook(dir string) error {
+	var ours, m map[string]any
+	if err := json.Unmarshal([]byte(claudeSettings), &ours); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(settingsPath(dir))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err != nil {
+		b = []byte("{}")
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return fmt.Errorf(".claude/settings.json: %w", err)
+	}
+	hooks, _ := m["hooks"].(map[string]any)
+	if hooks == nil {
+		hooks = map[string]any{}
+	}
+	pre, _ := hooks["PreToolUse"].([]any)
+	hooks["PreToolUse"] = append(pre, ours["hooks"].(map[string]any)["PreToolUse"].([]any)...)
+	m["hooks"] = hooks
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(settingsPath(dir)), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(settingsPath(dir), append(out, '\n'), 0o644)
 }

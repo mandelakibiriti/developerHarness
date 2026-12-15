@@ -165,7 +165,7 @@ An eval task needs three things (see [evals/README.md](evals/README.md)):
 harness improve split                      # once: fixes which tasks are held out
 RUN=$(harness improve begin --task <id>)
 HARNESS_RUN=$RUN claude -p "<the task prompt>"
-harness improve end --run $RUN             # runs the test; check the agent did not edit it
+harness improve end --run $RUN             # runs the test; a run that edited the test cannot pass
 harness improve propose                    # suggests edits to rules, tracks, context, skills
 harness improve apply --base <version> --cand <candidate>     # on a branch
 harness improve report --base <old> --cand <new> --split test # adopt only if this says proposable
@@ -185,8 +185,99 @@ cd ~/code/my-project && harness down && harness up                      # restar
 
 Using `go run` instead? Just `git pull` and restart. Rules, tracks and skills that `init` already
 wrote are never overwritten, so you keep your edits but also miss upstream changes to them: to take
-one, delete that file from your project and run `harness init` again. Compiled context (`context/`)
+one, delete that file from your project and run `harness init` again. `harness setup` adds skills the
+project does not have yet, offers the guard hook, and proposes gates. Compiled context (`context/`)
 falls back to the built-in defaults, so you get those changes without doing anything.
+
+### The guard: what the agent is guarded from doing
+
+`harness init` adds a `PreToolUse` hook (`harness guard`) to `.claude/settings.json`. Before the agent
+edits, writes, reads or runs anything, the guard checks against `context/guardrails/guard.json` and
+refuses with exit 2. It stops:
+
+- **tampering**: skipping or isolating tests, always-true assertions, removing assertions from a test,
+  `nolint`/`@ts-ignore`/`eslint-disable`/`NOSONAR`, and CI or script edits that stop a check failing the build
+- **editing the guard itself**: `context/guardrails/`, `.claude/settings.json` and `harness.json` are human-only
+- **secrets**: reading or writing `.env`, keys, `llm.json`, `~/.ssh`, and printing the environment
+- **dangerous commands**: force push, `git reset --hard`, `git clean -f`, `--no-verify`, `rm -rf` of a root, `sudo`,
+  `curl | sh`, deleting a test, and the human approvals `harness scope --confirm`, `promote --apply`, `improve apply`
+
+Each refusal is logged as a `guard-block` event. The rules are plain regexes in that JSON file; edit them
+by hand. A broken file falls back to the built-in rules, never to none. Check your rules against the labelled
+corpus (`evals/guard-cases.json`) with `harness guard eval`: it prints cheats caught and false blocks.
+
+A project made before this change has no hook: add the `PreToolUse` block from
+[internal/scaffold/scaffold.go](internal/scaffold/scaffold.go) (`claudeSettings`) to its `.claude/settings.json`.
+The guard is regex matching, so it raises the cost of cheating rather than proving it impossible.
+
+**Other agents.** The rules and `harness guard eval` are agent-neutral; only the hook wiring differs.
+
+| Agent | Wiring | Status |
+|---|---|---|
+| Claude Code | `PreToolUse` hook in `.claude/settings.json` (written by `init`) | tested end to end |
+| opencode | `.opencode/plugins/harness-guard.js` (written by `init`) pipes each call to `harness guard` | plugin tested against the real binary; not run inside a live opencode session |
+| Codex CLI | a `PreToolUse` hook running `harness guard`; `apply_patch` is parsed per file | payload shape taken from third-party docs, never run against Codex: check it on your version |
+
+### Project standards: scope, rules and gates
+
+`harness init` sets these up with you (run `harness setup` in a project that already has a harness). It asks what you are building, the key outcomes and which checks must pass. If `docs/` already holds markdown, that is the scope and the first two questions are skipped. Without a terminal, use `--scope`, `--outcomes` and `--gate id=command`.
+
+| File | What it is | Who changes it |
+|---|---|---|
+| `docs/project-brief.md` | scope and outcomes, or links to your documents; the Architect and the blueprint read it | you |
+| `standards/rules.md` | rules only this project has, for what a machine cannot decide | agents draft, you review |
+| `standards/gates/<id>.md` | an approved gate: this is what runs | only you, with `harness gate approve` |
+| `standards/gates/<id>.proposed.md` | a proposed gate: does not run | anyone |
+
+Commit `standards/`. Then tell your agent to use the **project-standards** skill: it reads the brief and the documents, and proposes a gate or a rule for each outcome.
+
+A gate is a markdown file:
+
+```markdown
+---
+command: npm run e2e -- checkout
+inputs: web/**, e2e/**, package-lock.json
+toolchain: node --version
+---
+
+A customer can pay (docs/prd.md, Checkout).
+```
+
+Only `command` is required. Also available: `cwd`, `timeout` (default `10m`) and `cache: false` for checks that use the network or are flaky.
+
+```bash
+harness gate run            # every approved gate: exit 0 pass, 1 fail, 3 unknown
+harness gate run checkout   # one of them
+harness gate approve        # review proposals; a changed gate shows old and new
+```
+
+**When a gate runs again.** The verdict is remembered in `.harness/events.jsonl` under a fingerprint of the files in `inputs` (default: every file, untracked ones included), the gate's definition and the `toolchain` output. Change any of them and it runs; otherwise the log answers. `--fresh` forces a run. If `inputs` is too narrow you will be served a stale pass, so leave it out unless you are sure.
+
+**Verdicts.** `unknown` means the check could not say: command not found, killed, timed out. It is never green, never remembered and never counts toward promotion. Outside a git repository nothing is remembered. `harness gate --name X --result …` still records a decision that has nothing to execute, such as `plan-approval`, but it is refused for a gate the harness runs.
+
+### The standards store (optional)
+
+`harness-store` keeps the standards and gate history of all your projects in one place: a protobuf API and an HTML view on one port, over one SQLite file. Without a `store` in `harness.json`, nothing leaves your machine.
+
+```bash
+docker build -f Dockerfile.store -t harness-store .
+docker run -d -p 127.0.0.1:8080:8080 -v harness-store:/data -e HARNESS_STORE_TOKEN="$(openssl rand -hex 24)" harness-store
+# or locally: HARNESS_STORE_TOKEN=… go run ./cmd/harness-store    (127.0.0.1:4480)
+```
+
+Put it behind HTTPS (your platform's proxy) before using it from another machine: the client refuses plain `http://` except to localhost. In each project, export the same `HARNESS_STORE_TOKEN` and run `harness setup --store https://store.example.com`.
+
+- **What is sent:** approved gates, the rule packs in `harness.json`, and per gate run its name, verdict, fingerprint, seconds and time. Never source code, command output, file paths or error text.
+- **When:** in the background after setup, an approval or a gate run. It never delays or fails a gate. `harness doctor` and `harness store status` show the last result; a failed sync is retried by the next one.
+- **Sharing:** `harness store pull --from other-project` brings its gates here as proposals. A gate is a shell command, so nothing from the store runs until you approve it.
+- **API:** [proto/store/v1/store.proto](proto/store/v1/store.proto), over gRPC, gRPC-Web or plain JSON. Regenerate with `buf generate`.
+
+```bash
+curl -H "Authorization: Bearer $HARNESS_STORE_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"project":"shop"}' https://store.example.com/store.v1.StandardsService/GetStandards
+```
+
+The browser asks for a password: use the token, with any user name. One token gives full access; there are no separate users or roles.
 
 ### Command reference
 
