@@ -49,13 +49,13 @@ type Server struct {
 	http.Handler
 }
 
-// New opens the database at path. Every request except /healthz needs token:
+// New opens the database: a Postgres URL, or the path of a SQLite file. Every request except /healthz needs token:
 // `Authorization: Bearer` for the API, or the browser's password prompt (any user name).
-func New(path, token string) (*Server, error) {
+func New(dsn, token string) (*Server, error) {
 	if len(token) < MinToken {
 		return nil, fmt.Errorf("the store token must be at least %d characters", MinToken)
 	}
-	d, err := openDB(path)
+	d, err := openDB(dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +126,9 @@ func rpcErr(err error) error {
 	if errors.Is(err, errNotFound) {
 		return connect.NewError(connect.CodeNotFound, err)
 	}
+	if errors.Is(err, errDeleted) {
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	}
 	log.Print("store: ", err)
 	return connect.NewError(connect.CodeInternal, errors.New("storage error"))
 }
@@ -156,6 +159,9 @@ func (s *Server) Publish(ctx context.Context, r *connect.Request[pb.PublishReque
 		default:
 			return nil, bad("item %q has no kind", it.Id)
 		}
+	}
+	if err := s.db.deleted(ctx, r.Msg.Project); err != nil {
+		return nil, rpcErr(err)
 	}
 	rev, created, err := s.db.publish(ctx, r.Msg.Project, r.Msg.Items)
 	if err != nil {
@@ -193,6 +199,9 @@ func (s *Server) RecordVerdicts(ctx context.Context, r *connect.Request[pb.Recor
 			return nil, bad("bad verdict %q", v.Id)
 		}
 	}
+	if err := s.db.deleted(ctx, r.Msg.Project); err != nil {
+		return nil, rpcErr(err)
+	}
 	n, err := s.db.record(ctx, r.Msg.Project, r.Msg.Verdicts)
 	if err != nil {
 		return nil, rpcErr(err)
@@ -208,6 +217,60 @@ func (s *Server) ListVerdicts(ctx context.Context, r *connect.Request[pb.ListVer
 	return connect.NewResponse(&pb.ListVerdictsResponse{Verdicts: vs}), nil
 }
 
+func (s *Server) RecordRuns(ctx context.Context, r *connect.Request[pb.RecordRunsRequest]) (*connect.Response[pb.RecordRunsResponse], error) {
+	if !ValidName(r.Msg.Project) {
+		return nil, bad("bad project name")
+	}
+	if len(r.Msg.Runs) > maxVerdicts {
+		return nil, bad("at most %d runs per request", maxVerdicts)
+	}
+	for _, x := range r.Msg.Runs {
+		_, terr := time.Parse(time.RFC3339, x.At)
+		if x.Id == "" || !ValidName(x.Task) || !ValidName(x.HarnessVersion) || terr != nil ||
+			x.Score < 0 || x.Score > 100 || x.Seconds < 0 || x.TokensIn < 0 || x.TokensOut < 0 || x.GuardBlocks < 0 {
+			return nil, bad("bad run %q", x.Id)
+		}
+	}
+	if err := s.db.deleted(ctx, r.Msg.Project); err != nil {
+		return nil, rpcErr(err)
+	}
+	n, err := s.db.recordRuns(ctx, r.Msg.Project, r.Msg.Runs)
+	if err != nil {
+		return nil, rpcErr(err)
+	}
+	return connect.NewResponse(&pb.RecordRunsResponse{Added: n}), nil
+}
+
+func (s *Server) GetInsights(ctx context.Context, _ *connect.Request[pb.GetInsightsRequest]) (*connect.Response[pb.GetInsightsResponse], error) {
+	out, err := s.db.insights(ctx)
+	if err != nil {
+		return nil, rpcErr(err)
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (s *Server) DeleteProject(ctx context.Context, r *connect.Request[pb.DeleteProjectRequest]) (*connect.Response[pb.DeleteProjectResponse], error) {
+	if !ValidName(r.Msg.Project) {
+		return nil, bad("bad project name")
+	}
+	out, err := s.db.deleteProject(ctx, r.Msg.Project)
+	if err != nil {
+		return nil, rpcErr(err)
+	}
+	log.Printf("store: deleted project %q (%d revisions, %d verdicts, %d runs)", r.Msg.Project, out.Revisions, out.Verdicts, out.Runs)
+	return connect.NewResponse(out), nil
+}
+
+func (s *Server) AllowProject(ctx context.Context, r *connect.Request[pb.AllowProjectRequest]) (*connect.Response[pb.AllowProjectResponse], error) {
+	if !ValidName(r.Msg.Project) {
+		return nil, bad("bad project name")
+	}
+	if err := s.db.allow(ctx, r.Msg.Project); err != nil {
+		return nil, rpcErr(err)
+	}
+	return connect.NewResponse(&pb.AllowProjectResponse{}), nil
+}
+
 // --- HTML view ---
 
 type viewGate struct {
@@ -217,6 +280,7 @@ type viewGate struct {
 
 type view struct {
 	Projects []*pb.Project
+	Insights *pb.GetInsightsResponse
 	Project  string
 	Revision string
 	At       string
@@ -247,7 +311,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	render(w, view{Projects: ps})
+	ins, err := s.db.insights(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	render(w, view{Projects: ps, Insights: ins})
 }
 
 func (s *Server) project(w http.ResponseWriter, r *http.Request) {

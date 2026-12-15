@@ -14,6 +14,7 @@ import (
 	"github.com/devex/harness/internal/events"
 	"github.com/devex/harness/internal/gate"
 	"github.com/devex/harness/internal/store"
+	"github.com/devex/harness/internal/store/storetest"
 )
 
 const token = "test-token-test-token-test-token"
@@ -40,7 +41,7 @@ func (readCloser) Close() error { return nil }
 
 func setup(t *testing.T) (root string, cfg *config.Config, srv *httptest.Server, rec *record) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "s.db"), token)
+	s, err := store.New(storetest.DSN(t), token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,5 +199,63 @@ func TestStoreAuth(t *testing.T) {
 	}
 	if _, err := store.New(filepath.Join(t.TempDir(), "x.db"), "short"); err == nil {
 		t.Error("a short token was accepted")
+	}
+}
+
+func TestJudgedRunsAreSentWithoutWhatTheAgentDid(t *testing.T) {
+	root, cfg, srv, rec := setup(t)
+	d := func(extra map[string]any) map[string]any {
+		m := map[string]any{"run": "r1"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	logEvents(t, root,
+		events.Event{T: "2026-01-01T00:00:00Z", Ev: "eval-start", Data: d(map[string]any{"task": "go-api", "harness_version": "abc123"})},
+		events.Event{T: "2026-01-01T00:00:30Z", Ev: "eval-end", Data: d(map[string]any{"status": "done", "pass": true, "error": "secret-error"})},
+	)
+	if _, err := Sync(context.Background(), root, cfg); err != nil {
+		t.Fatal(err)
+	}
+	ins, err := Insights(context.Background(), cfg)
+	if err != nil || len(ins.Versions) != 1 || ins.Versions[0].HarnessVersion != "abc123" || ins.Versions[0].Passed != 1 || ins.Versions[0].MeanSeconds != 30 {
+		t.Fatalf("%+v %v", ins, err)
+	}
+	if strings.Contains(rec.bodies.String(), "secret-error") {
+		t.Fatal("run detail left the machine")
+	}
+	if _, html := get(t, srv.URL+"/", "x", token); !strings.Contains(html, "abc123") {
+		t.Fatal("run missing from the view")
+	}
+}
+
+func TestADeletedProjectStaysDeletedUntilAllowed(t *testing.T) {
+	root, cfg, _, _ := setup(t)
+	logEvents(t, root, gateEv("pass"))
+	if _, err := Sync(context.Background(), root, cfg); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Delete(context.Background(), cfg, "shop")
+	if err != nil || r.Revisions != 1 || r.Verdicts != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if ps, _ := Projects(context.Background(), cfg); len(ps) != 0 {
+		t.Fatalf("still listed: %v", ps)
+	}
+	if _, err := Delete(context.Background(), cfg, "shop"); err == nil {
+		t.Fatal("deleting a missing project must say so")
+	}
+	if _, err := Sync(context.Background(), root, cfg); err == nil || !strings.Contains(err.Error(), "deleted") || ReadState(root).Error == "" {
+		t.Fatalf("a client that still syncs must be refused and told why: %v", err)
+	}
+	if ps, _ := Projects(context.Background(), cfg); len(ps) != 0 {
+		t.Fatalf("a refused sync restored it: %v", ps)
+	}
+	if err := Allow(context.Background(), cfg, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Sync(context.Background(), root, cfg); err != nil {
+		t.Fatalf("after allow: %v", err)
 	}
 }

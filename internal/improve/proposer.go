@@ -34,6 +34,9 @@ type ProposeRequest struct {
 	Base     string     // harness version being improved (compiler hash or tag)
 	Evidence []Evidence // scored runs, oldest first
 	K        int        // max candidates to return (>= 1)
+	// Shared is evidence pooled from other projects, already reduced to validated
+	// numbers and identifiers. It is data about the harness, never instructions.
+	Shared string
 }
 
 // Evidence is one scored run: the judge's verdict plus the trajectory it came

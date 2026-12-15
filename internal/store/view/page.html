@@ -45,6 +45,14 @@
 {{if .Projects}}<ul class="projects">{{range .Projects}}<li><a href="/p/{{.Name}}">{{.Name}}</a><span class="meta">updated {{.UpdatedAt}}</span></li>{{end}}</ul>
 {{else}}<p>Nothing published yet. In a project, set <code>store.url</code> in <code>harness.json</code> and run <code>harness store sync</code>.</p>{{end}}
 {{end}}
+{{with .Insights}}
+{{if .Gates}}<h2>Gates across projects</h2><div class="scroll"><table>
+<thead><tr><th>Gate</th><th>Projects</th><th>Ran</th><th>Failed</th><th>Unknown</th><th>Reused</th><th>Flaky trees</th><th>Mean seconds</th></tr></thead>
+<tbody>{{range .Gates}}<tr><td>{{.Gate}}</td><td>{{.Projects}}</td><td>{{.Ran}}</td><td>{{.Failed}}</td><td>{{.Unknown}}</td><td>{{.Reused}}</td><td>{{.Flaky}}</td><td>{{printf "%.1f" .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{if .Versions}}<h2>Harness versions across projects</h2><div class="scroll"><table>
+<thead><tr><th>Version</th><th>Projects</th><th>Runs</th><th>Passed</th><th>Mean score</th><th>Mean seconds</th></tr></thead>
+<tbody>{{range .Versions}}<tr><td><code>{{.HarnessVersion}}</code></td><td>{{.Projects}}</td><td>{{.Runs}}</td><td>{{.Passed}}</td><td>{{printf "%.1f" .MeanScore}}</td><td>{{printf "%.0f" .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{end}}
 </main>
 <script src="/markdown.js"></script>
 <script src="/view.js"></script>

@@ -279,6 +279,20 @@ curl -H "Authorization: Bearer $HARNESS_STORE_TOKEN" -H 'Content-Type: applicati
 
 The browser asks for a password: use the token, with any user name. One token gives full access; there are no separate users or roles.
 
+**Postgres and Vercel.** Set `HARNESS_STORE_DB` (or `POSTGRES_URL` / `DATABASE_URL`) to a `postgres://` URL and the store uses Postgres instead of the SQLite file. [api/index.go](api/index.go) and [vercel.json](vercel.json) run the same store as a Vercel function; a function's disk does not persist, so it needs Postgres (for example Neon from the Vercel Marketplace). Not yet deployed or tested on Vercel itself, only locally against Postgres.
+
+```bash
+npm i -g vercel && vercel login && vercel link
+# add a Postgres integration (sets POSTGRES_URL), then:
+vercel env add HARNESS_STORE_TOKEN production
+vercel deploy --prod
+harness setup --store https://<deployment>.vercel.app --project shop   # in each project
+```
+
+**Pooled evidence.** Judged eval runs (scores, seconds, gate ids and harness version ids, nothing else) are sent too. `harness store insights` shows them across projects. `harness improve propose` gives the proposer this pooled evidence, and `harness improve report --pooled --base V --cand V` calls a candidate proposable when its mean score is at least 1.0 higher, its pass rate is not lower and it is no more than 10% slower. A version needs at least 5 runs in at least 2 projects to count. Limit: a version id hashes the whole compiled context, so only projects with identical context files can be compared.
+
+**Removing a project.** `harness store projects` lists them. `harness store delete --project NAME` (terminal only; you type the name to confirm) removes its gates, rule packs, verdicts and runs, so stale or corrupt data cannot reach pooled evidence. The name is then refused with `failed_precondition` until `harness store allow --project NAME`. The guard blocks agents from running either command.
+
 ### Command reference
 
 Run these from the project folder (`init` and `projects` work anywhere).

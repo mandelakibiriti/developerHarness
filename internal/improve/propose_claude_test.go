@@ -2,6 +2,7 @@ package improve
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,5 +110,16 @@ func TestProposerTimeout(t *testing.T) {
 	}
 	if proposerTimeout("-1s") != defaultProposerTimeout {
 		t.Error("non-positive should default")
+	}
+}
+
+func TestPooledEvidenceReachesThePrompt(t *testing.T) {
+	p := NewClaudeProposer(t.TempDir(), nil)
+	got := p.buildPrompt(ProposeRequest{Base: "v1", Shared: "- gate unit: ran 10 times in 3 projects, 40% failed\n"})
+	if !strings.Contains(got, "pooled from other projects") || !strings.Contains(got, "gate unit: ran 10 times") {
+		t.Fatal(got)
+	}
+	if strings.Contains(p.buildPrompt(ProposeRequest{Base: "v1"}), "pooled") {
+		t.Fatal("an empty pool must add nothing")
 	}
 }

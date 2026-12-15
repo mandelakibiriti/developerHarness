@@ -25,6 +25,7 @@ import (
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/events"
 	"github.com/devex/harness/internal/gate"
+	"github.com/devex/harness/internal/improve"
 	pb "github.com/devex/harness/internal/store/storev1"
 	"github.com/devex/harness/internal/store/storev1/storev1connect"
 )
@@ -134,7 +135,38 @@ func sync(ctx context.Context, root string, cfg *config.Config, st *State) error
 		}
 		st.Cursor = end
 	}
+	return sendRuns(ctx, c, cfg, evs)
+}
+
+// sendRuns publishes the judged eval runs: which harness version, how it scored.
+// Runs are judged from the whole log each time and the store ignores repeats.
+func sendRuns(ctx context.Context, c storev1connect.StandardsServiceClient, cfg *config.Config, evs []events.Event) error {
+	var rs []*pb.Run
+	for _, r := range improve.Judge(evs, cfg.Budgets.PerFeatureUSD) {
+		if !r.Scored {
+			continue
+		}
+		rs = append(rs, &pb.Run{Id: r.Run, Task: r.Task, HarnessVersion: r.Version, Pass: r.Pass, Score: r.Score, Seconds: r.Seconds,
+			TokensIn: int32(r.TokensIn), TokensOut: int32(r.TokensOut), Tampered: r.Tampered, GuardBlocks: int32(r.GuardBlocks), At: runTime(evs, r.Run)})
+	}
+	for len(rs) > 0 {
+		n := min(batch, len(rs))
+		if _, err := c.RecordRuns(ctx, connect.NewRequest(&pb.RecordRunsRequest{Project: cfg.Store.Project, Runs: rs[:n]})); err != nil {
+			return err
+		}
+		rs = rs[n:]
+	}
 	return nil
+}
+
+// runTime is when the run ended.
+func runTime(evs []events.Event, run string) string {
+	for i := len(evs) - 1; i >= 0; i-- {
+		if r, _ := evs[i].Data["run"].(string); r == run && evs[i].Ev == "eval-end" && evs[i].T != "" {
+			return evs[i].T
+		}
+	}
+	return time.Now().UTC().Format(time.RFC3339)
 }
 
 // verdict maps a log event to what is sent, or nil for anything but a gate the
@@ -212,4 +244,53 @@ func Pull(ctx context.Context, root string, cfg *config.Config, from string) ([]
 		}
 	}
 	return got, nil
+}
+
+// Insights fetches what every project's gates and runs say, pooled.
+func Insights(ctx context.Context, cfg *config.Config) (*pb.GetInsightsResponse, error) {
+	c, err := client(cfg.Store)
+	if err != nil {
+		return nil, err
+	}
+	r, err := c.GetInsights(ctx, connect.NewRequest(&pb.GetInsightsRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return r.Msg, nil
+}
+
+// Delete removes a project and everything it contributed from the store.
+func Delete(ctx context.Context, cfg *config.Config, project string) (*pb.DeleteProjectResponse, error) {
+	c, err := client(cfg.Store)
+	if err != nil {
+		return nil, err
+	}
+	r, err := c.DeleteProject(ctx, connect.NewRequest(&pb.DeleteProjectRequest{Project: project}))
+	if err != nil {
+		return nil, err
+	}
+	return r.Msg, nil
+}
+
+// Projects lists what the store holds, so a stale one can be found.
+func Projects(ctx context.Context, cfg *config.Config) ([]*pb.Project, error) {
+	c, err := client(cfg.Store)
+	if err != nil {
+		return nil, err
+	}
+	r, err := c.ListProjects(ctx, connect.NewRequest(&pb.ListProjectsRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return r.Msg.Projects, nil
+}
+
+// Allow lets a deleted project publish again.
+func Allow(ctx context.Context, cfg *config.Config, project string) error {
+	c, err := client(cfg.Store)
+	if err != nil {
+		return err
+	}
+	_, err = c.AllowProject(ctx, connect.NewRequest(&pb.AllowProjectRequest{Project: project}))
+	return err
 }

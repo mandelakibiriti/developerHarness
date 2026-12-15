@@ -19,6 +19,7 @@ import (
 	"github.com/devex/harness/internal/guard"
 	"github.com/devex/harness/internal/improve"
 	"github.com/devex/harness/internal/practice"
+	"github.com/devex/harness/internal/storesync"
 )
 
 // cmdImprove: the eval/judge half of the self-improvement loop.
@@ -306,9 +307,14 @@ func improveReport(args []string) {
 	cand := fs.String("cand", "", "candidate harness version")
 	split := fs.String("split", "test", "train|test|all")
 	asJSON := fs.Bool("json", false, "print JSON")
+	pooled := fs.Bool("pooled", false, "judge on runs from every project in the store instead of this project's split")
 	configPath := fs.String("config", "harness.json", "path to harness.json")
 	fs.Parse(args)
 	cfg, root := loadRoot(*configPath)
+	if *pooled {
+		improveReportPooled(cfg, *base, *cand, *asJSON)
+		return
+	}
 	var b, c *improve.VersionScore
 	all := judged(root, *split, cfg)
 	for i := range all {
@@ -376,7 +382,7 @@ func improvePropose(args []string) {
 	p, err := improve.ResolveProposer(cfg, root)
 	fatal(err)
 	cands, err := p.Propose(context.Background(), improve.ProposeRequest{
-		Root: root, Base: baseVersion, Evidence: evidence, K: kCount,
+		Root: root, Base: baseVersion, Evidence: evidence, K: kCount, Shared: pooledEvidence(cfg),
 	})
 	fatal(err)
 
@@ -482,5 +488,48 @@ func improveRuns(args []string) {
 	fmt.Printf("%-34s %-5s %7s %9s %8s %10s %s\n", "run", "pass", "secs", "tok_in", "tok_out", "cache_read", "gates run/reused (secs)")
 	for _, r := range rows {
 		fmt.Printf("%-34s %-5v %7.0f %9d %8d %10d %d/%d (%.1f)\n", r.Run, r.Pass, r.Seconds, r.TokensIn, r.TokensOut, r.TokensCacheRead, r.GateRuns, r.GateHits, r.GateSeconds)
+	}
+}
+
+// pooledEvidence is what the store knows from every project, or "" when there is no
+// store or it cannot be reached: improving locally must not depend on it.
+func pooledEvidence(cfg *config.Config) string {
+	if cfg.Store == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ins, err := storesync.Insights(ctx, cfg)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "note: pooled evidence unavailable, improving from this project alone:", err)
+		return ""
+	}
+	return storesync.Render(ins)
+}
+
+func improveReportPooled(cfg *config.Config, base, cand string, asJSON bool) {
+	if base == "" || cand == "" {
+		fatal(fmt.Errorf("--base and --cand are required"))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ins, err := storesync.Insights(ctx, cfg)
+	fatal(err)
+	v, err := storesync.Compare(ins, base, cand)
+	fatal(err)
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		fatal(enc.Encode(v))
+	} else {
+		fmt.Printf("%s → %s across projects: mean score %.2f → %.2f (%+.2f), %d vs %d runs\n", base, cand, v.Base.MeanScore, v.Cand.MeanScore, v.Delta, v.Base.Runs, v.Cand.Runs)
+		verdict := "not proposable"
+		if v.Propose {
+			verdict = "proposable (still needs approval in Plannotator)"
+		}
+		fmt.Printf("%s: %s\n", verdict, strings.Join(v.Reasons, "; "))
+	}
+	if !v.Propose {
+		os.Exit(1)
 	}
 }

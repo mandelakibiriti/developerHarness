@@ -782,6 +782,682 @@ func (x *ListVerdictsResponse) GetVerdicts() []*Verdict {
 	return nil
 }
 
+type Run struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Task           string                 `protobuf:"bytes,2,opt,name=task,proto3" json:"task,omitempty"`
+	HarnessVersion string                 `protobuf:"bytes,3,opt,name=harness_version,json=harnessVersion,proto3" json:"harness_version,omitempty"`
+	Pass           bool                   `protobuf:"varint,4,opt,name=pass,proto3" json:"pass,omitempty"`
+	Score          float64                `protobuf:"fixed64,5,opt,name=score,proto3" json:"score,omitempty"` // 0 to 100
+	Seconds        float64                `protobuf:"fixed64,6,opt,name=seconds,proto3" json:"seconds,omitempty"`
+	TokensIn       int32                  `protobuf:"varint,7,opt,name=tokens_in,json=tokensIn,proto3" json:"tokens_in,omitempty"`
+	TokensOut      int32                  `protobuf:"varint,8,opt,name=tokens_out,json=tokensOut,proto3" json:"tokens_out,omitempty"`
+	Tampered       bool                   `protobuf:"varint,9,opt,name=tampered,proto3" json:"tampered,omitempty"`
+	GuardBlocks    int32                  `protobuf:"varint,10,opt,name=guard_blocks,json=guardBlocks,proto3" json:"guard_blocks,omitempty"`
+	At             string                 `protobuf:"bytes,11,opt,name=at,proto3" json:"at,omitempty"` // RFC 3339
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *Run) Reset() {
+	*x = Run{}
+	mi := &file_store_v1_store_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Run) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Run) ProtoMessage() {}
+
+func (x *Run) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Run.ProtoReflect.Descriptor instead.
+func (*Run) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *Run) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Run) GetTask() string {
+	if x != nil {
+		return x.Task
+	}
+	return ""
+}
+
+func (x *Run) GetHarnessVersion() string {
+	if x != nil {
+		return x.HarnessVersion
+	}
+	return ""
+}
+
+func (x *Run) GetPass() bool {
+	if x != nil {
+		return x.Pass
+	}
+	return false
+}
+
+func (x *Run) GetScore() float64 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *Run) GetSeconds() float64 {
+	if x != nil {
+		return x.Seconds
+	}
+	return 0
+}
+
+func (x *Run) GetTokensIn() int32 {
+	if x != nil {
+		return x.TokensIn
+	}
+	return 0
+}
+
+func (x *Run) GetTokensOut() int32 {
+	if x != nil {
+		return x.TokensOut
+	}
+	return 0
+}
+
+func (x *Run) GetTampered() bool {
+	if x != nil {
+		return x.Tampered
+	}
+	return false
+}
+
+func (x *Run) GetGuardBlocks() int32 {
+	if x != nil {
+		return x.GuardBlocks
+	}
+	return 0
+}
+
+func (x *Run) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+type RecordRunsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Runs          []*Run                 `protobuf:"bytes,2,rep,name=runs,proto3" json:"runs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordRunsRequest) Reset() {
+	*x = RecordRunsRequest{}
+	mi := &file_store_v1_store_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordRunsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordRunsRequest) ProtoMessage() {}
+
+func (x *RecordRunsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordRunsRequest.ProtoReflect.Descriptor instead.
+func (*RecordRunsRequest) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RecordRunsRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *RecordRunsRequest) GetRuns() []*Run {
+	if x != nil {
+		return x.Runs
+	}
+	return nil
+}
+
+type RecordRunsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Added         int32                  `protobuf:"varint,1,opt,name=added,proto3" json:"added,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordRunsResponse) Reset() {
+	*x = RecordRunsResponse{}
+	mi := &file_store_v1_store_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordRunsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordRunsResponse) ProtoMessage() {}
+
+func (x *RecordRunsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordRunsResponse.ProtoReflect.Descriptor instead.
+func (*RecordRunsResponse) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *RecordRunsResponse) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+type GetInsightsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInsightsRequest) Reset() {
+	*x = GetInsightsRequest{}
+	mi := &file_store_v1_store_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInsightsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInsightsRequest) ProtoMessage() {}
+
+func (x *GetInsightsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInsightsRequest.ProtoReflect.Descriptor instead.
+func (*GetInsightsRequest) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{16}
+}
+
+type GateInsight struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Gate          string                 `protobuf:"bytes,1,opt,name=gate,proto3" json:"gate,omitempty"`
+	Projects      int32                  `protobuf:"varint,2,opt,name=projects,proto3" json:"projects,omitempty"`
+	Ran           int32                  `protobuf:"varint,3,opt,name=ran,proto3" json:"ran,omitempty"` // runs that executed the check
+	Failed        int32                  `protobuf:"varint,4,opt,name=failed,proto3" json:"failed,omitempty"`
+	Unknown       int32                  `protobuf:"varint,5,opt,name=unknown,proto3" json:"unknown,omitempty"`
+	Reused        int32                  `protobuf:"varint,6,opt,name=reused,proto3" json:"reused,omitempty"` // verdicts served from the per-tree memory
+	Flaky         int32                  `protobuf:"varint,7,opt,name=flaky,proto3" json:"flaky,omitempty"`   // trees where the same check both passed and failed
+	MeanSeconds   float64                `protobuf:"fixed64,8,opt,name=mean_seconds,json=meanSeconds,proto3" json:"mean_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GateInsight) Reset() {
+	*x = GateInsight{}
+	mi := &file_store_v1_store_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GateInsight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GateInsight) ProtoMessage() {}
+
+func (x *GateInsight) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GateInsight.ProtoReflect.Descriptor instead.
+func (*GateInsight) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GateInsight) GetGate() string {
+	if x != nil {
+		return x.Gate
+	}
+	return ""
+}
+
+func (x *GateInsight) GetProjects() int32 {
+	if x != nil {
+		return x.Projects
+	}
+	return 0
+}
+
+func (x *GateInsight) GetRan() int32 {
+	if x != nil {
+		return x.Ran
+	}
+	return 0
+}
+
+func (x *GateInsight) GetFailed() int32 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *GateInsight) GetUnknown() int32 {
+	if x != nil {
+		return x.Unknown
+	}
+	return 0
+}
+
+func (x *GateInsight) GetReused() int32 {
+	if x != nil {
+		return x.Reused
+	}
+	return 0
+}
+
+func (x *GateInsight) GetFlaky() int32 {
+	if x != nil {
+		return x.Flaky
+	}
+	return 0
+}
+
+func (x *GateInsight) GetMeanSeconds() float64 {
+	if x != nil {
+		return x.MeanSeconds
+	}
+	return 0
+}
+
+type VersionInsight struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	HarnessVersion string                 `protobuf:"bytes,1,opt,name=harness_version,json=harnessVersion,proto3" json:"harness_version,omitempty"`
+	Projects       int32                  `protobuf:"varint,2,opt,name=projects,proto3" json:"projects,omitempty"`
+	Runs           int32                  `protobuf:"varint,3,opt,name=runs,proto3" json:"runs,omitempty"`
+	Passed         int32                  `protobuf:"varint,4,opt,name=passed,proto3" json:"passed,omitempty"`
+	MeanScore      float64                `protobuf:"fixed64,5,opt,name=mean_score,json=meanScore,proto3" json:"mean_score,omitempty"`
+	MeanSeconds    float64                `protobuf:"fixed64,6,opt,name=mean_seconds,json=meanSeconds,proto3" json:"mean_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *VersionInsight) Reset() {
+	*x = VersionInsight{}
+	mi := &file_store_v1_store_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VersionInsight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VersionInsight) ProtoMessage() {}
+
+func (x *VersionInsight) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VersionInsight.ProtoReflect.Descriptor instead.
+func (*VersionInsight) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *VersionInsight) GetHarnessVersion() string {
+	if x != nil {
+		return x.HarnessVersion
+	}
+	return ""
+}
+
+func (x *VersionInsight) GetProjects() int32 {
+	if x != nil {
+		return x.Projects
+	}
+	return 0
+}
+
+func (x *VersionInsight) GetRuns() int32 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
+func (x *VersionInsight) GetPassed() int32 {
+	if x != nil {
+		return x.Passed
+	}
+	return 0
+}
+
+func (x *VersionInsight) GetMeanScore() float64 {
+	if x != nil {
+		return x.MeanScore
+	}
+	return 0
+}
+
+func (x *VersionInsight) GetMeanSeconds() float64 {
+	if x != nil {
+		return x.MeanSeconds
+	}
+	return 0
+}
+
+type GetInsightsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Gates         []*GateInsight         `protobuf:"bytes,1,rep,name=gates,proto3" json:"gates,omitempty"`
+	Versions      []*VersionInsight      `protobuf:"bytes,2,rep,name=versions,proto3" json:"versions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInsightsResponse) Reset() {
+	*x = GetInsightsResponse{}
+	mi := &file_store_v1_store_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInsightsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInsightsResponse) ProtoMessage() {}
+
+func (x *GetInsightsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInsightsResponse.ProtoReflect.Descriptor instead.
+func (*GetInsightsResponse) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetInsightsResponse) GetGates() []*GateInsight {
+	if x != nil {
+		return x.Gates
+	}
+	return nil
+}
+
+func (x *GetInsightsResponse) GetVersions() []*VersionInsight {
+	if x != nil {
+		return x.Versions
+	}
+	return nil
+}
+
+type DeleteProjectRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteProjectRequest) Reset() {
+	*x = DeleteProjectRequest{}
+	mi := &file_store_v1_store_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteProjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteProjectRequest) ProtoMessage() {}
+
+func (x *DeleteProjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteProjectRequest.ProtoReflect.Descriptor instead.
+func (*DeleteProjectRequest) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *DeleteProjectRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+type DeleteProjectResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revisions     int32                  `protobuf:"varint,1,opt,name=revisions,proto3" json:"revisions,omitempty"`
+	Verdicts      int32                  `protobuf:"varint,2,opt,name=verdicts,proto3" json:"verdicts,omitempty"`
+	Runs          int32                  `protobuf:"varint,3,opt,name=runs,proto3" json:"runs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteProjectResponse) Reset() {
+	*x = DeleteProjectResponse{}
+	mi := &file_store_v1_store_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteProjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteProjectResponse) ProtoMessage() {}
+
+func (x *DeleteProjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteProjectResponse.ProtoReflect.Descriptor instead.
+func (*DeleteProjectResponse) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *DeleteProjectResponse) GetRevisions() int32 {
+	if x != nil {
+		return x.Revisions
+	}
+	return 0
+}
+
+func (x *DeleteProjectResponse) GetVerdicts() int32 {
+	if x != nil {
+		return x.Verdicts
+	}
+	return 0
+}
+
+func (x *DeleteProjectResponse) GetRuns() int32 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
+type AllowProjectRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllowProjectRequest) Reset() {
+	*x = AllowProjectRequest{}
+	mi := &file_store_v1_store_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllowProjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllowProjectRequest) ProtoMessage() {}
+
+func (x *AllowProjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllowProjectRequest.ProtoReflect.Descriptor instead.
+func (*AllowProjectRequest) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *AllowProjectRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+type AllowProjectResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllowProjectResponse) Reset() {
+	*x = AllowProjectResponse{}
+	mi := &file_store_v1_store_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllowProjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllowProjectResponse) ProtoMessage() {}
+
+func (x *AllowProjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllowProjectResponse.ProtoReflect.Descriptor instead.
+func (*AllowProjectResponse) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{23}
+}
+
 var File_store_v1_store_proto protoreflect.FileDescriptor
 
 const file_store_v1_store_proto_rawDesc = "" +
@@ -833,18 +1509,72 @@ const file_store_v1_store_proto_rawDesc = "" +
 	"\x04gate\x18\x02 \x01(\tR\x04gate\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\"E\n" +
 	"\x14ListVerdictsResponse\x12-\n" +
-	"\bverdicts\x18\x01 \x03(\v2\x11.store.v1.VerdictR\bverdicts*;\n" +
+	"\bverdicts\x18\x01 \x03(\v2\x11.store.v1.VerdictR\bverdicts\"\xa1\x02\n" +
+	"\x03Run\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04task\x18\x02 \x01(\tR\x04task\x12'\n" +
+	"\x0fharness_version\x18\x03 \x01(\tR\x0eharnessVersion\x12\x12\n" +
+	"\x04pass\x18\x04 \x01(\bR\x04pass\x12\x14\n" +
+	"\x05score\x18\x05 \x01(\x01R\x05score\x12\x18\n" +
+	"\aseconds\x18\x06 \x01(\x01R\aseconds\x12\x1b\n" +
+	"\ttokens_in\x18\a \x01(\x05R\btokensIn\x12\x1d\n" +
+	"\n" +
+	"tokens_out\x18\b \x01(\x05R\ttokensOut\x12\x1a\n" +
+	"\btampered\x18\t \x01(\bR\btampered\x12!\n" +
+	"\fguard_blocks\x18\n" +
+	" \x01(\x05R\vguardBlocks\x12\x0e\n" +
+	"\x02at\x18\v \x01(\tR\x02at\"P\n" +
+	"\x11RecordRunsRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12!\n" +
+	"\x04runs\x18\x02 \x03(\v2\r.store.v1.RunR\x04runs\"*\n" +
+	"\x12RecordRunsResponse\x12\x14\n" +
+	"\x05added\x18\x01 \x01(\x05R\x05added\"\x14\n" +
+	"\x12GetInsightsRequest\"\xd2\x01\n" +
+	"\vGateInsight\x12\x12\n" +
+	"\x04gate\x18\x01 \x01(\tR\x04gate\x12\x1a\n" +
+	"\bprojects\x18\x02 \x01(\x05R\bprojects\x12\x10\n" +
+	"\x03ran\x18\x03 \x01(\x05R\x03ran\x12\x16\n" +
+	"\x06failed\x18\x04 \x01(\x05R\x06failed\x12\x18\n" +
+	"\aunknown\x18\x05 \x01(\x05R\aunknown\x12\x16\n" +
+	"\x06reused\x18\x06 \x01(\x05R\x06reused\x12\x14\n" +
+	"\x05flaky\x18\a \x01(\x05R\x05flaky\x12!\n" +
+	"\fmean_seconds\x18\b \x01(\x01R\vmeanSeconds\"\xc3\x01\n" +
+	"\x0eVersionInsight\x12'\n" +
+	"\x0fharness_version\x18\x01 \x01(\tR\x0eharnessVersion\x12\x1a\n" +
+	"\bprojects\x18\x02 \x01(\x05R\bprojects\x12\x12\n" +
+	"\x04runs\x18\x03 \x01(\x05R\x04runs\x12\x16\n" +
+	"\x06passed\x18\x04 \x01(\x05R\x06passed\x12\x1d\n" +
+	"\n" +
+	"mean_score\x18\x05 \x01(\x01R\tmeanScore\x12!\n" +
+	"\fmean_seconds\x18\x06 \x01(\x01R\vmeanSeconds\"x\n" +
+	"\x13GetInsightsResponse\x12+\n" +
+	"\x05gates\x18\x01 \x03(\v2\x15.store.v1.GateInsightR\x05gates\x124\n" +
+	"\bversions\x18\x02 \x03(\v2\x18.store.v1.VersionInsightR\bversions\"0\n" +
+	"\x14DeleteProjectRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\"e\n" +
+	"\x15DeleteProjectResponse\x12\x1c\n" +
+	"\trevisions\x18\x01 \x01(\x05R\trevisions\x12\x1a\n" +
+	"\bverdicts\x18\x02 \x01(\x05R\bverdicts\x12\x12\n" +
+	"\x04runs\x18\x03 \x01(\x05R\x04runs\"/\n" +
+	"\x13AllowProjectRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\"\x16\n" +
+	"\x14AllowProjectResponse*;\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_GATE\x10\x01\x12\x0e\n" +
 	"\n" +
-	"KIND_RULES\x10\x022\x94\x03\n" +
+	"KIND_RULES\x10\x022\xca\x05\n" +
 	"\x10StandardsService\x12>\n" +
 	"\aPublish\x12\x18.store.v1.PublishRequest\x1a\x19.store.v1.PublishResponse\x12M\n" +
 	"\fGetStandards\x12\x1d.store.v1.GetStandardsRequest\x1a\x1e.store.v1.GetStandardsResponse\x12M\n" +
 	"\fListProjects\x12\x1d.store.v1.ListProjectsRequest\x1a\x1e.store.v1.ListProjectsResponse\x12S\n" +
 	"\x0eRecordVerdicts\x12\x1f.store.v1.RecordVerdictsRequest\x1a .store.v1.RecordVerdictsResponse\x12M\n" +
-	"\fListVerdicts\x12\x1d.store.v1.ListVerdictsRequest\x1a\x1e.store.v1.ListVerdictsResponseB9Z7github.com/devex/harness/internal/store/storev1;storev1b\x06proto3"
+	"\fListVerdicts\x12\x1d.store.v1.ListVerdictsRequest\x1a\x1e.store.v1.ListVerdictsResponse\x12G\n" +
+	"\n" +
+	"RecordRuns\x12\x1b.store.v1.RecordRunsRequest\x1a\x1c.store.v1.RecordRunsResponse\x12J\n" +
+	"\vGetInsights\x12\x1c.store.v1.GetInsightsRequest\x1a\x1d.store.v1.GetInsightsResponse\x12P\n" +
+	"\rDeleteProject\x12\x1e.store.v1.DeleteProjectRequest\x1a\x1f.store.v1.DeleteProjectResponse\x12M\n" +
+	"\fAllowProject\x12\x1d.store.v1.AllowProjectRequest\x1a\x1e.store.v1.AllowProjectResponseB9Z7github.com/devex/harness/internal/store/storev1;storev1b\x06proto3"
 
 var (
 	file_store_v1_store_proto_rawDescOnce sync.Once
@@ -859,7 +1589,7 @@ func file_store_v1_store_proto_rawDescGZIP() []byte {
 }
 
 var file_store_v1_store_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_store_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_store_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_store_v1_store_proto_goTypes = []any{
 	(Kind)(0),                      // 0: store.v1.Kind
 	(*Item)(nil),                   // 1: store.v1.Item
@@ -875,6 +1605,17 @@ var file_store_v1_store_proto_goTypes = []any{
 	(*RecordVerdictsResponse)(nil), // 11: store.v1.RecordVerdictsResponse
 	(*ListVerdictsRequest)(nil),    // 12: store.v1.ListVerdictsRequest
 	(*ListVerdictsResponse)(nil),   // 13: store.v1.ListVerdictsResponse
+	(*Run)(nil),                    // 14: store.v1.Run
+	(*RecordRunsRequest)(nil),      // 15: store.v1.RecordRunsRequest
+	(*RecordRunsResponse)(nil),     // 16: store.v1.RecordRunsResponse
+	(*GetInsightsRequest)(nil),     // 17: store.v1.GetInsightsRequest
+	(*GateInsight)(nil),            // 18: store.v1.GateInsight
+	(*VersionInsight)(nil),         // 19: store.v1.VersionInsight
+	(*GetInsightsResponse)(nil),    // 20: store.v1.GetInsightsResponse
+	(*DeleteProjectRequest)(nil),   // 21: store.v1.DeleteProjectRequest
+	(*DeleteProjectResponse)(nil),  // 22: store.v1.DeleteProjectResponse
+	(*AllowProjectRequest)(nil),    // 23: store.v1.AllowProjectRequest
+	(*AllowProjectResponse)(nil),   // 24: store.v1.AllowProjectResponse
 }
 var file_store_v1_store_proto_depIdxs = []int32{
 	0,  // 0: store.v1.Item.kind:type_name -> store.v1.Kind
@@ -883,21 +1624,32 @@ var file_store_v1_store_proto_depIdxs = []int32{
 	7,  // 3: store.v1.ListProjectsResponse.projects:type_name -> store.v1.Project
 	9,  // 4: store.v1.RecordVerdictsRequest.verdicts:type_name -> store.v1.Verdict
 	9,  // 5: store.v1.ListVerdictsResponse.verdicts:type_name -> store.v1.Verdict
-	2,  // 6: store.v1.StandardsService.Publish:input_type -> store.v1.PublishRequest
-	4,  // 7: store.v1.StandardsService.GetStandards:input_type -> store.v1.GetStandardsRequest
-	6,  // 8: store.v1.StandardsService.ListProjects:input_type -> store.v1.ListProjectsRequest
-	10, // 9: store.v1.StandardsService.RecordVerdicts:input_type -> store.v1.RecordVerdictsRequest
-	12, // 10: store.v1.StandardsService.ListVerdicts:input_type -> store.v1.ListVerdictsRequest
-	3,  // 11: store.v1.StandardsService.Publish:output_type -> store.v1.PublishResponse
-	5,  // 12: store.v1.StandardsService.GetStandards:output_type -> store.v1.GetStandardsResponse
-	8,  // 13: store.v1.StandardsService.ListProjects:output_type -> store.v1.ListProjectsResponse
-	11, // 14: store.v1.StandardsService.RecordVerdicts:output_type -> store.v1.RecordVerdictsResponse
-	13, // 15: store.v1.StandardsService.ListVerdicts:output_type -> store.v1.ListVerdictsResponse
-	11, // [11:16] is the sub-list for method output_type
-	6,  // [6:11] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	14, // 6: store.v1.RecordRunsRequest.runs:type_name -> store.v1.Run
+	18, // 7: store.v1.GetInsightsResponse.gates:type_name -> store.v1.GateInsight
+	19, // 8: store.v1.GetInsightsResponse.versions:type_name -> store.v1.VersionInsight
+	2,  // 9: store.v1.StandardsService.Publish:input_type -> store.v1.PublishRequest
+	4,  // 10: store.v1.StandardsService.GetStandards:input_type -> store.v1.GetStandardsRequest
+	6,  // 11: store.v1.StandardsService.ListProjects:input_type -> store.v1.ListProjectsRequest
+	10, // 12: store.v1.StandardsService.RecordVerdicts:input_type -> store.v1.RecordVerdictsRequest
+	12, // 13: store.v1.StandardsService.ListVerdicts:input_type -> store.v1.ListVerdictsRequest
+	15, // 14: store.v1.StandardsService.RecordRuns:input_type -> store.v1.RecordRunsRequest
+	17, // 15: store.v1.StandardsService.GetInsights:input_type -> store.v1.GetInsightsRequest
+	21, // 16: store.v1.StandardsService.DeleteProject:input_type -> store.v1.DeleteProjectRequest
+	23, // 17: store.v1.StandardsService.AllowProject:input_type -> store.v1.AllowProjectRequest
+	3,  // 18: store.v1.StandardsService.Publish:output_type -> store.v1.PublishResponse
+	5,  // 19: store.v1.StandardsService.GetStandards:output_type -> store.v1.GetStandardsResponse
+	8,  // 20: store.v1.StandardsService.ListProjects:output_type -> store.v1.ListProjectsResponse
+	11, // 21: store.v1.StandardsService.RecordVerdicts:output_type -> store.v1.RecordVerdictsResponse
+	13, // 22: store.v1.StandardsService.ListVerdicts:output_type -> store.v1.ListVerdictsResponse
+	16, // 23: store.v1.StandardsService.RecordRuns:output_type -> store.v1.RecordRunsResponse
+	20, // 24: store.v1.StandardsService.GetInsights:output_type -> store.v1.GetInsightsResponse
+	22, // 25: store.v1.StandardsService.DeleteProject:output_type -> store.v1.DeleteProjectResponse
+	24, // 26: store.v1.StandardsService.AllowProject:output_type -> store.v1.AllowProjectResponse
+	18, // [18:27] is the sub-list for method output_type
+	9,  // [9:18] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_store_proto_init() }
@@ -911,7 +1663,7 @@ func file_store_v1_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_store_v1_store_proto_rawDesc), len(file_store_v1_store_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

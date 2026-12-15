@@ -16,6 +16,17 @@ service StandardsService {
   // RecordVerdicts is idempotent on Verdict.id, so a client may resend.
   rpc RecordVerdicts(RecordVerdictsRequest) returns (RecordVerdictsResponse);
   rpc ListVerdicts(ListVerdictsRequest) returns (ListVerdictsResponse);
+  // RecordRuns stores judged eval runs (idempotent on Run.id): the harness version
+  // that produced them and how they scored, never what the agent did.
+  rpc RecordRuns(RecordRunsRequest) returns (RecordRunsResponse);
+  // GetInsights pools every project's gates and runs, for the improve loop.
+  rpc GetInsights(GetInsightsRequest) returns (GetInsightsResponse);
+  // DeleteProject removes a project's standards, verdicts and runs for good, so
+  // stale or corrupt ones stop influencing what is learned.
+  // A deleted project is refused (Publish, RecordVerdicts, RecordRuns) until AllowProject,
+  // so a client that still syncs cannot quietly bring it back.
+  rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
+  rpc AllowProject(AllowProjectRequest) returns (AllowProjectResponse);
 }
 
 enum Kind {
@@ -83,3 +94,62 @@ message ListVerdictsRequest {
 message ListVerdictsResponse {
   repeated Verdict verdicts = 1; // newest first
 }
+
+message Run {
+  string id = 1;
+  string task = 2;
+  string harness_version = 3;
+  bool pass = 4;
+  double score = 5; // 0 to 100
+  double seconds = 6;
+  int32 tokens_in = 7;
+  int32 tokens_out = 8;
+  bool tampered = 9;
+  int32 guard_blocks = 10;
+  string at = 11; // RFC 3339
+}
+message RecordRunsRequest {
+  string project = 1;
+  repeated Run runs = 2;
+}
+message RecordRunsResponse {
+  int32 added = 1;
+}
+
+message GetInsightsRequest {}
+message GateInsight {
+  string gate = 1;
+  int32 projects = 2;
+  int32 ran = 3;    // runs that executed the check
+  int32 failed = 4;
+  int32 unknown = 5;
+  int32 reused = 6; // verdicts served from the per-tree memory
+  int32 flaky = 7;  // trees where the same check both passed and failed
+  double mean_seconds = 8;
+}
+message VersionInsight {
+  string harness_version = 1;
+  int32 projects = 2;
+  int32 runs = 3;
+  int32 passed = 4;
+  double mean_score = 5;
+  double mean_seconds = 6;
+}
+message GetInsightsResponse {
+  repeated GateInsight gates = 1;
+  repeated VersionInsight versions = 2;
+}
+
+message DeleteProjectRequest {
+  string project = 1;
+}
+message DeleteProjectResponse {
+  int32 revisions = 1;
+  int32 verdicts = 2;
+  int32 runs = 3;
+}
+
+message AllowProjectRequest {
+  string project = 1;
+}
+message AllowProjectResponse {}

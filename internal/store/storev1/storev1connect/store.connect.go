@@ -51,6 +51,18 @@ const (
 	// StandardsServiceListVerdictsProcedure is the fully-qualified name of the StandardsService's
 	// ListVerdicts RPC.
 	StandardsServiceListVerdictsProcedure = "/store.v1.StandardsService/ListVerdicts"
+	// StandardsServiceRecordRunsProcedure is the fully-qualified name of the StandardsService's
+	// RecordRuns RPC.
+	StandardsServiceRecordRunsProcedure = "/store.v1.StandardsService/RecordRuns"
+	// StandardsServiceGetInsightsProcedure is the fully-qualified name of the StandardsService's
+	// GetInsights RPC.
+	StandardsServiceGetInsightsProcedure = "/store.v1.StandardsService/GetInsights"
+	// StandardsServiceDeleteProjectProcedure is the fully-qualified name of the StandardsService's
+	// DeleteProject RPC.
+	StandardsServiceDeleteProjectProcedure = "/store.v1.StandardsService/DeleteProject"
+	// StandardsServiceAllowProjectProcedure is the fully-qualified name of the StandardsService's
+	// AllowProject RPC.
+	StandardsServiceAllowProjectProcedure = "/store.v1.StandardsService/AllowProject"
 )
 
 // StandardsServiceClient is a client for the store.v1.StandardsService service.
@@ -63,6 +75,17 @@ type StandardsServiceClient interface {
 	// RecordVerdicts is idempotent on Verdict.id, so a client may resend.
 	RecordVerdicts(context.Context, *connect.Request[storev1.RecordVerdictsRequest]) (*connect.Response[storev1.RecordVerdictsResponse], error)
 	ListVerdicts(context.Context, *connect.Request[storev1.ListVerdictsRequest]) (*connect.Response[storev1.ListVerdictsResponse], error)
+	// RecordRuns stores judged eval runs (idempotent on Run.id): the harness version
+	// that produced them and how they scored, never what the agent did.
+	RecordRuns(context.Context, *connect.Request[storev1.RecordRunsRequest]) (*connect.Response[storev1.RecordRunsResponse], error)
+	// GetInsights pools every project's gates and runs, for the improve loop.
+	GetInsights(context.Context, *connect.Request[storev1.GetInsightsRequest]) (*connect.Response[storev1.GetInsightsResponse], error)
+	// DeleteProject removes a project's standards, verdicts and runs for good, so
+	// stale or corrupt ones stop influencing what is learned.
+	// A deleted project is refused (Publish, RecordVerdicts, RecordRuns) until AllowProject,
+	// so a client that still syncs cannot quietly bring it back.
+	DeleteProject(context.Context, *connect.Request[storev1.DeleteProjectRequest]) (*connect.Response[storev1.DeleteProjectResponse], error)
+	AllowProject(context.Context, *connect.Request[storev1.AllowProjectRequest]) (*connect.Response[storev1.AllowProjectResponse], error)
 }
 
 // NewStandardsServiceClient constructs a client for the store.v1.StandardsService service. By
@@ -106,6 +129,30 @@ func NewStandardsServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(standardsServiceMethods.ByName("ListVerdicts")),
 			connect.WithClientOptions(opts...),
 		),
+		recordRuns: connect.NewClient[storev1.RecordRunsRequest, storev1.RecordRunsResponse](
+			httpClient,
+			baseURL+StandardsServiceRecordRunsProcedure,
+			connect.WithSchema(standardsServiceMethods.ByName("RecordRuns")),
+			connect.WithClientOptions(opts...),
+		),
+		getInsights: connect.NewClient[storev1.GetInsightsRequest, storev1.GetInsightsResponse](
+			httpClient,
+			baseURL+StandardsServiceGetInsightsProcedure,
+			connect.WithSchema(standardsServiceMethods.ByName("GetInsights")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteProject: connect.NewClient[storev1.DeleteProjectRequest, storev1.DeleteProjectResponse](
+			httpClient,
+			baseURL+StandardsServiceDeleteProjectProcedure,
+			connect.WithSchema(standardsServiceMethods.ByName("DeleteProject")),
+			connect.WithClientOptions(opts...),
+		),
+		allowProject: connect.NewClient[storev1.AllowProjectRequest, storev1.AllowProjectResponse](
+			httpClient,
+			baseURL+StandardsServiceAllowProjectProcedure,
+			connect.WithSchema(standardsServiceMethods.ByName("AllowProject")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -116,6 +163,10 @@ type standardsServiceClient struct {
 	listProjects   *connect.Client[storev1.ListProjectsRequest, storev1.ListProjectsResponse]
 	recordVerdicts *connect.Client[storev1.RecordVerdictsRequest, storev1.RecordVerdictsResponse]
 	listVerdicts   *connect.Client[storev1.ListVerdictsRequest, storev1.ListVerdictsResponse]
+	recordRuns     *connect.Client[storev1.RecordRunsRequest, storev1.RecordRunsResponse]
+	getInsights    *connect.Client[storev1.GetInsightsRequest, storev1.GetInsightsResponse]
+	deleteProject  *connect.Client[storev1.DeleteProjectRequest, storev1.DeleteProjectResponse]
+	allowProject   *connect.Client[storev1.AllowProjectRequest, storev1.AllowProjectResponse]
 }
 
 // Publish calls store.v1.StandardsService.Publish.
@@ -143,6 +194,26 @@ func (c *standardsServiceClient) ListVerdicts(ctx context.Context, req *connect.
 	return c.listVerdicts.CallUnary(ctx, req)
 }
 
+// RecordRuns calls store.v1.StandardsService.RecordRuns.
+func (c *standardsServiceClient) RecordRuns(ctx context.Context, req *connect.Request[storev1.RecordRunsRequest]) (*connect.Response[storev1.RecordRunsResponse], error) {
+	return c.recordRuns.CallUnary(ctx, req)
+}
+
+// GetInsights calls store.v1.StandardsService.GetInsights.
+func (c *standardsServiceClient) GetInsights(ctx context.Context, req *connect.Request[storev1.GetInsightsRequest]) (*connect.Response[storev1.GetInsightsResponse], error) {
+	return c.getInsights.CallUnary(ctx, req)
+}
+
+// DeleteProject calls store.v1.StandardsService.DeleteProject.
+func (c *standardsServiceClient) DeleteProject(ctx context.Context, req *connect.Request[storev1.DeleteProjectRequest]) (*connect.Response[storev1.DeleteProjectResponse], error) {
+	return c.deleteProject.CallUnary(ctx, req)
+}
+
+// AllowProject calls store.v1.StandardsService.AllowProject.
+func (c *standardsServiceClient) AllowProject(ctx context.Context, req *connect.Request[storev1.AllowProjectRequest]) (*connect.Response[storev1.AllowProjectResponse], error) {
+	return c.allowProject.CallUnary(ctx, req)
+}
+
 // StandardsServiceHandler is an implementation of the store.v1.StandardsService service.
 type StandardsServiceHandler interface {
 	// Publish records a project's standards as a new revision, or returns the
@@ -153,6 +224,17 @@ type StandardsServiceHandler interface {
 	// RecordVerdicts is idempotent on Verdict.id, so a client may resend.
 	RecordVerdicts(context.Context, *connect.Request[storev1.RecordVerdictsRequest]) (*connect.Response[storev1.RecordVerdictsResponse], error)
 	ListVerdicts(context.Context, *connect.Request[storev1.ListVerdictsRequest]) (*connect.Response[storev1.ListVerdictsResponse], error)
+	// RecordRuns stores judged eval runs (idempotent on Run.id): the harness version
+	// that produced them and how they scored, never what the agent did.
+	RecordRuns(context.Context, *connect.Request[storev1.RecordRunsRequest]) (*connect.Response[storev1.RecordRunsResponse], error)
+	// GetInsights pools every project's gates and runs, for the improve loop.
+	GetInsights(context.Context, *connect.Request[storev1.GetInsightsRequest]) (*connect.Response[storev1.GetInsightsResponse], error)
+	// DeleteProject removes a project's standards, verdicts and runs for good, so
+	// stale or corrupt ones stop influencing what is learned.
+	// A deleted project is refused (Publish, RecordVerdicts, RecordRuns) until AllowProject,
+	// so a client that still syncs cannot quietly bring it back.
+	DeleteProject(context.Context, *connect.Request[storev1.DeleteProjectRequest]) (*connect.Response[storev1.DeleteProjectResponse], error)
+	AllowProject(context.Context, *connect.Request[storev1.AllowProjectRequest]) (*connect.Response[storev1.AllowProjectResponse], error)
 }
 
 // NewStandardsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -192,6 +274,30 @@ func NewStandardsServiceHandler(svc StandardsServiceHandler, opts ...connect.Han
 		connect.WithSchema(standardsServiceMethods.ByName("ListVerdicts")),
 		connect.WithHandlerOptions(opts...),
 	)
+	standardsServiceRecordRunsHandler := connect.NewUnaryHandler(
+		StandardsServiceRecordRunsProcedure,
+		svc.RecordRuns,
+		connect.WithSchema(standardsServiceMethods.ByName("RecordRuns")),
+		connect.WithHandlerOptions(opts...),
+	)
+	standardsServiceGetInsightsHandler := connect.NewUnaryHandler(
+		StandardsServiceGetInsightsProcedure,
+		svc.GetInsights,
+		connect.WithSchema(standardsServiceMethods.ByName("GetInsights")),
+		connect.WithHandlerOptions(opts...),
+	)
+	standardsServiceDeleteProjectHandler := connect.NewUnaryHandler(
+		StandardsServiceDeleteProjectProcedure,
+		svc.DeleteProject,
+		connect.WithSchema(standardsServiceMethods.ByName("DeleteProject")),
+		connect.WithHandlerOptions(opts...),
+	)
+	standardsServiceAllowProjectHandler := connect.NewUnaryHandler(
+		StandardsServiceAllowProjectProcedure,
+		svc.AllowProject,
+		connect.WithSchema(standardsServiceMethods.ByName("AllowProject")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/store.v1.StandardsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case StandardsServicePublishProcedure:
@@ -204,6 +310,14 @@ func NewStandardsServiceHandler(svc StandardsServiceHandler, opts ...connect.Han
 			standardsServiceRecordVerdictsHandler.ServeHTTP(w, r)
 		case StandardsServiceListVerdictsProcedure:
 			standardsServiceListVerdictsHandler.ServeHTTP(w, r)
+		case StandardsServiceRecordRunsProcedure:
+			standardsServiceRecordRunsHandler.ServeHTTP(w, r)
+		case StandardsServiceGetInsightsProcedure:
+			standardsServiceGetInsightsHandler.ServeHTTP(w, r)
+		case StandardsServiceDeleteProjectProcedure:
+			standardsServiceDeleteProjectHandler.ServeHTTP(w, r)
+		case StandardsServiceAllowProjectProcedure:
+			standardsServiceAllowProjectHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -231,4 +345,20 @@ func (UnimplementedStandardsServiceHandler) RecordVerdicts(context.Context, *con
 
 func (UnimplementedStandardsServiceHandler) ListVerdicts(context.Context, *connect.Request[storev1.ListVerdictsRequest]) (*connect.Response[storev1.ListVerdictsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.ListVerdicts is not implemented"))
+}
+
+func (UnimplementedStandardsServiceHandler) RecordRuns(context.Context, *connect.Request[storev1.RecordRunsRequest]) (*connect.Response[storev1.RecordRunsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.RecordRuns is not implemented"))
+}
+
+func (UnimplementedStandardsServiceHandler) GetInsights(context.Context, *connect.Request[storev1.GetInsightsRequest]) (*connect.Response[storev1.GetInsightsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.GetInsights is not implemented"))
+}
+
+func (UnimplementedStandardsServiceHandler) DeleteProject(context.Context, *connect.Request[storev1.DeleteProjectRequest]) (*connect.Response[storev1.DeleteProjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.DeleteProject is not implemented"))
+}
+
+func (UnimplementedStandardsServiceHandler) AllowProject(context.Context, *connect.Request[storev1.AllowProjectRequest]) (*connect.Response[storev1.AllowProjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.AllowProject is not implemented"))
 }

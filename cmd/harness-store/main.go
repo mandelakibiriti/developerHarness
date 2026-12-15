@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,11 +25,14 @@ func env(k, def string) string {
 
 func main() {
 	addr := env("HARNESS_STORE_ADDR", "127.0.0.1:4480")
-	path := env("HARNESS_STORE_DB", "harness-store.db")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		log.Fatal(err)
+	// Postgres when a URL is given (Vercel's Neon integration sets POSTGRES_URL), else a SQLite file.
+	dsn := env("HARNESS_STORE_DB", env("POSTGRES_URL", env("DATABASE_URL", "harness-store.db")))
+	if !strings.HasPrefix(dsn, "postgres") {
+		if err := os.MkdirAll(filepath.Dir(dsn), 0o700); err != nil {
+			log.Fatal(err)
+		}
 	}
-	s, err := store.New(path, os.Getenv("HARNESS_STORE_TOKEN"))
+	s, err := store.New(dsn, os.Getenv("HARNESS_STORE_TOKEN"))
 	if err != nil {
 		log.Fatal("harness-store: ", err, " (set HARNESS_STORE_TOKEN, e.g. to `openssl rand -hex 24`)")
 	}
@@ -46,7 +50,7 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(c)
 	}()
-	log.Printf("harness-store on http://%s, database %s. In a browser, sign in with any user name and your HARNESS_STORE_TOKEN as the password.", addr, path)
+	log.Printf("harness-store on http://%s. In a browser, sign in with any user name and your HARNESS_STORE_TOKEN as the password.", addr)
 	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
