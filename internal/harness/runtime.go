@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/devex/harness/internal/budget"
@@ -70,6 +71,7 @@ type Runtime struct {
 	reviewMu   sync.Mutex
 	review     reviewState // latest Plannotator spec review
 	llmMu      sync.Mutex
+	qeRunning  atomic.Bool // a quality test run is in progress
 }
 
 // New builds a Runtime for the given profile.
@@ -342,6 +344,9 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/terminal", rt.handleTerminal)
 	mux.HandleFunc("/api/run", rt.handleRun)
 	mux.HandleFunc("/api/apps", rt.handleApps)
+	mux.HandleFunc("/api/qe", rt.handleQE)
+	mux.HandleFunc("/api/qe/run", rt.handleQERun)
+	mux.HandleFunc("/api/qe/propose", rt.handleQEPropose)
 	mux.HandleFunc("/api/evals", rt.handleEvals)
 	mux.HandleFunc("/api/telemetry", rt.handleTelemetry)
 	_, port, _ := net.SplitHostPort(rt.cfg.Listen)

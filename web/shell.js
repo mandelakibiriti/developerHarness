@@ -91,6 +91,7 @@ const TABS = [
   { id: "explorer", label: "Explorer" },
   { id: "settings", label: "Settings" },
   { id: "evals", label: "Evals" },
+  { id: "qe", label: "Quality" },
 ];
 
 function renderTabs() {
@@ -118,6 +119,7 @@ function showPane(id, btn) {
   if (id === "explorer") renderExplorer();
   if (id === "settings") renderSettings();
   if (id === "evals" && window.Evals) window.Evals.show(document.getElementById("pane-evals"));
+  if (id === "qe" && window.QE) window.QE.show(document.getElementById("pane-qe"));
 }
 
 // ---- status ----
