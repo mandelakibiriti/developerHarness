@@ -678,9 +678,16 @@ async function renderMap() {
   if (window.Mentions) window.Mentions.attach(goal);
   goal.setAttribute("aria-label", "Blueprint goal");
   const genBtn = el("button", "btn", "Generate blueprint");
+  // which blueprint the goal grows: this level as a whole, or a module's own sub-blueprint
+  const target = el("select", "fp-target");
+  target.setAttribute("aria-label", "Blueprint to grow");
+  const hint = el("p", "fp-hint", "");
+  hint.setAttribute("role", "status");
   row.appendChild(goal);
+  row.appendChild(target);
   row.appendChild(genBtn);
   gen.appendChild(row);
+  gen.appendChild(hint);
   const status = el("p", "test-out", "");
   status.setAttribute("role", "status");
   gen.appendChild(status);
@@ -707,9 +714,35 @@ async function renderMap() {
       b.onclick = () => go(i + 1);
       crumbs.appendChild(b);
     });
-    genHead.firstChild.textContent = path.length ? "Generate sub-blueprint for " + path[path.length - 1] : "Generate blueprint";
-    genBtn.textContent = path.length ? "Generate sub-blueprint" : "Generate blueprint";
+    syncTarget();
   }
+
+  // the modules of the blueprint on screen, for the "grow" menu
+  function fillTargets() {
+    const keep = target.value;
+    const here = path.length ? "this sub-blueprint (" + path[path.length - 1] + ")" : "the whole blueprint";
+    target.replaceChildren(new Option("Add to " + here, ""));
+    for (const c of (plan && plan.components) || []) target.appendChild(new Option("Break down: " + (c.name || c.id), c.id));
+    target.value = [...target.options].some((o) => o.value === keep) ? keep : "";
+    syncTarget();
+  }
+
+  function syncTarget() {
+    const t = target.value;
+    genHead.firstChild.textContent = t ? "Generate sub-blueprint for " + t : path.length ? "Generate sub-blueprint for " + path[path.length - 1] : "Generate blueprint";
+    genBtn.textContent = t || path.length ? "Generate sub-blueprint" : "Generate blueprint";
+    nameHint();
+  }
+
+  // a goal that names a module but grows the whole blueprint is the usual surprise
+  function nameHint() {
+    const g = goal.value.toLowerCase();
+    const hit = target.value ? null : ((plan && plan.components) || []).find((c) =>
+      [c.id, c.name].some((n) => n && n.length > 3 && g.includes(String(n).toLowerCase())));
+    hint.textContent = hit ? "This names " + (hit.name || hit.id) + ", but it will add modules to the blueprint as a whole. To give it its own sub-blueprint, pick it in the menu." : "";
+  }
+  target.onchange = syncTarget;
+  goal.addEventListener("input", nameHint);
 
   // the chat sees the blueprint and whichever module is selected on the map
   let plan = null, selected = null;
@@ -725,8 +758,9 @@ async function renderMap() {
     try {
       renderCrumbs();
       const d = await fetchJSON("/api/floorplan" + (path.length ? "?parent=" + encodeURIComponent(path.join("/")) : ""));
-      if (!d.exists) { plan = null; viz.replaceChildren(el("p", "hint", d.hint || "No blueprint yet. Generate one above.")); return; }
+      if (!d.exists) { plan = null; fillTargets(); viz.replaceChildren(el("p", "hint", d.hint || "No blueprint yet. Generate one above.")); return; }
       plan = d.plan;
+      fillTargets();
       window.Floorplan.render(viz, plan, {
         subs: d.subs,
         onSelect: (n) => { selected = n; },
@@ -746,10 +780,14 @@ async function renderMap() {
       await fetchJSON("/api/floorplan/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal: goal.value.trim() || "the project", parent: path.join("/"), level: state.level, provider: m.provider, model: m.model }),
+        body: JSON.stringify({ goal: goal.value.trim() || "the project", parent: [...path, ...(target.value ? [target.value] : [])].join("/"), level: state.level, provider: m.provider, model: m.model }),
       });
       status.className = "test-out ok";
-      status.textContent = "✓ Blueprint updated: new items were added, existing ones kept";
+      if (target.value) { // show the sub-blueprint that was just made
+        status.textContent = "✓ Sub-blueprint for " + target.value + " updated: new items were added, existing ones kept";
+        path = [...path, target.value];
+        selected = null;
+      } else status.textContent = "✓ Blueprint updated: new items were added, existing ones kept";
       await load();
     } catch (e) {
       status.className = "test-out err";
