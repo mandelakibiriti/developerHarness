@@ -207,6 +207,7 @@
     zoomOut.onclick = () => { const r = canvas.getBoundingClientRect(); zoomAt(view.k / 1.2, r.width / 2, r.height / 2); };
     fitBtn.onclick = fit;
     canvas.addEventListener('wheel', (e) => {
+      if (e.target.closest('.fp-panel')) return; // the details panel scrolls itself; panning here would swallow the wheel
       const r = canvas.getBoundingClientRect();
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) { // pinch or ⌘/Ctrl+scroll zooms; plain scroll pans, like design canvases
