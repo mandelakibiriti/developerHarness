@@ -45,6 +45,9 @@ type ToolState struct {
 	Sessions []string `json:"sessions,omitempty"`
 }
 
+// stopTimeout bounds a tool's stop command so shutdown cannot hang on it.
+const stopTimeout = 30 * time.Second
+
 // Runtime owns the tools' lifecycle and the HTTP surface.
 type Runtime struct {
 	cfg     *config.Config
@@ -427,8 +430,9 @@ func (rt *Runtime) Status() []ToolState {
 	return out
 }
 
-// Stop tears down managed tools in reverse start order, then runs any explicit
-// stop commands (docker compose stop).
+// Stop tears down the tools this run started, in reverse start order, running
+// each one's explicit stop command (docker compose stop). Tools it did not start
+// are left alone.
 func (rt *Runtime) Stop() {
 	if rt.budgetStop != nil {
 		close(rt.budgetStop)
@@ -447,10 +451,8 @@ func (rt *Runtime) Stop() {
 		}
 		rt.log.Append(events.Event{Ev: "tool-stop", Tool: id})
 		_ = proc.Stop(5 * time.Second)
-	}
-	for _, t := range rt.tools {
-		if len(t.Stop) > 0 {
-			_ = exec.Command(t.Stop[0], t.Stop[1:]...).Run()
+		if err := proc.RunStop(stopTimeout); err != nil {
+			rt.log.Append(events.Event{Ev: "tool-error", Tool: id, Data: map[string]any{"error": err.Error()}})
 		}
 	}
 }
