@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; --bg: #fff; --fg: #09090b; --muted: #71717a; --line: #e4e4e7; --ok: #15803d; --off: #a16207; --err: #b91c1c; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #09090b; --fg: #fafafa; --muted: #a1a1aa; --line: #27272a; --ok: #22c55e; --off: #f59e0b; --err: #f87171; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 16px; margin: 28px 0 8px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; }
+.num { text-align: right; white-space: nowrap; }
+small { display: block; color: var(--muted); }
+a { color: inherit; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.state { white-space: nowrap; }
+.state.running { color: var(--ok); }
+.state.stopped { color: var(--off); }
+.state.missing, #error { color: var(--err); }
+.state.installed, #summary { color: var(--muted); }

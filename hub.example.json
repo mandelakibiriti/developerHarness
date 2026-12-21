@@ -1,0 +1,23 @@
+{
+  "$schema": "hub@1",
+  "listen": "127.0.0.1:4390",
+  "tools": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "role": "coding",
+      "command": ["claude"],
+      "data": "Anthropic cloud"
+    },
+    {
+      "id": "magnitude",
+      "name": "Magnitude",
+      "role": "local models",
+      "command": ["magnitude"],
+      "url": "http://127.0.0.1:10100",
+      "health": "http://127.0.0.1:10100",
+      "process": ["/.magnitude/", "/Magnitude.app/"],
+      "data": "stays on this machine for local models"
+    }
+  ]
+}

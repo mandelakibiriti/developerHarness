@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harness Hub</title>
+  <link rel="stylesheet" href="hub.css">
+  <script src="hub.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Harness Hub</h1>
+    <p id="summary" role="status">Loading…</p>
+    <p id="error" role="alert" hidden></p>
+
+    <h2 id="tools-h">Tools</h2>
+    <div class="scroll">
+      <table aria-labelledby="tools-h">
+        <thead><tr>
+          <th scope="col">Tool</th><th scope="col">Role</th><th scope="col">State</th>
+          <th scope="col" class="num">Memory (approx.)</th><th scope="col">Models</th><th scope="col">Where prompts go</th>
+        </tr></thead>
+        <tbody id="tools"></tbody>
+      </table>
+    </div>
+
+    <h2 id="projects-h">Harness projects</h2>
+    <div class="scroll">
+      <table aria-labelledby="projects-h">
+        <thead><tr><th scope="col">Folder</th><th scope="col">State</th><th scope="col">Address</th></tr></thead>
+        <tbody id="projects"></tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

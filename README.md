@@ -44,6 +44,10 @@ Set **Skill** in the top bar first: *beginner* (you write the code, with hints),
 
 Type `@` in the Architect, Map and Explorer boxes to attach a file or folder; the model then answers from those files. Hidden files, `.env`, keys and `node_modules` are never read. Cost: add `usd_per_mtok_in` and `usd_per_mtok_out` to `.harness/llm.json`; the budget is `budgets.per_feature_usd` in `harness.json`.
 
+## Hub: every tool on this machine
+
+`harness hub` serves one read-only page at http://127.0.0.1:4390 showing your tools (running or not, approximate memory, models, where prompts go) and your harness projects. It reads `~/.config/harness/hub.json`; start from [hub.example.json](hub.example.json). To add a tool, add an entry: the page picks it up within a few seconds. Each needs an `id` and a `role`; `health` (a local web address) or `process` (command-line fragments) says how to tell it is running. It starts and stops nothing.
+
 ## Project standards: scope, rules and gates
 
 `harness init` (or `harness setup` in an existing project) asks what you are building, the key outcomes and which checks must pass. If `docs/` has markdown, that is the scope. Without a terminal use `--scope`, `--outcomes` and `--gate id=command`.
@@ -148,6 +152,7 @@ Run from the project folder (`init` and `projects` work anywhere).
 | `harness init [folder] [--port N]` | set up a project |
 | `harness setup [--scope --outcomes --gate id=cmd --store URL --project NAME]` | scope, rules, gates, store |
 | `harness up [--profile core\|observe\|security] [--level …] [--goal "…"]` | start it |
+| `harness hub [--config path]` | read-only page of this machine's tools and projects |
 | `harness down` / `status` / `projects` / `doctor` | stop, state, list projects, check tools |
 | `harness level <beginner\|intermediate\|advanced>` | change level (restart to apply) |
 | `harness gate run [--fresh] [id…]` / `list` / `propose` / `approve` | the gates (see above) |
