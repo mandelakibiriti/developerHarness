@@ -80,7 +80,7 @@ async function refresh() {
   // don't rebuild a table out from under someone using a link in it
   if (!document.hidden && !document.activeElement.closest("table")) {
     try {
-      const res = await fetch("/api/hub");
+      const res = await fetch("api/hub");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const d = await res.json();
       render(d);

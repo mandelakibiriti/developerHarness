@@ -152,6 +152,12 @@ func (rt *Runtime) Start() error {
 			rt.setStatus(t.ID, "external")
 			continue
 		}
+		if missingCommand(t) {
+			// not installed is not a failure: say so and leave the tool out
+			rt.setStatus(t.ID, "not-installed")
+			rt.log.Append(events.Event{Ev: "tool-skipped", Tool: t.ID, Data: map[string]any{"reason": t.Command[0] + " is not installed"}})
+			continue
+		}
 		if err := rt.startTool(t); err != nil {
 			rt.log.Append(events.Event{Ev: "tool-error", Tool: t.ID, Data: map[string]any{"error": err.Error()}})
 			rt.setError(t.ID, err)
@@ -163,6 +169,16 @@ func (rt *Runtime) Start() error {
 		rt.log.Append(events.Event{Ev: "tool-start", Tool: t.ID})
 	}
 	return nil
+}
+
+// missingCommand is true when the tool is started by a bare command name
+// (agent-trail, not ./start.sh) that is not on PATH.
+func missingCommand(t config.Tool) bool {
+	if len(t.Command) == 0 || strings.ContainsRune(t.Command[0], filepath.Separator) {
+		return false
+	}
+	_, err := exec.LookPath(t.Command[0])
+	return err != nil
 }
 
 func (rt *Runtime) startTool(t config.Tool) error {
@@ -322,8 +338,10 @@ func (rt *Runtime) resolveUpstream(t config.Tool) {
 // Handler serves the shell, status API, SSE timeline and the subdomain proxy.
 func (rt *Runtime) Handler() http.Handler {
 	mux := http.NewServeMux()
+	_, port, _ := net.SplitHostPort(rt.cfg.Listen)
 	mux.Handle("/", http.FileServer(http.FS(web.FS)))
 	mux.HandleFunc("/api/status", rt.handleStatus)
+	rt.mountHub(mux, port)
 	mux.Handle("/events", rt.log)
 	mux.HandleFunc("/api/llm", rt.handleLLM)
 	mux.HandleFunc("/api/chat", rt.handleChat)
@@ -352,7 +370,6 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/qe/propose", rt.handleQEPropose)
 	mux.HandleFunc("/api/evals", rt.handleEvals)
 	mux.HandleFunc("/api/telemetry", rt.handleTelemetry)
-	_, port, _ := net.SplitHostPort(rt.cfg.Listen)
 	return proxy.Handler(rt.resolve, proxy.SameOrigin(port, mux), rt.themeSnippet)
 }
 
