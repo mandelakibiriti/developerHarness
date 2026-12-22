@@ -44,9 +44,16 @@ type Tool struct {
 	Health string   `json:"health,omitempty"` // answers when the tool is up
 	// Process lists command-line fragments that identify the tool's processes,
 	// for tools whose memory is not all under the process that owns Health.
-	Process   []string `json:"process,omitempty"`
-	Models    []string `json:"models,omitempty"`
-	Detect    Detect   `json:"detect,omitempty"`
+	Process []string `json:"process,omitempty"`
+	Models  []string `json:"models,omitempty"`
+	Detect  Detect   `json:"detect,omitempty"`
+	// OpenProject opens an app on the project folder when launched from the shell.
+	OpenProject bool `json:"open_project,omitempty"`
+	// Profiles lists the workflows ("learn", "factory") that recommend the tool.
+	Profiles []string `json:"profiles,omitempty"`
+	// Install is the recipe the Install button runs, after the user approves
+	// the exact command. Only a package from a listed manager can be named.
+	Install   *Install `json:"install,omitempty"`
 	Data      string   `json:"data,omitempty"` // where prompts go
 	Autostart bool     `json:"autostart,omitempty"`
 }

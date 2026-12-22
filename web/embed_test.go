@@ -2,6 +2,7 @@ package web
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -16,6 +17,9 @@ func TestEveryScriptTheIndexLoadsIsEmbedded(t *testing.T) {
 		t.Fatal("no assets found in index.html")
 	}
 	for _, a := range m {
+		if strings.HasPrefix(string(a[1]), "/uikit/") {
+			continue // served by the Go side; internal/harness checks it answers
+		}
 		if _, err := FS.ReadFile(string(a[1])); err != nil {
 			t.Errorf("index.html loads %s but it is not embedded: %v", a[1], err)
 		}

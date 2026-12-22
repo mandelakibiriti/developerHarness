@@ -167,8 +167,8 @@ func TestMissingRegistryUsesCatalogAndMissingToolsAreHidden(t *testing.T) {
 			t.Errorf("%s: a missing tool was listed", tool.ID)
 		}
 	}
-	if r.Hidden+len(r.Tools) != len(c.Tools) {
-		t.Errorf("hidden %d + shown %d != %d", r.Hidden, len(r.Tools), len(c.Tools))
+	if r.Hidden+len(r.Tools)+len(r.Recommended) != len(c.Tools) {
+		t.Errorf("hidden %d + shown %d + recommended %d != %d", r.Hidden, len(r.Tools), len(r.Recommended), len(c.Tools))
 	}
 }
 
@@ -326,5 +326,133 @@ func TestStartAndStopOnlyWhatTheHubStarted(t *testing.T) {
 	}
 	if s := state("svc"); s.State != Ready || s.CanStop {
 		t.Errorf("after stop: %+v", s)
+	}
+}
+
+func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
+	ok := map[string]Install{
+		"brew install ollama":                       {Manager: "brew", Package: "ollama"},
+		"npm install -g @camtrik/agent-trail@1.2.3": {Manager: "npm", Package: "@camtrik/agent-trail", Version: "1.2.3"},
+		"pipx install aider-chat==0.9.0":            {Manager: "pipx", Package: "aider-chat", Version: "0.9.0"},
+	}
+	for want, in := range ok {
+		got, err := in.argv()
+		if err != nil || strings.Join(got, " ") != want {
+			t.Errorf("%+v: %v %v, want %q", in, got, err, want)
+		}
+	}
+	for name, in := range map[string]Install{
+		"unpinned npm":    {Manager: "npm", Package: "x"},
+		"flag as package": {Manager: "brew", Package: "--cask"},
+		"shell in name":   {Manager: "brew", Package: "a;rm -rf ~"},
+		"url as package":  {Manager: "npm", Package: "https://evil.test/x.tgz", Version: "1"},
+		"curl pipe":       {Manager: "sh", Package: "x"},
+		"bad version":     {Manager: "npm", Package: "x", Version: "1 && id"},
+	} {
+		if _, err := in.argv(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestInstallRunsOnlyTheApprovedCommand(t *testing.T) {
+	bin, out := t.TempDir(), filepath.Join(t.TempDir(), "args")
+	fake := "#!/bin/sh\necho \"$@\" > " + out + "\necho installing\n"
+	if err := os.WriteFile(filepath.Join(bin, "brew"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := write(t, `{"$schema":"hub@1","tools":[
+	  {"id":"new","name":"New","role":"r","profiles":["learn"],"detect":{"bins":["not-installed-zz"]},"install":{"manager":"brew","package":"fake-pkg"}},
+	  {"id":"manual","role":"r","detect":{"bins":["not-installed-zz"]}}]}`)
+	l := newLauncher(t.TempDir())
+	l.inst = newInstaller(t.TempDir(), []string{bin})
+	sys := fake2(bin)
+	h := handler(path, "4390", sys, func() ([]scaffold.Project, error) { return nil, nil }, l)
+
+	do := func(method, target, origin, token, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, strings.NewReader(body))
+		req.Host = "127.0.0.1:4390"
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("X-Hub-Token", token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	var r response
+	if err := json.Unmarshal(do("GET", "/api/hub", "", "", "").Body.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Recommended) != 1 || r.Recommended[0].ID != "new" || r.Recommended[0].InstallCmd != "brew install fake-pkg" ||
+		r.Recommended[0].InstallErr != "" || r.Hidden != 1 {
+		t.Fatalf("recommended: %+v hidden %d", r.Recommended, r.Hidden)
+	}
+	o := "http://127.0.0.1:4390"
+	good := `{"id":"new","command":"brew install fake-pkg"}`
+	if c := do("POST", "/api/install", o, "", good).Code; c != 403 {
+		t.Errorf("no token: %d", c)
+	}
+	if c := do("POST", "/api/install", "http://evil.test", l.token, good).Code; c != 403 {
+		t.Errorf("foreign origin: %d", c)
+	}
+	if c := do("POST", "/api/install", o, l.token, `{"id":"new","command":"brew install something-else"}`).Code; c != 409 {
+		t.Errorf("a different command than the approved one: %d", c)
+	}
+	if c := do("POST", "/api/install", o, l.token, `{"id":"manual","command":""}`).Code; c != 400 {
+		t.Errorf("tool with no recipe: %d", c)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Fatal("a refused request ran the installer")
+	}
+	if c := do("POST", "/api/install", o, l.token, good).Code; c != 200 {
+		t.Fatalf("approved install: %d", c)
+	}
+	var j InstallJob
+	for i := 0; i < 50; i++ {
+		_ = json.Unmarshal(do("GET", "/api/install?id=new", "", "", "").Body.Bytes(), &j)
+		if j.State != "running" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	got, _ := os.ReadFile(out)
+	if j.State != "done" || strings.TrimSpace(string(got)) != "install fake-pkg" || len(j.Tail) == 0 {
+		t.Errorf("job %+v, manager got %q", j, got)
+	}
+}
+
+// fake2 is a system whose only command folder is dir and which finds nothing running.
+func fake2(dir string) system {
+	s := fake(nil, nil, nil)
+	s.dirs = []string{dir}
+	return s
+}
+
+func TestEditorsOpenOnTheProjectFolder(t *testing.T) {
+	apps, out := t.TempDir(), filepath.Join(t.TempDir(), "args")
+	if err := os.MkdirAll(filepath.Join(apps, "Ed.app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opener := filepath.Join(t.TempDir(), "open")
+	if err := os.WriteFile(opener, []byte("#!/bin/sh\necho \"$@\" > "+out+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orig := appDirs
+	appDirs = func() []string { return []string{apps} }
+	defer func() { appDirs = orig }()
+
+	l := newLauncher(t.TempDir())
+	l.open = opener
+	l.root = func() string { return "/work/proj" }
+	if err := l.start(Tool{ID: "ed", Detect: Detect{Apps: []string{"Ed"}}, OpenProject: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(out)
+	if want := "-a " + filepath.Join(apps, "Ed.app") + " /work/proj"; strings.TrimSpace(string(got)) != want {
+		t.Errorf("open got %q, want %q", got, want)
 	}
 }

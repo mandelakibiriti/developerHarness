@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/devex/harness/internal/scaffold"
+	"github.com/devex/harness/internal/uikit"
 )
 
 //go:embed ui
@@ -23,17 +24,20 @@ type projectStatus struct {
 }
 
 type response struct {
-	Tools    []ToolStatus    `json:"tools"`
-	Projects []projectStatus `json:"projects"`
-	Token    string          `json:"token"`  // send as X-Hub-Token with start and stop
-	Hidden   int             `json:"hidden"` // known tools that are not installed
-	Error    string          `json:"error,omitempty"`
+	Tools []ToolStatus `json:"tools"`
+	// Recommended: not installed, with a recipe the Install button can run.
+	Recommended []ToolStatus    `json:"recommended"`
+	Projects    []projectStatus `json:"projects"`
+	Token       string          `json:"token"`  // send as X-Hub-Token with start and stop
+	Hidden      int             `json:"hidden"` // known tools that are not installed
+	Error       string          `json:"error,omitempty"`
 }
 
 // Handler serves the page and /api/hub. It only answers reads, and only when
 // addressed by a loopback name, so a website cannot reach it through DNS
 // rebinding. The registry is re-read per request: an edit shows on refresh.
-func Handler(path, port string) http.Handler {
+func Handler(path, port string, root func() string) http.Handler {
+	defaultLauncher.root = root
 	return handler(path, port, localSystem(), scaffold.Projects, defaultLauncher)
 }
 
@@ -45,7 +49,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(static)))
 	mux.HandleFunc("/api/hub", func(w http.ResponseWriter, r *http.Request) {
-		resp := response{Tools: []ToolStatus{}, Projects: []projectStatus{}, Token: l.token}
+		resp := response{Tools: []ToolStatus{}, Recommended: []ToolStatus{}, Projects: []projectStatus{}, Token: l.token}
 		c, err := loadAll(path, sys.catalog)
 		if err != nil {
 			resp.Error = err.Error()
@@ -57,9 +61,18 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 				all[i].CanStop = l.canStop(c.Tools[i], all[i].State)
 			}
 			sortStatuses(all)
+			byID := map[string]Tool{}
+			for _, t := range c.Tools {
+				byID[t.ID] = t
+			}
 			for _, t := range all {
 				if t.State == Missing {
-					resp.Hidden++
+					if text, _, blocked := installCommand(byID[t.ID], sys.dirs); byID[t.ID].Install != nil {
+						t.InstallCmd, t.InstallErr = text, blocked
+						resp.Recommended = append(resp.Recommended, t)
+					} else {
+						resp.Hidden++
+					}
 				} else {
 					resp.Tools = append(resp.Tools, t)
 				}
@@ -76,6 +89,8 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 		_ = json.NewEncoder(w).Encode(resp) // the client went away; nothing to do
 	})
 
+	mux.Handle("/uikit/", uikit.Handler())
+	mux.HandleFunc("/api/install", func(w http.ResponseWriter, r *http.Request) { install(w, r, path, sys, l) })
 	mux.HandleFunc("/api/start", func(w http.ResponseWriter, r *http.Request) { act(w, r, path, sys, l, true) })
 	mux.HandleFunc("/api/stop", func(w http.ResponseWriter, r *http.Request) { act(w, r, path, sys, l, false) })
 
@@ -88,7 +103,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 			http.Error(w, "unknown host", http.StatusForbidden)
 			return
 		}
-		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop")
+		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop" || r.URL.Path == "/api/install")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !write {
 			http.Error(w, "read only", http.StatusMethodNotAllowed)
 			return
@@ -158,6 +173,63 @@ func act(w http.ResponseWriter, r *http.Request, path string, sys system, l *lau
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		return
+	}
+	http.Error(w, "unknown tool", http.StatusNotFound)
+}
+
+// install runs an install recipe after the user approved its exact command.
+// GET /api/install?id=x reports progress.
+func install(w http.ResponseWriter, r *http.Request, path string, sys system, l *launcher) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodGet {
+		j, ok := l.inst.job(r.URL.Query().Get("id"))
+		if !ok {
+			http.Error(w, "no install for that tool", http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(j)
+		return
+	}
+	if !l.tokenOK(r.Header.Get("X-Hub-Token")) {
+		http.Error(w, "missing or wrong token: reload the page", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		ID      string `json:"id"`
+		Command string `json:"command"` // what the user approved
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	c, err := loadAll(path, sys.catalog)
+	if c == nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	for _, t := range c.Tools {
+		if t.ID != req.ID {
+			continue
+		}
+		if st := statuses(r.Context(), sys, []Tool{t})[0]; st.State != Missing {
+			http.Error(w, t.Name+" is already installed", http.StatusConflict)
+			return
+		}
+		text, argv, blocked := installCommand(t, sys.dirs)
+		switch {
+		case blocked != "":
+			http.Error(w, blocked, http.StatusBadRequest)
+			return
+		case req.Command != text:
+			http.Error(w, "the command changed since you approved it: reload the page", http.StatusConflict)
+			return
+		}
+		if err := l.inst.start(t.ID, text, argv); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "started"})
 		return
 	}
 	http.Error(w, "unknown tool", http.StatusNotFound)

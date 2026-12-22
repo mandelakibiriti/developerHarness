@@ -218,17 +218,37 @@ function renderOverview() {
   }
 }
 
-// ---- overview: external tools found on this machine ----
+// ---- overview: tools on this machine and recommended ones ----
+// Both lists come from the hub catalog (/hub), the same one the Hub page shows.
+
+const hub = { token: "" };
+const PROFILE_LABEL = { learn: "learning", factory: "software factory" };
+
+function hubPost(kind, body) {
+  return fetchJSON("/hub/api/" + kind, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Hub-Token": hub.token },
+    body: JSON.stringify(body),
+  });
+}
+
+function appsMessage(text) { document.getElementById("apps-msg").textContent = text || ""; }
 
 async function loadApps() {
   const box = document.getElementById("apps");
+  const rec = document.getElementById("recommended");
   const refresh = document.getElementById("apps-refresh");
   refresh.disabled = true;
   box.replaceChildren(el("p", "hint", "Looking for tools…"));
   try {
-    const apps = (await fetchJSON("/api/apps")).apps || [];
-    box.replaceChildren(...apps.map(appRow));
-    if (!apps.length) box.replaceChildren(el("p", "hint", "No supported tools found on this machine."));
+    const d = await fetchJSON("/hub/api/hub");
+    hub.token = d.token || "";
+    const tools = d.tools || [];
+    box.replaceChildren(...tools.map(appRow));
+    if (!tools.length) box.replaceChildren(el("p", "hint", "No supported tools found on this machine."));
+    const recs = d.recommended || [];
+    rec.replaceChildren(...recs.map(recommendedRow));
+    if (!recs.length) rec.replaceChildren(el("p", "hint", "Everything recommended for your workflows is installed."));
   } catch (e) {
     box.replaceChildren(el("p", "hint", "Could not scan for tools: " + e.message));
   } finally {
@@ -236,45 +256,117 @@ async function loadApps() {
   }
 }
 
-function appRow(a) {
-  const row = el("div", "app-row");
-  const dot = el("span", "status-dot " + (a.running ? "ok" : "idle"));
-  dot.title = a.running ? "running" : "installed";
+function rowText(name, about) {
   const text = el("div", "app-text");
-  text.appendChild(el("span", "tool-name", a.name));
-  text.appendChild(el("span", "hint", a.about + (a.running ? " · running" : "")));
-  row.appendChild(dot);
-  row.appendChild(text);
-  if (a.url) {
-    const link = el("a", "btn secondary", "Open ↗");
-    link.href = a.url; link.target = "_blank"; link.rel = "noopener";
-    row.appendChild(link);
+  text.appendChild(el("span", "tool-name", name));
+  text.appendChild(el("span", "hint", about));
+  return text;
+}
+
+function appRow(t) {
+  const row = el("div", "app-row");
+  const dot = el("span", "status-dot " + (t.state === "unlaunchable" ? "" : "ok"));
+  dot.title = t.state === "unlaunchable" ? "found, but there is nothing to launch" : t.state;
+  const mem = t.memory_mb ? " · " + (t.memory_mb >= 1024 ? (t.memory_mb / 1024).toFixed(1) + " GB" : t.memory_mb + " MB") : "";
+  row.append(dot, rowText(t.name, t.role + (t.state === "running" ? " · running" + mem : "")));
+
+  const actions = el("div", "app-actions");
+  if (t.can_stop) {
+    actions.append(Kit.button("stop", t.name, async (ev) => {
+      ev.currentTarget.disabled = true;
+      appsMessage("");
+      try { await hubPost("stop", { id: t.id }); } catch (e) { appsMessage("Could not stop " + t.name + ": " + e.message); }
+      setTimeout(loadApps, 1500);
+    }));
+  } else if (t.can_start) {
+    actions.append(Kit.button("launch", t.name, async (ev) => {
+      ev.currentTarget.disabled = true;
+      appsMessage("");
+      try { await hubPost("start", { id: t.id }); } catch (e) { appsMessage("Could not launch " + t.name + ": " + e.message); }
+      setTimeout(loadApps, 1500);
+    }));
+  } else if (t.state === "running" && t.url) {
+    actions.append(Kit.link("launch", t.name, t.url));
+  } else if (t.hint && t.state === "ready") {
+    actions.append(el("code", "app-hint", t.hint));
+    actions.append(Kit.button("copy", t.name, async (ev) => {
+      const b = ev.currentTarget;
+      try { await navigator.clipboard.writeText(t.hint); b.title = "Copied"; } catch (e) { b.title = "Could not copy: " + e.message; }
+    }));
   }
-  if (a.launchable) {
-    const b = el("button", "btn secondary", "Launch");
-    b.setAttribute("aria-label", "Launch " + a.name);
-    b.onclick = async () => {
-      b.disabled = true;
-      try {
-        await fetchJSON("/api/apps", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id }) });
-        b.textContent = "Launched";
-      } catch (e) { b.textContent = "Failed"; b.title = e.message; }
-      setTimeout(() => { b.textContent = "Launch"; b.disabled = false; }, 2000);
-    };
-    row.appendChild(b);
-  } else if (!a.url && a.hint) {
-    const code = el("code", "app-hint", a.hint);
-    code.title = "Start it from a terminal";
-    row.appendChild(code);
-  }
+  row.append(actions);
   return row;
+}
+
+function recommendedRow(t) {
+  const row = el("div", "app-row");
+  row.append(el("span", "status-dot idle"));
+  const why = (t.profiles || []).map((p) => PROFILE_LABEL[p] || p).join(" and ");
+  row.append(rowText(t.name, t.role + (why ? " · for " + why : "")));
+  const actions = el("div", "app-actions");
+  if (t.install_blocked) actions.append(el("span", "hint", t.install_blocked));
+  else actions.append(Kit.button("install", t.name, () => askInstall(t)));
+  row.append(actions);
+  return row;
+}
+
+// The command the user approves is the command the server runs: the server
+// refuses the request if its own copy differs.
+function askInstall(t) {
+  const dlg = document.getElementById("install-dialog");
+  const manager = t.install_cmd.split(" ")[0];
+  const source = { brew: "Homebrew", npm: "the npm registry", pipx: "PyPI" }[manager] || manager;
+  document.getElementById("install-title").textContent = "Install " + t.name + "?";
+  document.getElementById("install-cmd").textContent = t.install_cmd;
+  document.getElementById("install-note").textContent =
+    "This downloads software from " + source + " and runs it on your Mac with your permissions. " + (t.note || "");
+  const log = document.getElementById("install-log");
+  log.hidden = true;
+  log.textContent = "";
+  const go = document.getElementById("install-go");
+  const close = document.getElementById("install-close");
+  Kit.decorate(go, "install");
+  go.hidden = false;
+  go.disabled = false;
+  close.textContent = "Cancel";
+  go.onclick = async () => {
+    go.disabled = true;
+    log.hidden = false;
+    log.textContent = "Starting…";
+    try {
+      await hubPost("install", { id: t.id, command: t.install_cmd });
+      await followInstall(t, log, close);
+    } catch (e) {
+      log.textContent = "Could not install: " + e.message;
+      close.textContent = "Close";
+    }
+  };
+  dlg.showModal();
+}
+
+async function followInstall(t, log, close) {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const j = await fetchJSON("/hub/api/install?id=" + encodeURIComponent(t.id));
+    log.textContent = (j.tail || []).join("\n") || "Working…";
+    if (j.state === "running") continue;
+    log.textContent += "\n\n" + (j.state === "done" ? t.name + " is installed." : "Failed: " + j.error);
+    document.getElementById("install-go").hidden = true;
+    close.textContent = "Close";
+    loadApps();
+    return;
+  }
 }
 
 function initOverview() {
   const about = document.getElementById("ov-about");
   if (localStorage.getItem("ov-about") === "closed") about.open = false;
   about.addEventListener("toggle", () => localStorage.setItem("ov-about", about.open ? "open" : "closed"));
-  document.getElementById("apps-refresh").onclick = loadApps;
+  const refresh = document.getElementById("apps-refresh");
+  Kit.decorate(refresh, "rescan");
+  refresh.onclick = loadApps;
+  Kit.decorate(document.getElementById("hub-link"), "hub");
+  document.getElementById("install-close").onclick = () => document.getElementById("install-dialog").close();
   loadApps();
 }
 

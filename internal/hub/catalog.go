@@ -95,6 +95,11 @@ func overlay(base, o Tool) Tool {
 	list(&base.Stop, o.Stop)
 	list(&base.Process, o.Process)
 	list(&base.Models, o.Models)
+	list(&base.Profiles, o.Profiles)
+	if o.Install != nil {
+		base.Install = o.Install
+	}
+	base.OpenProject = base.OpenProject || o.OpenProject
 	list(&base.Detect.Bins, o.Detect.Bins)
 	list(&base.Detect.Paths, o.Detect.Paths)
 	list(&base.Detect.Apps, o.Detect.Apps)
@@ -137,10 +142,15 @@ func installDirs() []string {
 	return append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
 }
 
+// appDirs are the folders macOS apps are installed in; tests replace it.
+var appDirs = func() []string {
+	home, _ := os.UserHomeDir()
+	return []string{"/Applications", filepath.Join(home, "Applications")}
+}
+
 // appBundlePath is where a macOS app bundle is installed, or "".
 func appBundlePath(name string) string {
-	home, _ := os.UserHomeDir()
-	for _, d := range []string{"/Applications", filepath.Join(home, "Applications")} {
+	for _, d := range appDirs() {
 		p := filepath.Join(d, name+".app")
 		if _, err := os.Stat(p); err == nil {
 			return p
@@ -156,16 +166,22 @@ func executable(path string) bool {
 	return err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0
 }
 
-func lookBin(name string, dirs []string) bool {
+func lookBin(name string, dirs []string) bool { return resolveBin(name, dirs) != "" }
+
+// resolveBin is the absolute path of a command found in dirs, or "".
+func resolveBin(name string, dirs []string) string {
 	if filepath.IsAbs(name) {
-		return executable(name)
+		if executable(name) {
+			return name
+		}
+		return ""
 	}
 	for _, d := range dirs {
 		if d != "" && executable(filepath.Join(d, name)) {
-			return true
+			return filepath.Join(d, name)
 		}
 	}
-	return false
+	return ""
 }
 
 // find reports whether any trace of the tool is here and whether it can be

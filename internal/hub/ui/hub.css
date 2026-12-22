@@ -22,7 +22,8 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 #error { color: var(--err); }
 #summary { color: var(--muted); }
 .actions { display: flex; gap: 6px; }
-.btn { font: inherit; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+a.btn { text-decoration: none; }
+.btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
 .btn:hover:not(:disabled) { border-color: var(--muted); }
 .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .btn:disabled { opacity: .5; cursor: default; }

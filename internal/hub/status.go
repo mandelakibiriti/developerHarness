@@ -34,6 +34,12 @@ type ToolStatus struct {
 	Autostart bool     `json:"autostart"`
 	CanStart  bool     `json:"can_start"`
 	CanStop   bool     `json:"can_stop"`
+	// Hint is the command that starts a command-line tool by hand.
+	Hint string `json:"hint,omitempty"`
+	// Recommended tools that are not installed carry what the Install button needs.
+	Profiles   []string `json:"profiles,omitempty"`
+	InstallCmd string   `json:"install_cmd,omitempty"` // exact command, shown for approval
+	InstallErr string   `json:"install_blocked,omitempty"`
 }
 
 type process struct {
@@ -146,7 +152,10 @@ func statuses(ctx context.Context, sys system, tools []Tool) []ToolStatus {
 
 func status(ctx context.Context, sys system, t Tool, ps []process, ports map[string][]int) ToolStatus {
 	st := ToolStatus{ID: t.ID, Name: t.Name, Role: t.Role, Note: t.Note, URL: t.URL,
-		Models: t.Models, Data: t.Data, Autostart: t.Autostart}
+		Models: t.Models, Data: t.Data, Autostart: t.Autostart, Profiles: t.Profiles}
+	if len(t.Detect.Bins) > 0 {
+		st.Hint = t.Detect.Bins[0]
+	}
 
 	roots := map[int]bool{}
 	for _, p := range ps {

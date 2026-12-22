@@ -23,6 +23,8 @@ type launcher struct {
 	logDir string
 	open   string // macOS "open"; replaced in tests
 	token  string
+	root   func() string // the open project's folder, for editors; may be nil
+	inst   *installer
 
 	mu      sync.Mutex
 	procs   map[string]*supervisor.Process
@@ -34,7 +36,7 @@ func newLauncher(logDir string) *launcher {
 	if _, err := rand.Read(b); err != nil {
 		panic(err) // no randomness: refuse to run rather than use a guessable token
 	}
-	return &launcher{logDir: logDir, open: "open", token: hex.EncodeToString(b),
+	return &launcher{logDir: logDir, open: "open", token: hex.EncodeToString(b), inst: newInstaller(logDir, installDirs()),
 		procs: map[string]*supervisor.Process{}, started: map[string]bool{}}
 }
 
@@ -97,7 +99,11 @@ func (l *launcher) start(t Tool) error {
 	} else {
 		for _, a := range t.Detect.Apps {
 			if path := appBundlePath(a); path != "" {
-				if err := exec.Command(l.open, path).Run(); err != nil {
+				args := []string{path}
+				if t.OpenProject && l.root != nil && l.root() != "" {
+					args = []string{"-a", path, l.root()}
+				}
+				if err := exec.Command(l.open, args...).Run(); err != nil {
 					return fmt.Errorf("open %s: %w", a, err)
 				}
 				break

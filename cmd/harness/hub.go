@@ -39,7 +39,7 @@ func cmdHub(args []string) {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srv := &http.Server{Addr: cfg.Listen, Handler: hub.Handler(*path, port), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: cfg.Listen, Handler: hub.Handler(*path, port, nil), ReadHeaderTimeout: 5 * time.Second}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	fatal(err)
 	go func() {

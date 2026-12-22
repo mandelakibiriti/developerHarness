@@ -60,14 +60,9 @@ async function act(kind, t, button) {
 
 function actions(t) {
   const box = el("div", undefined, "actions");
-  for (const [kind, label, ok] of [["start", "Start", t.can_start], ["stop", "Stop", t.can_stop]]) {
-    if (!ok) continue;
-    const b = el("button", label, "btn");
-    b.type = "button";
-    b.setAttribute("aria-label", label + " " + t.name);
-    b.onclick = () => act(kind, t, b);
-    box.append(b);
-  }
+  if (t.can_stop) box.append(Kit.button("stop", t.name, (ev) => act("stop", t, ev.currentTarget)));
+  else if (t.can_start) box.append(Kit.button("launch", t.name, (ev) => act("start", t, ev.currentTarget)));
+  else if (t.state === "running" && t.url) box.append(Kit.link("launch", t.name, t.url));
   return box;
 }
 

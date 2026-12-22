@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/events"
-	"github.com/devex/harness/internal/hub"
 )
 
 func get(h http.Handler, target string) *httptest.ResponseRecorder {
@@ -43,6 +43,16 @@ func TestShellServesHubAndFlagsMissingToolsAsNotInstalled(t *testing.T) {
 	if rec := get(h, "/hub/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Harness Hub") {
 		t.Errorf("/hub/ = %d", rec.Code)
 	}
+	// every /uikit/ script the shell page loads must answer
+	idx := get(h, "/").Body.String()
+	for _, m := range regexp.MustCompile(`src="(/uikit/[^"]+)"`).FindAllStringSubmatch(idx, -1) {
+		if rec := get(h, m[1]); rec.Code != 200 || !strings.Contains(rec.Body.String(), "window.Kit") {
+			t.Errorf("%s = %d", m[1], rec.Code)
+		}
+	}
+	if rec := get(h, "/hub/uikit/icons.js"); rec.Code != 200 {
+		t.Errorf("/hub/uikit/icons.js = %d", rec.Code)
+	}
 	if rec := get(h, "/hub"); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/hub/" {
 		t.Errorf("/hub = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
@@ -69,44 +79,6 @@ func TestShellServesHubAndFlagsMissingToolsAsNotInstalled(t *testing.T) {
 	for _, tool := range st.Tools {
 		if tool.ID == "gone" && (tool.Status != "not-installed" || tool.Error != "") {
 			t.Errorf("missing command: status %q error %q", tool.Status, tool.Error)
-		}
-	}
-}
-
-// The hub must list at least what the Overview's "Tools on your machine" does,
-// found the same way. This fails when a tool is added to one list only.
-func TestHubCatalogCoversTheOverviewList(t *testing.T) {
-	cat, err := hub.Catalog()
-	if err != nil {
-		t.Fatal(err)
-	}
-	byID := map[string]hub.Tool{}
-	for _, tool := range cat {
-		byID[tool.ID] = tool
-	}
-	has := func(list []string, v string) bool {
-		for _, x := range list {
-			if x == v {
-				return true
-			}
-		}
-		return false
-	}
-	for _, a := range appCatalog {
-		tool, ok := byID[a.id]
-		if !ok {
-			t.Errorf("%s is in the Overview list but not in the hub catalog", a.id)
-			continue
-		}
-		d := tool.Detect
-		if a.bin != "" && !has(d.Bins, a.bin) {
-			t.Errorf("%s: hub does not look for the command %q", a.id, a.bin)
-		}
-		if a.app != "" && !has(d.Apps, a.app) {
-			t.Errorf("%s: hub does not look for the app %q", a.id, a.app)
-		}
-		if a.dir != "" && !has(d.Dirs, "${HARNESS_TOOLS}/"+a.dir) && !strings.HasSuffix(strings.Join(d.Dirs, " "), a.dir) {
-			t.Errorf("%s: hub does not look in the tools folder %q", a.id, a.dir)
 		}
 	}
 }

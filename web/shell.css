@@ -963,8 +963,15 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .app-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
 .app-text { display: grid; flex: 1; min-width: 0; font-size: 13px; }
 .app-hint { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--secondary); }
-.app-row a.btn, a.btn.secondary { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); color: var(--fg); font-size: 13px; text-decoration: none; }
+.app-row a.btn, a.btn.secondary { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); color: var(--fg); font-size: 13px; text-decoration: none; }
 .status-dot.idle { background: var(--muted); }
+.app-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.kit-icon { flex: none; }
+.install-cmd { display: block; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--secondary); font: 13px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.install-log { margin: 0 0 10px; padding: 10px 12px; max-height: 200px; overflow: auto; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+.install-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#install-dialog { width: min(520px, calc(100vw - 32px)); padding: 20px; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); }
+#install-dialog::backdrop { background: rgba(0, 0, 0, .5); }
 @media (max-width: 900px) { .apps { grid-template-columns: minmax(0, 1fr); } }
 
 /* Graph: graph.html | selected node + chat */
