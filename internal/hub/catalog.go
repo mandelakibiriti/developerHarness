@@ -24,6 +24,8 @@ var catalogJSON []byte
 type Detect struct {
 	Bins   []string `json:"bins,omitempty"`   // command names, looked up on PATH and common install folders
 	Paths  []string `json:"paths,omitempty"`  // executables at a fixed place
+	Apps   []string `json:"apps,omitempty"`   // macOS app bundle names, without .app
+	Dirs   []string `json:"dirs,omitempty"`   // an install folder, such as one under the harness tools folder
 	Traces []string `json:"traces,omitempty"` // folders it leaves behind; seen but not runnable
 }
 
@@ -42,7 +44,7 @@ func expand(tools []Tool) {
 	for i := range tools {
 		t := &tools[i]
 		t.Cwd = config.Expand(t.Cwd, td)
-		for _, l := range [][]string{t.Command, t.Process, t.Detect.Bins, t.Detect.Paths, t.Detect.Traces} {
+		for _, l := range [][]string{t.Command, t.Start, t.Stop, t.Process, t.Detect.Bins, t.Detect.Paths, t.Detect.Dirs, t.Detect.Traces} {
 			for j := range l {
 				l[j] = config.Expand(l[j], td)
 			}
@@ -89,11 +91,14 @@ func overlay(base, o Tool) Tool {
 	set(&base.Health, o.Health)
 	set(&base.Data, o.Data)
 	list(&base.Command, o.Command)
+	list(&base.Start, o.Start)
 	list(&base.Stop, o.Stop)
 	list(&base.Process, o.Process)
 	list(&base.Models, o.Models)
 	list(&base.Detect.Bins, o.Detect.Bins)
 	list(&base.Detect.Paths, o.Detect.Paths)
+	list(&base.Detect.Apps, o.Detect.Apps)
+	list(&base.Detect.Dirs, o.Detect.Dirs)
 	list(&base.Detect.Traces, o.Detect.Traces)
 	base.Autostart = base.Autostart || o.Autostart
 	return base
@@ -131,6 +136,20 @@ func installDirs() []string {
 	}
 	return append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
 }
+
+// appBundlePath is where a macOS app bundle is installed, or "".
+func appBundlePath(name string) string {
+	home, _ := os.UserHomeDir()
+	for _, d := range []string{"/Applications", filepath.Join(home, "Applications")} {
+		p := filepath.Join(d, name+".app")
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
+func appBundle(name string) bool { return appBundlePath(name) != "" }
 
 func executable(path string) bool {
 	fi, err := os.Stat(path)
@@ -172,12 +191,23 @@ func find(t Tool, dirs []string) (found, launchable bool) {
 			return true, true
 		}
 	}
+	for _, a := range t.Detect.Apps {
+		if appBundle(a) {
+			return true, true
+		}
+	}
+	for _, p := range t.Detect.Dirs {
+		if _, err := os.Stat(p); err == nil {
+			return true, true
+		}
+	}
 	for _, p := range t.Detect.Traces {
 		if _, err := os.Stat(p); err == nil {
 			return true, false
 		}
 	}
-	nothing := len(t.Command)+len(t.Detect.Bins)+len(t.Detect.Paths)+len(t.Detect.Traces) == 0
+	d := t.Detect
+	nothing := len(t.Command)+len(d.Bins)+len(d.Paths)+len(d.Apps)+len(d.Dirs)+len(d.Traces) == 0
 	return nothing, nothing
 }
 

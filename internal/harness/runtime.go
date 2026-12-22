@@ -22,6 +22,7 @@ import (
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/discovery"
 	"github.com/devex/harness/internal/events"
+	"github.com/devex/harness/internal/hub"
 	"github.com/devex/harness/internal/llm"
 	"github.com/devex/harness/internal/proxy"
 	"github.com/devex/harness/internal/scope"
@@ -451,6 +452,7 @@ func (rt *Runtime) Status() []ToolState {
 // each one's explicit stop command (docker compose stop). Tools it did not start
 // are left alone.
 func (rt *Runtime) Stop() {
+	hub.StopAll() // anything started from the hub page goes down with the harness
 	if rt.budgetStop != nil {
 		close(rt.budgetStop)
 	}

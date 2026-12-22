@@ -47,6 +47,7 @@ func cmdHub(args []string) {
 		sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(sctx) // exiting either way
+		hub.StopAll()
 	}()
 	fmt.Printf("hub: http://%s\n", cfg.Listen)
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {

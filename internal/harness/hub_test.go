@@ -10,6 +10,7 @@ import (
 
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/events"
+	"github.com/devex/harness/internal/hub"
 )
 
 func get(h http.Handler, target string) *httptest.ResponseRecorder {
@@ -68,6 +69,44 @@ func TestShellServesHubAndFlagsMissingToolsAsNotInstalled(t *testing.T) {
 	for _, tool := range st.Tools {
 		if tool.ID == "gone" && (tool.Status != "not-installed" || tool.Error != "") {
 			t.Errorf("missing command: status %q error %q", tool.Status, tool.Error)
+		}
+	}
+}
+
+// The hub must list at least what the Overview's "Tools on your machine" does,
+// found the same way. This fails when a tool is added to one list only.
+func TestHubCatalogCoversTheOverviewList(t *testing.T) {
+	cat, err := hub.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]hub.Tool{}
+	for _, tool := range cat {
+		byID[tool.ID] = tool
+	}
+	has := func(list []string, v string) bool {
+		for _, x := range list {
+			if x == v {
+				return true
+			}
+		}
+		return false
+	}
+	for _, a := range appCatalog {
+		tool, ok := byID[a.id]
+		if !ok {
+			t.Errorf("%s is in the Overview list but not in the hub catalog", a.id)
+			continue
+		}
+		d := tool.Detect
+		if a.bin != "" && !has(d.Bins, a.bin) {
+			t.Errorf("%s: hub does not look for the command %q", a.id, a.bin)
+		}
+		if a.app != "" && !has(d.Apps, a.app) {
+			t.Errorf("%s: hub does not look for the app %q", a.id, a.app)
+		}
+		if a.dir != "" && !has(d.Dirs, "${HARNESS_TOOLS}/"+a.dir) && !strings.HasSuffix(strings.Join(d.Dirs, " "), a.dir) {
+			t.Errorf("%s: hub does not look in the tools folder %q", a.id, a.dir)
 		}
 	}
 }

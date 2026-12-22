@@ -3,11 +3,13 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devex/harness/internal/scaffold"
 )
@@ -93,7 +95,7 @@ func TestCatalogIsValid(t *testing.T) {
 			}
 		}
 		d := tool.Detect
-		if len(d.Bins)+len(d.Paths)+len(d.Traces) == 0 {
+		if len(d.Bins)+len(d.Paths)+len(d.Apps)+len(d.Dirs)+len(d.Traces) == 0 {
 			t.Errorf("%s: nothing to detect it by", tool.ID)
 		}
 	}
@@ -151,7 +153,7 @@ func TestMissingRegistryUsesCatalogAndMissingToolsAreHidden(t *testing.T) {
 	sys := fake(nil, nil, nil)
 	sys.catalog = Catalog
 	sys.dirs = []string{t.TempDir()} // no command is found by name
-	h := handler(path, "4390", sys, func() ([]scaffold.Project, error) { return nil, nil })
+	h := handler(path, "4390", sys, func() ([]scaffold.Project, error) { return nil, nil }, newLauncher(t.TempDir()))
 	req := httptest.NewRequest("GET", "/api/hub", nil)
 	req.Host = "127.0.0.1:4390"
 	rec := httptest.NewRecorder()
@@ -185,7 +187,7 @@ func TestHandlerIsReadOnlyLoopbackAndHidesCommands(t *testing.T) {
 	path := write(t, `{"$schema":"hub@1","tools":[{"id":"a","role":"r","command":["sh","--token=hunter2"],"cwd":"/private-dir","stop":["x","hunter3"]}]}`)
 	h := handler(path, "4390", fake(nil, nil, nil), func() ([]scaffold.Project, error) {
 		return []scaffold.Project{{Path: "/p", Port: 4400}}, nil
-	})
+	}, newLauncher(t.TempDir()))
 	do := func(method, host, target string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, target, nil)
 		req.Host = host
@@ -219,5 +221,110 @@ func TestHandlerIsReadOnlyLoopbackAndHidesCommands(t *testing.T) {
 	}
 	if len(r.Tools) != 1 || len(r.Projects) != 1 || r.Projects[0].Running {
 		t.Errorf("response: %+v", r)
+	}
+}
+
+func TestStartAndStopOnlyWhatTheHubStarted(t *testing.T) {
+	// built at run time so this file's own text never appears in a command line
+	a, b := fmt.Sprint(30000+os.Getpid()%1000), fmt.Sprint(31000+os.Getpid()%1000)
+	path := write(t, `{"$schema":"hub@1","tools":[
+	  {"id":"svc","role":"r","detect":{"bins":["sleep"]},"start":["sleep","`+a+`"],"process":["sleep `+a+`"]},
+	  {"id":"cli","role":"r","detect":{"bins":["sleep"]}},
+	  {"id":"other","role":"r","detect":{"bins":["sleep"]},"start":["sleep","`+b+`"],"process":["sleep `+b+`"]}]}`)
+	l := newLauncher(t.TempDir())
+	defer l.stopAll()
+	sys := localSystem()
+	sys.catalog = func() ([]Tool, error) { return nil, nil }
+	h := handler(path, "4390", sys, func() ([]scaffold.Project, error) { return nil, nil }, l)
+
+	do := func(method, target, origin, ctype, token, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, strings.NewReader(body))
+		req.Host = "127.0.0.1:4390"
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		if ctype != "" {
+			req.Header.Set("Content-Type", ctype)
+		}
+		if token != "" {
+			req.Header.Set("X-Hub-Token", token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	post := func(target, id string) *httptest.ResponseRecorder {
+		return do("POST", target, "http://127.0.0.1:4390", "application/json", l.token, `{"id":"`+id+`"}`)
+	}
+	state := func(id string) ToolStatus {
+		var r response
+		if err := json.Unmarshal(do("GET", "/api/hub", "", "", "", "").Body.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range r.Tools {
+			if s.ID == id {
+				return s
+			}
+		}
+		t.Fatalf("%s not listed", id)
+		return ToolStatus{}
+	}
+
+	if s := state("svc"); !s.CanStart || s.CanStop || state("cli").CanStart {
+		t.Fatalf("buttons before start: svc %+v", s)
+	}
+	body := `{"id":"svc"}`
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"no token":      do("POST", "/api/start", "http://127.0.0.1:4390", "application/json", "", body),
+		"wrong token":   do("POST", "/api/start", "http://127.0.0.1:4390", "application/json", "nope", body),
+		"no origin":     do("POST", "/api/start", "", "application/json", l.token, body),
+		"foreign site":  do("POST", "/api/start", "http://evil.test", "application/json", l.token, body),
+		"form content":  do("POST", "/api/start", "http://127.0.0.1:4390", "text/plain", l.token, body),
+		"stop, no tok.": do("POST", "/api/stop", "http://127.0.0.1:4390", "application/json", "", body),
+	} {
+		if rec.Code != 403 {
+			t.Errorf("%s: %d", name, rec.Code)
+		}
+	}
+	if s := state("svc"); s.State != Ready {
+		t.Fatalf("a refused request started it: %s", s.State)
+	}
+	if c := post("/api/start", "cli").Code; c != 400 {
+		t.Errorf("start without a start command: %d", c)
+	}
+	if c := post("/api/start", "missing").Code; c != 404 {
+		t.Errorf("unknown tool: %d", c)
+	}
+	if c := post("/api/stop", "svc").Code; c != 409 {
+		t.Errorf("stop of a tool the hub did not start: %d", c)
+	}
+
+	if rec := post("/api/start", "svc"); rec.Code != 200 {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
+	}
+	var s ToolStatus
+	for i := 0; i < 50; i++ {
+		if s = state("svc"); s.State == Running {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if s.State != Running || !s.CanStop || s.CanStart {
+		t.Fatalf("after start: %+v", s)
+	}
+	if c := post("/api/start", "svc").Code; c != 409 {
+		t.Errorf("second start: %d", c)
+	}
+	if c := post("/api/stop", "other").Code; c != 409 {
+		t.Errorf("stop of another tool: %d", c)
+	}
+	if rec := post("/api/stop", "svc"); rec.Code != 200 {
+		t.Fatalf("stop: %d %s", rec.Code, rec.Body.String())
+	}
+	for i := 0; i < 50 && state("svc").State == Running; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if s := state("svc"); s.State != Ready || s.CanStop {
+		t.Errorf("after stop: %+v", s)
 	}
 }

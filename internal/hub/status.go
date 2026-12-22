@@ -32,6 +32,8 @@ type ToolStatus struct {
 	Models    []string `json:"models,omitempty"`
 	Data      string   `json:"data,omitempty"`
 	Autostart bool     `json:"autostart"`
+	CanStart  bool     `json:"can_start"`
+	CanStop   bool     `json:"can_stop"`
 }
 
 type process struct {

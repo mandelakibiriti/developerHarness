@@ -38,6 +38,39 @@ function memory(mb) {
   return mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : mb + " MB";
 }
 
+let token = "";
+
+async function act(kind, t, button) {
+  button.disabled = true;
+  showError("");
+  try {
+    const res = await fetch("api/" + kind, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Hub-Token": token },
+      body: JSON.stringify({ id: t.id }),
+    });
+    if (!res.ok) throw new Error((await res.text()).trim() || "HTTP " + res.status);
+  } catch (err) {
+    showError((kind === "start" ? "Could not start " : "Could not stop ") + t.name + ": " + err.message);
+  }
+  button.disabled = false;
+  document.activeElement.blur(); // a focused button would pause the refresh
+  setTimeout(refresh, 1500); // the tool needs a moment to come up or go down
+}
+
+function actions(t) {
+  const box = el("div", undefined, "actions");
+  for (const [kind, label, ok] of [["start", "Start", t.can_start], ["stop", "Stop", t.can_stop]]) {
+    if (!ok) continue;
+    const b = el("button", label, "btn");
+    b.type = "button";
+    b.setAttribute("aria-label", label + " " + t.name);
+    b.onclick = () => act(kind, t, b);
+    box.append(b);
+  }
+  return box;
+}
+
 function toolRow(t) {
   const name = el("div");
   name.append(t.url && t.state === "running" ? link(t.url, t.name) : el("span", t.name));
@@ -45,7 +78,7 @@ function toolRow(t) {
   const status = el("span", undefined, "state " + t.state);
   status.append(el("span", undefined, "dot"), t.state === "unlaunchable" ? "found, can't launch" : t.state);
   const tr = row([name, t.role, status, memory(t.memory_mb),
-    (t.models || []).join(", ") || "–", t.data || "–"]);
+    (t.models || []).join(", ") || "–", t.data || "–", actions(t)]);
   tr.children[3].className = "num";
   return tr;
 }
@@ -65,7 +98,7 @@ function render(d) {
     running.length + " of " + tools.length + " installed tools running, using about " + memory(total) +
     (d.hidden ? ". " + d.hidden + " known tools are not installed and are hidden." : "");
   document.getElementById("tools").replaceChildren(
-    ...(tools.length ? tools.map(toolRow) : [empty("No agent tools found on this machine.", 6)]));
+    ...(tools.length ? tools.map(toolRow) : [empty("No agent tools found on this machine.", 7)]));
   document.getElementById("projects").replaceChildren(
     ...(projects.length ? projects.map(projectRow) : [empty("No projects yet. Run harness init in one.", 3)]));
 }
@@ -76,19 +109,23 @@ function showError(msg) {
   e.hidden = !msg;
 }
 
+let timer = 0;
+
 async function refresh() {
+  clearTimeout(timer);
   // don't rebuild a table out from under someone using a link in it
   if (!document.hidden && !document.activeElement.closest("table")) {
     try {
       const res = await fetch("api/hub");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const d = await res.json();
+      token = d.token || "";
       render(d);
       showError(d.error);
     } catch (err) {
       showError("The hub is not answering: " + err.message);
     }
   }
-  setTimeout(refresh, 5000);
+  timer = setTimeout(refresh, 5000);
 }
 refresh();

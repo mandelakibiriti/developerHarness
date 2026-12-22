@@ -35,9 +35,13 @@ type Tool struct {
 	Note    string   `json:"note,omitempty"`
 	Command []string `json:"command,omitempty"`
 	Cwd     string   `json:"cwd,omitempty"`
-	Stop    []string `json:"stop,omitempty"`
-	URL     string   `json:"url,omitempty"`    // web UI to open
-	Health  string   `json:"health,omitempty"` // answers when the tool is up
+	// Start runs a tool that is a background service. A tool with no Start is
+	// shown but never launched by the hub. Stop is its own graceful stop; it
+	// only runs for a tool the hub started.
+	Start  []string `json:"start,omitempty"`
+	Stop   []string `json:"stop,omitempty"`
+	URL    string   `json:"url,omitempty"`    // web UI to open
+	Health string   `json:"health,omitempty"` // answers when the tool is up
 	// Process lists command-line fragments that identify the tool's processes,
 	// for tools whose memory is not all under the process that owns Health.
 	Process   []string `json:"process,omitempty"`
