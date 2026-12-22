@@ -14,21 +14,30 @@ import (
 	"time"
 )
 
-// Install is a recipe: a package manager and a package. The command line is
-// built here from those two or three values, never taken from the browser.
+// Install is a recipe: a package manager and a package. The command lines are
+// built here from these few values, never taken from the browser.
 type Install struct {
-	Manager string `json:"manager"` // brew, npm or pipx
-	Package string `json:"package"`
-	Version string `json:"version,omitempty"` // required for npm and pipx
+	Manager string `json:"manager"` // brew, npm, pipx or skill
+	Package string `json:"package"` // for skill: owner/repo on GitHub
+	Version string `json:"version,omitempty"`
+	Subdir  string `json:"subdir,omitempty"` // skill only: folder in the repo that holds SKILL.md
 }
 
 var (
-	pkgRE = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
-	verRE = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]*$`)
+	pkgRE    = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
+	verRE    = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]*$`)
+	repoRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
+	shaRE    = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	subdirRE = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+	idRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
 
-// argv is the command the recipe runs, or an error if the recipe is not safe.
-func (i Install) argv() ([]string, error) {
+// steps is the list of commands the recipe runs, in order. id names the tool
+// (and the skill folder); home is the user's home folder.
+func (i Install) steps(id, home string) ([][]string, error) {
+	if i.Manager == "skill" {
+		return i.skillSteps(id, home)
+	}
 	if !pkgRE.MatchString(i.Package) {
 		return nil, fmt.Errorf("package name %q is not allowed", i.Package)
 	}
@@ -37,37 +46,75 @@ func (i Install) argv() ([]string, error) {
 	}
 	switch i.Manager {
 	case "brew":
-		return []string{"brew", "install", i.Package}, nil
+		return [][]string{{"brew", "install", i.Package}}, nil
 	case "npm":
 		if i.Version == "" {
 			return nil, errors.New("npm recipes must pin a version")
 		}
-		return []string{"npm", "install", "-g", i.Package + "@" + i.Version}, nil
+		return [][]string{{"npm", "install", "-g", i.Package + "@" + i.Version}}, nil
 	case "pipx":
 		if i.Version == "" {
 			return nil, errors.New("pipx recipes must pin a version")
 		}
-		return []string{"pipx", "install", i.Package + "==" + i.Version}, nil
+		return [][]string{{"pipx", "install", i.Package + "==" + i.Version}}, nil
 	}
 	return nil, fmt.Errorf("package manager %q is not supported", i.Manager)
 }
 
-// installCommand is the text the user approves. The server runs exactly this.
-func installCommand(t Tool, dirs []string) (text string, argv []string, blocked string) {
+// skillSteps clones a skill from GitHub at one exact commit into
+// ~/.harness/skills-src/<id> and links it into ~/.claude/skills/<id>. Nothing
+// from the repo is run.
+func (i Install) skillSteps(id, home string) ([][]string, error) {
+	switch {
+	case !idRE.MatchString(id):
+		return nil, fmt.Errorf("skill name %q is not allowed", id)
+	case !repoRE.MatchString(i.Package):
+		return nil, fmt.Errorf("repository %q is not allowed", i.Package)
+	case !shaRE.MatchString(i.Version):
+		return nil, errors.New("a skill must be pinned to a full 40-character commit")
+	case i.Subdir != "" && (!subdirRE.MatchString(i.Subdir) || strings.Contains(i.Subdir, "..")):
+		return nil, fmt.Errorf("folder %q is not allowed", i.Subdir)
+	case home == "":
+		return nil, errors.New("no home folder")
+	}
+	src := filepath.Join(home, ".harness", "skills-src", id)
+	skills := filepath.Join(home, ".claude", "skills")
+	target := src
+	if i.Subdir != "" {
+		target = filepath.Join(src, filepath.FromSlash(i.Subdir))
+	}
+	return [][]string{
+		{"mkdir", "-p", skills, filepath.Dir(src)},
+		{"git", "clone", "--no-checkout", "https://github.com/" + i.Package + ".git", src},
+		{"git", "-C", src, "checkout", "--detach", i.Version},
+		{"ln", "-s", target, filepath.Join(skills, id)},
+	}, nil
+}
+
+// installCommand is the text the user approves (one command per line). The
+// server runs exactly these commands, each as the file it found in dirs.
+func installCommand(t Tool, dirs []string) (text string, steps [][]string, blocked string) {
 	if t.Install == nil {
 		return "", nil, "no installer for this tool yet"
 	}
-	argv, err := t.Install.argv()
+	home, _ := os.UserHomeDir()
+	raw, err := t.Install.steps(t.ID, home)
 	if err != nil {
 		return "", nil, err.Error()
 	}
-	text = strings.Join(argv, " ")
-	// run the very file that was found, not whatever the process PATH says
-	abs := resolveBin(argv[0], dirs)
-	if abs == "" {
-		return text, nil, argv[0] + " is not installed, so this cannot run here"
+	lines := make([]string, len(raw))
+	for n, step := range raw {
+		lines[n] = strings.Join(step, " ")
 	}
-	return text, append([]string{abs}, argv[1:]...), ""
+	text = strings.Join(lines, "\n")
+	for _, step := range raw {
+		abs := resolveBin(step[0], dirs) // run the very file that was found, not whatever PATH says
+		if abs == "" {
+			return text, nil, step[0] + " is not installed, so this cannot run here"
+		}
+		steps = append(steps, append([]string{abs}, step[1:]...))
+	}
+	return text, steps, ""
 }
 
 // InstallJob is what the page polls.
@@ -96,7 +143,7 @@ func newInstaller(logDir string, dirs []string) *installer {
 
 var errBusy = errors.New("another install is still running")
 
-func (in *installer) start(id, text string, argv []string) error {
+func (in *installer) start(id, text string, steps [][]string) error {
 	in.mu.Lock()
 	if in.busy {
 		in.mu.Unlock()
@@ -106,11 +153,11 @@ func (in *installer) start(id, text string, argv []string) error {
 	job := &InstallJob{ID: id, State: "running", Command: text}
 	in.jobs[id] = job
 	in.mu.Unlock()
-	go in.run(job, argv)
+	go in.run(job, steps)
 	return nil
 }
 
-func (in *installer) run(job *InstallJob, argv []string) {
+func (in *installer) run(job *InstallJob, steps [][]string) {
 	finish := func(err error) {
 		in.mu.Lock()
 		defer in.mu.Unlock()
@@ -131,21 +178,33 @@ func (in *installer) run(job *InstallJob, argv []string) {
 		return
 	}
 	defer logf.Close()
-	fmt.Fprintf(logf, "\n$ %s\n", job.Command)
+	fmt.Fprintf(logf, "\n# %s\n", job.ID)
 
 	ctx, cancel := context.WithTimeout(context.Background(), in.timeout)
 	defer cancel()
+	for _, argv := range steps {
+		fmt.Fprintf(logf, "$ %s\n", strings.Join(argv, " "))
+		if err := in.runStep(ctx, job, logf, argv); err != nil {
+			if ctx.Err() != nil {
+				err = fmt.Errorf("stopped after %s", in.timeout)
+			}
+			finish(err)
+			return
+		}
+	}
+	finish(nil)
+}
+
+func (in *installer) runStep(ctx context.Context, job *InstallJob, logf *os.File, argv []string) error {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Env = append(os.Environ(), "PATH="+strings.Join(in.dirs, string(filepath.ListSeparator)), "HOMEBREW_NO_AUTO_UPDATE=1")
+	cmd.Env = append(os.Environ(), "PATH="+strings.Join(in.dirs, string(filepath.ListSeparator)), "HOMEBREW_NO_AUTO_UPDATE=1", "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		finish(err)
-		return
+		return err
 	}
 	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {
-		finish(err)
-		return
+		return err
 	}
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
@@ -158,11 +217,7 @@ func (in *installer) run(job *InstallJob, argv []string) {
 		}
 		in.mu.Unlock()
 	}
-	err = cmd.Wait()
-	if ctx.Err() != nil {
-		err = fmt.Errorf("stopped after %s", in.timeout)
-	}
-	finish(err)
+	return cmd.Wait()
 }
 
 func (in *installer) job(id string) (InstallJob, bool) {

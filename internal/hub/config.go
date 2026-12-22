@@ -53,9 +53,15 @@ type Tool struct {
 	Profiles []string `json:"profiles,omitempty"`
 	// Install is the recipe the Install button runs, after the user approves
 	// the exact command. Only a package from a listed manager can be named.
-	Install   *Install `json:"install,omitempty"`
-	Data      string   `json:"data,omitempty"` // where prompts go
-	Autostart bool     `json:"autostart,omitempty"`
+	Install *Install `json:"install,omitempty"`
+	// Kind is "skill" for an agent skill; those are listed on the Learn tab,
+	// not among the tools. Source is where it comes from; Caveat is the thing to
+	// know before using it.
+	Kind      string `json:"kind,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Caveat    string `json:"caveat,omitempty"`
+	Data      string `json:"data,omitempty"` // where prompts go
+	Autostart bool   `json:"autostart,omitempty"`
 }
 
 // DefaultPath is ~/.config/harness/hub.json.

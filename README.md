@@ -59,6 +59,10 @@ The harness ships with a list of known agent tools ([catalog.json](internal/hub/
 
 To add a tool or change a built-in one, put an entry in `~/.config/harness/hub.json` (optional; see [hub.example.json](hub.example.json)). An entry with a known `id` changes only the fields it sets. A new tool needs an `id`, a `role` and a `detect` block (`bins` are command names, `paths` are fixed executables, `traces` are folders left behind); `health` (a local web address) or `process` (command-line fragments) says how to tell it is running.
 
+## Research and Learn
+
+The **Research** and **Learn** tabs run the learning workflow for one knowledge domain at a time: create a domain, add topics, research with the model route that fits, turn the notes into an offline HTML explainer with an agent skill, build a small project to get intuition, and publish the finished pages. Start with [guides/learning-workflow.md](guides/learning-workflow.md). The explainer skills are reviewed in [guides/skills-review.md](guides/skills-review.md) and installed from the Learn tab, each at a fixed commit and only after you approve the commands.
+
 ## Project standards: scope, rules and gates
 
 `harness init` (or `harness setup` in an existing project) asks what you are building, the key outcomes and which checks must pass. If `docs/` has markdown, that is the scope. Without a terminal use `--scope`, `--outcomes` and `--gate id=command`.

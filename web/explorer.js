@@ -79,11 +79,11 @@
       o.value = id;
       langSel.appendChild(o);
     }
-    const resetBtn = el('button', 'btn secondary', 'Reset');
+    const resetBtn = Kit.decorate(el('button', 'btn secondary', ''), 'reset');
     resetBtn.title = 'Replace the buffer with the starter for this language';
-    const themeBtn = el('button', 'btn secondary', 'Theme: Light');
+    const themeBtn = Kit.decorate(el('button', 'btn secondary', ''), 'theme', undefined, 'Theme: Light');
     themeBtn.title = 'Toggle the code editor light/dark theme';
-    const runBtn = el('button', 'btn', '▶ Run');
+    const runBtn = Kit.decorate(el('button', 'btn', ''), 'run');
     runBtn.title = 'Run (⌘/Ctrl + Enter)';
     ed.head.appendChild(fileLabel);
     ed.head.appendChild(el('span', 'spacer'));
@@ -110,9 +110,9 @@
     // ---- console (bottom) ----
     const co = card('ide-console', 'Output');
     const status = el('span', 'run-status', '');
-    const checkBtn = el('button', 'btn secondary', 'Will this work?');
-    const bestBtn = el('button', 'btn secondary', 'Suggest a better approach');
-    const clearBtn = el('button', 'btn secondary', 'Clear');
+    const checkBtn = Kit.decorate(el('button', 'btn secondary', ''), 'check', undefined, 'Will this work?');
+    const bestBtn = Kit.decorate(el('button', 'btn secondary', ''), 'suggest', undefined, 'Suggest a better approach');
+    const clearBtn = Kit.decorate(el('button', 'btn secondary', ''), 'clear');
     co.head.appendChild(status);
     co.head.appendChild(el('span', 'spacer'));
     co.head.appendChild(checkBtn);
@@ -140,7 +140,7 @@
     function applyEditorTheme() {
       const t = effectiveTheme();
       editor.cm.setOption('theme', t === 'light' ? LIGHT_THEME : DARK_THEME);
-      themeBtn.textContent = t === 'light' ? 'Theme: Light' : 'Theme: Dark';
+      Kit.decorate(themeBtn, 'theme', undefined, t === 'light' ? 'Theme: Light' : 'Theme: Dark');
     }
     themeBtn.onclick = () => {
       localStorage.setItem('editor-theme', effectiveTheme() === 'light' ? 'dark' : 'light');

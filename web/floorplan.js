@@ -169,12 +169,9 @@
 
     // ---- controls ----
     const ctrls = el('div', 'fp-ctrls');
-    const zoomOut = el('button', 'btn secondary icon', '−');
-    const fitBtn = el('button', 'btn secondary icon', '⤢');
-    const zoomIn = el('button', 'btn secondary icon', '+');
-    zoomOut.setAttribute('aria-label', 'Zoom out');
-    fitBtn.setAttribute('aria-label', 'Fit to view');
-    zoomIn.setAttribute('aria-label', 'Zoom in');
+    const zoomOut = Kit.iconOnly(el('button', 'btn secondary icon', ''), 'zoomOut', 'Zoom out');
+    const fitBtn = Kit.iconOnly(el('button', 'btn secondary icon', ''), 'fit', 'Fit to view');
+    const zoomIn = Kit.iconOnly(el('button', 'btn secondary icon', ''), 'zoomIn', 'Zoom in');
     [zoomOut, fitBtn, zoomIn].forEach((b) => ctrls.appendChild(b));
     canvas.appendChild(ctrls);
 
@@ -291,7 +288,7 @@
       if (node.description) panel.appendChild(el('p', 'fp-panel-desc', node.description));
       if (node.kind === 'module') panel.appendChild(el('code', 'fp-id', node.id));
       if (node.kind === 'module' && opts.onOpen) {
-        const open = el('button', 'btn', subs.has(node.id) ? 'Open sub-blueprint ▸' : 'Break down into a sub-blueprint ▸');
+        const open = Kit.decorate(el('button', 'btn', ''), 'open', undefined, subs.has(node.id) ? 'Open sub-blueprint' : 'Break down into a sub-blueprint');
         open.onclick = () => opts.onOpen(node);
         panel.appendChild(open);
       }

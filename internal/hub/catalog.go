@@ -96,6 +96,9 @@ func overlay(base, o Tool) Tool {
 	list(&base.Process, o.Process)
 	list(&base.Models, o.Models)
 	list(&base.Profiles, o.Profiles)
+	set(&base.Kind, o.Kind)
+	set(&base.Source, o.Source)
+	set(&base.Caveat, o.Caveat)
 	if o.Install != nil {
 		base.Install = o.Install
 	}
@@ -139,7 +142,7 @@ func installDirs() []string {
 			dirs = append(dirs, filepath.Join(home, d))
 		}
 	}
-	return append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+	return append(dirs, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
 }
 
 // appDirs are the folders macOS apps are installed in; tests replace it.

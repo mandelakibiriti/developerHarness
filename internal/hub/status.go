@@ -38,6 +38,9 @@ type ToolStatus struct {
 	Hint string `json:"hint,omitempty"`
 	// Recommended tools that are not installed carry what the Install button needs.
 	Profiles   []string `json:"profiles,omitempty"`
+	Kind       string   `json:"kind,omitempty"`
+	Source     string   `json:"source,omitempty"`
+	Caveat     string   `json:"caveat,omitempty"`
 	InstallCmd string   `json:"install_cmd,omitempty"` // exact command, shown for approval
 	InstallErr string   `json:"install_blocked,omitempty"`
 }
@@ -152,7 +155,8 @@ func statuses(ctx context.Context, sys system, tools []Tool) []ToolStatus {
 
 func status(ctx context.Context, sys system, t Tool, ps []process, ports map[string][]int) ToolStatus {
 	st := ToolStatus{ID: t.ID, Name: t.Name, Role: t.Role, Note: t.Note, URL: t.URL,
-		Models: t.Models, Data: t.Data, Autostart: t.Autostart, Profiles: t.Profiles}
+		Models: t.Models, Data: t.Data, Autostart: t.Autostart, Profiles: t.Profiles,
+		Kind: t.Kind, Source: t.Source, Caveat: t.Caveat}
 	if len(t.Detect.Bins) > 0 {
 		st.Hint = t.Detect.Bins[0]
 	}

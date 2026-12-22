@@ -83,6 +83,8 @@ function renderScopeMetric(container) {
 
 const TABS = [
   { id: "overview", label: "Overview" },
+  { id: "research", label: "Research" },
+  { id: "learn", label: "Learn" },
   { id: "telemetry", label: "Telemetry" },
   { id: "trail", label: "Trail" },
   { id: "architect", label: "Architect" },
@@ -111,6 +113,8 @@ function showPane(id, btn) {
   document.getElementById("pane-" + id).hidden = false;
   document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
+  if (id === "research" && window.Learn) window.Learn.showResearch(document.getElementById("pane-research"));
+  if (id === "learn" && window.Learn) window.Learn.showLearn(document.getElementById("pane-learn"));
   if (id === "telemetry" && window.Telemetry) window.Telemetry.show(document.getElementById("pane-telemetry"));
   if (id === "architect") renderArchitect();
   if (id === "map") renderMap();
@@ -366,6 +370,7 @@ function initOverview() {
   Kit.decorate(refresh, "rescan");
   refresh.onclick = loadApps;
   Kit.decorate(document.getElementById("hub-link"), "hub");
+  Kit.decorate(document.getElementById("terminal-btn"), "terminal");
   document.getElementById("install-close").onclick = () => document.getElementById("install-dialog").close();
   loadApps();
 }
@@ -394,7 +399,7 @@ function buildChat(mode, contextFn) {
   const input = el("textarea", "", "");
   input.placeholder = "Ask about the architecture, requirements, or next step… (@ to attach files)";
   if (window.Mentions) window.Mentions.attach(input);
-  const send = el("button", "btn", "Send");
+  const send = Kit.decorate(el("button", "btn", ""), "send");
   const history = [];
   inputWrap.appendChild(input);
   inputWrap.appendChild(send);
@@ -416,7 +421,7 @@ function buildChat(mode, contextFn) {
     if (!text || send.disabled) return;
     append("user", text);
     send.disabled = true; // before awaiting context, so a second Enter can't double-send
-    send.textContent = "…";
+    Kit.decorate(send, "send", undefined, "Sending");
     wrap.classList.add("busy");
     // Show a "Thinking…" indicator immediately, before the (possibly slow)
     // context fetch and model call, so the user waits instead of re-asking.
@@ -460,7 +465,7 @@ function buildChat(mode, contextFn) {
     } finally {
       wrap.classList.remove("busy");
       send.disabled = false;
-      send.textContent = "Send";
+      Kit.decorate(send, "send");
     }
   }
 
@@ -769,7 +774,7 @@ async function renderMap() {
   goal.placeholder = "Goal for the blueprint, e.g. 'Map @docs into a modular monolith' (@ to attach files)";
   if (window.Mentions) window.Mentions.attach(goal);
   goal.setAttribute("aria-label", "Blueprint goal");
-  const genBtn = el("button", "btn", "Generate blueprint");
+  const genBtn = Kit.decorate(el("button", "btn", ""), "generate", undefined, "Generate blueprint");
   // which blueprint the goal grows: this level as a whole, or a module's own sub-blueprint
   const target = el("select", "fp-target");
   target.setAttribute("aria-label", "Blueprint to grow");
@@ -822,7 +827,7 @@ async function renderMap() {
   function syncTarget() {
     const t = target.value;
     genHead.firstChild.textContent = t ? "Generate sub-blueprint for " + t : path.length ? "Generate sub-blueprint for " + path[path.length - 1] : "Generate blueprint";
-    genBtn.textContent = t || path.length ? "Generate sub-blueprint" : "Generate blueprint";
+    Kit.decorate(genBtn, "generate", undefined, t || path.length ? "Generate sub-blueprint" : "Generate blueprint");
     nameHint();
   }
 
@@ -1304,7 +1309,7 @@ async function renderSettings() {
   key.type = "password";
   key.autocomplete = "off";
   key.setAttribute("aria-label", "API key");
-  const testBtn = el("button", "btn secondary", "Test key");
+  const testBtn = Kit.decorate(el("button", "btn secondary", ""), "test", undefined, "Test key");
   keyRow.appendChild(key);
   keyRow.appendChild(testBtn);
   s2.appendChild(keyRow);
@@ -1317,7 +1322,7 @@ async function renderSettings() {
   const modelRow = el("div", "row");
   const model = el("select", "hif-select");
   model.setAttribute("aria-label", "Model");
-  const save = el("button", "btn", "Save & use");
+  const save = Kit.decorate(el("button", "btn", ""), "save", undefined, "Save & use");
   modelRow.appendChild(model);
   modelRow.appendChild(save);
   s3.appendChild(modelRow);
@@ -1329,7 +1334,7 @@ async function renderSettings() {
   const conn = el("div", "harness-input-form");
   const connHead = el("div", "row");
   connHead.appendChild(el("div", "hif-form-title", "Connected providers"));
-  const refreshBtn = el("button", "btn secondary", "Re-test all");
+  const refreshBtn = Kit.decorate(el("button", "btn secondary", ""), "refresh", undefined, "Re-test all");
   connHead.appendChild(refreshBtn);
   conn.appendChild(connHead);
   const connList = el("div", "");
@@ -1489,7 +1494,7 @@ function initSidebar() {
   document.getElementById("terminal-btn").onclick = async () => {
     const btn = document.getElementById("terminal-btn");
     btn.disabled = true;
-    try { await fetchJSON("/api/terminal", { method: "POST" }); btn.textContent = "Opened"; }
+    try { await fetchJSON("/api/terminal", { method: "POST" }); Kit.decorate(btn, "terminal", undefined, "Opened"); }
     catch (e) { alert("Terminal failed: " + e.message); }
     finally { btn.disabled = false; }
   };

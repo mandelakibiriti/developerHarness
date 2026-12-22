@@ -1117,3 +1117,19 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .fp-target { max-width: 220px; }
 .fp-hint { margin: 6px 0 0; font-size: 12px; color: var(--warn); }
 .fp-hint:empty { display: none; }
+
+/* Research and Learn tabs */
+.learn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.learn-bar .hif-input { flex: 1 1 200px; min-width: 0; }
+.learn-steps { margin: 8px 0 12px; padding-left: 20px; font-size: 13px; }
+.learn-steps li { margin: 4px 0; }
+.learn-prompt { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; }
+.learn-prompt pre, .learn-prompt code { flex: 1; min-width: 0; margin: 0; }
+.learn-routes { display: grid; gap: 8px; }
+.learn-route { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+.learn-route small { display: block; }
+.learn-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.learn-table th, .learn-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.learn-table th { color: var(--muted); font-weight: 500; }
+.learn-table tr.sel td { background: var(--secondary); }
+.learn-table td.ok { color: var(--ok); }

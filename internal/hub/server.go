@@ -26,11 +26,13 @@ type projectStatus struct {
 type response struct {
 	Tools []ToolStatus `json:"tools"`
 	// Recommended: not installed, with a recipe the Install button can run.
-	Recommended []ToolStatus    `json:"recommended"`
-	Projects    []projectStatus `json:"projects"`
-	Token       string          `json:"token"`  // send as X-Hub-Token with start and stop
-	Hidden      int             `json:"hidden"` // known tools that are not installed
-	Error       string          `json:"error,omitempty"`
+	Recommended []ToolStatus `json:"recommended"`
+	// Skills are listed whatever their state, for the Learn tab.
+	Skills   []ToolStatus    `json:"skills"`
+	Projects []projectStatus `json:"projects"`
+	Token    string          `json:"token"`  // send as X-Hub-Token with start and stop
+	Hidden   int             `json:"hidden"` // known tools that are not installed
+	Error    string          `json:"error,omitempty"`
 }
 
 // Handler serves the page and /api/hub. It only answers reads, and only when
@@ -49,7 +51,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(static)))
 	mux.HandleFunc("/api/hub", func(w http.ResponseWriter, r *http.Request) {
-		resp := response{Tools: []ToolStatus{}, Recommended: []ToolStatus{}, Projects: []projectStatus{}, Token: l.token}
+		resp := response{Tools: []ToolStatus{}, Recommended: []ToolStatus{}, Skills: []ToolStatus{}, Projects: []projectStatus{}, Token: l.token}
 		c, err := loadAll(path, sys.catalog)
 		if err != nil {
 			resp.Error = err.Error()
@@ -66,6 +68,17 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 				byID[t.ID] = t
 			}
 			for _, t := range all {
+				if t.Kind == "skill" {
+					if t.State == Missing {
+						t.InstallCmd, t.InstallErr = "", ""
+						if byID[t.ID].Install != nil {
+							_, _, t.InstallErr = installCommand(byID[t.ID], sys.dirs)
+							t.InstallCmd, _, _ = installCommand(byID[t.ID], sys.dirs)
+						}
+					}
+					resp.Skills = append(resp.Skills, t)
+					continue
+				}
 				if t.State == Missing {
 					if text, _, blocked := installCommand(byID[t.ID], sys.dirs); byID[t.ID].Install != nil {
 						t.InstallCmd, t.InstallErr = text, blocked
@@ -216,7 +229,7 @@ func install(w http.ResponseWriter, r *http.Request, path string, sys system, l 
 			http.Error(w, t.Name+" is already installed", http.StatusConflict)
 			return
 		}
-		text, argv, blocked := installCommand(t, sys.dirs)
+		text, steps, blocked := installCommand(t, sys.dirs)
 		switch {
 		case blocked != "":
 			http.Error(w, blocked, http.StatusBadRequest)
@@ -225,7 +238,7 @@ func install(w http.ResponseWriter, r *http.Request, path string, sys system, l 
 			http.Error(w, "the command changed since you approved it: reload the page", http.StatusConflict)
 			return
 		}
-		if err := l.inst.start(t.ID, text, argv); err != nil {
+		if err := l.inst.start(t.ID, text, steps); err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}

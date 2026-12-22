@@ -167,8 +167,8 @@ func TestMissingRegistryUsesCatalogAndMissingToolsAreHidden(t *testing.T) {
 			t.Errorf("%s: a missing tool was listed", tool.ID)
 		}
 	}
-	if r.Hidden+len(r.Tools)+len(r.Recommended) != len(c.Tools) {
-		t.Errorf("hidden %d + shown %d + recommended %d != %d", r.Hidden, len(r.Tools), len(r.Recommended), len(c.Tools))
+	if r.Hidden+len(r.Tools)+len(r.Recommended)+len(r.Skills) != len(c.Tools) {
+		t.Errorf("hidden %d + shown %d + recommended %d + skills %d != %d", r.Hidden, len(r.Tools), len(r.Recommended), len(r.Skills), len(c.Tools))
 	}
 }
 
@@ -336,7 +336,11 @@ func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
 		"pipx install aider-chat==0.9.0":            {Manager: "pipx", Package: "aider-chat", Version: "0.9.0"},
 	}
 	for want, in := range ok {
-		got, err := in.argv()
+		steps, err := in.steps("x", "/home/u")
+		var got []string
+		if len(steps) == 1 {
+			got = steps[0]
+		}
 		if err != nil || strings.Join(got, " ") != want {
 			t.Errorf("%+v: %v %v, want %q", in, got, err, want)
 		}
@@ -349,9 +353,43 @@ func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
 		"curl pipe":       {Manager: "sh", Package: "x"},
 		"bad version":     {Manager: "npm", Package: "x", Version: "1 && id"},
 	} {
-		if _, err := in.argv(); err == nil {
+		if _, err := in.steps("x", "/home/u"); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestSkillRecipeIsPinnedAndStaysInTheSkillFolders(t *testing.T) {
+	sha := strings.Repeat("ab", 20)
+	got, err := Install{Manager: "skill", Package: "o/r", Version: sha, Subdir: "skills/x"}.steps("seecode", "/home/u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"mkdir -p /home/u/.claude/skills /home/u/.harness/skills-src",
+		"git clone --no-checkout https://github.com/o/r.git /home/u/.harness/skills-src/seecode",
+		"git -C /home/u/.harness/skills-src/seecode checkout --detach " + sha,
+		"ln -s /home/u/.harness/skills-src/seecode/skills/x /home/u/.claude/skills/seecode",
+	}
+	for i, step := range got {
+		if strings.Join(step, " ") != want[i] {
+			t.Errorf("step %d: %q, want %q", i, strings.Join(step, " "), want[i])
+		}
+	}
+	for name, in := range map[string]Install{
+		"branch not commit": {Manager: "skill", Package: "o/r", Version: "main"},
+		"short commit":      {Manager: "skill", Package: "o/r", Version: "abc123"},
+		"no version":        {Manager: "skill", Package: "o/r"},
+		"url as repo":       {Manager: "skill", Package: "https://evil.test/r", Version: sha},
+		"escaping subdir":   {Manager: "skill", Package: "o/r", Version: sha, Subdir: "../../etc"},
+		"absolute subdir":   {Manager: "skill", Package: "o/r", Version: sha, Subdir: "/etc"},
+	} {
+		if _, err := in.steps("x", "/home/u"); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := (Install{Manager: "skill", Package: "o/r", Version: sha}).steps("../evil", "/home/u"); err == nil {
+		t.Error("a skill name that escapes the skills folder was accepted")
 	}
 }
 
@@ -454,5 +492,70 @@ func TestEditorsOpenOnTheProjectFolder(t *testing.T) {
 	got, _ := os.ReadFile(out)
 	if want := "-a " + filepath.Join(apps, "Ed.app") + " /work/proj"; strings.TrimSpace(string(got)) != want {
 		t.Errorf("open got %q, want %q", got, want)
+	}
+}
+
+func TestSkillInstallRunsEveryStepAndSkillsAreListedApart(t *testing.T) {
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
+	for _, name := range []string{"mkdir", "git", "ln"} {
+		script := "#!/bin/sh\necho \"" + name + " $@\" >> " + log + "\n"
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sha := strings.Repeat("cd", 20)
+	path := write(t, `{"$schema":"hub@1","tools":[
+	  {"id":"sk","name":"Sk","role":"r","kind":"skill","profiles":["learn"],"detect":{"dirs":["/nonexistent/sk"]},
+	   "install":{"manager":"skill","package":"o/r","version":"`+sha+`"}}]}`)
+	l := newLauncher(t.TempDir())
+	l.inst = newInstaller(t.TempDir(), []string{bin})
+	h := handler(path, "4390", fake2(bin), func() ([]scaffold.Project, error) { return nil, nil }, l)
+	call := func(method, target, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, strings.NewReader(body))
+		req.Host = "127.0.0.1:4390"
+		req.Header.Set("Origin", "http://127.0.0.1:4390")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Hub-Token", l.token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	var r response
+	if err := json.Unmarshal(call("GET", "/api/hub", "").Body.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	var sk *ToolStatus
+	for i := range r.Skills {
+		if r.Skills[i].ID == "sk" {
+			sk = &r.Skills[i]
+		}
+	}
+	if sk == nil || sk.State != Missing || sk.InstallErr != "" || strings.Count(sk.InstallCmd, "\n") != 3 {
+		t.Fatalf("skill listing: %+v", sk)
+	}
+	for _, list := range [][]ToolStatus{r.Tools, r.Recommended} {
+		for _, x := range list {
+			if x.ID == "sk" {
+				t.Errorf("a skill is listed among the tools")
+			}
+		}
+	}
+	body, _ := json.Marshal(map[string]string{"id": "sk", "command": sk.InstallCmd})
+	if rec := call("POST", "/api/install", string(body)); rec.Code != 200 {
+		t.Fatalf("install: %d %s", rec.Code, rec.Body.String())
+	}
+	var j InstallJob
+	for i := 0; i < 50; i++ {
+		_ = json.Unmarshal(call("GET", "/api/install?id=sk", "").Body.Bytes(), &j)
+		if j.State != "running" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	got, _ := os.ReadFile(log)
+	lines := strings.Split(strings.TrimSpace(string(got)), "\n")
+	if j.State != "done" || len(lines) != 4 || !strings.HasPrefix(lines[1], "git clone --no-checkout https://github.com/o/r.git") ||
+		!strings.Contains(lines[2], "checkout --detach "+sha) || !strings.HasPrefix(lines[3], "ln -s") {
+		t.Errorf("job %+v, ran:\n%s", j, got)
 	}
 }
