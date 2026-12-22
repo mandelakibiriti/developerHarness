@@ -42,7 +42,9 @@ function toolRow(t) {
   const name = el("div");
   name.append(t.url && t.state === "running" ? link(t.url, t.name) : el("span", t.name));
   if (t.note) name.append(el("small", t.note));
-  const tr = row([name, t.role, el("span", t.state, "state " + t.state), memory(t.memory_mb),
+  const status = el("span", undefined, "state " + t.state);
+  status.append(el("span", undefined, "dot"), t.state === "unlaunchable" ? "found, can't launch" : t.state);
+  const tr = row([name, t.role, status, memory(t.memory_mb),
     (t.models || []).join(", ") || "–", t.data || "–"]);
   tr.children[3].className = "num";
   return tr;
@@ -60,9 +62,10 @@ function render(d) {
   const running = tools.filter(t => t.state === "running");
   const total = running.reduce((n, t) => n + (t.memory_mb || 0), 0);
   document.getElementById("summary").textContent =
-    running.length + " of " + tools.length + " tools running, using about " + memory(total);
+    running.length + " of " + tools.length + " installed tools running, using about " + memory(total) +
+    (d.hidden ? ". " + d.hidden + " known tools are not installed and are hidden." : "");
   document.getElementById("tools").replaceChildren(
-    ...(tools.length ? tools.map(toolRow) : [empty("No tools in the registry.", 6)]));
+    ...(tools.length ? tools.map(toolRow) : [empty("No agent tools found on this machine.", 6)]));
   document.getElementById("projects").replaceChildren(
     ...(projects.length ? projects.map(projectRow) : [empty("No projects yet. Run harness init in one.", 3)]));
 }

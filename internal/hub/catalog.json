@@ -1,0 +1,22 @@
+{
+  "$schema": "hub@1",
+  "tools": [
+    {"id": "devharness", "name": "developerHarness", "role": "project harness", "detect": {"bins": ["harness"]}, "health": "http://127.0.0.1:4400", "url": "http://127.0.0.1:4400"},
+    {"id": "claude", "name": "Claude Code", "role": "coding, planning, review", "detect": {"bins": ["claude"], "traces": ["${HOME}/.claude"]}, "data": "Anthropic cloud"},
+    {"id": "opencode", "name": "OpenCode", "role": "routine coding", "detect": {"bins": ["opencode"], "traces": ["${HOME}/.config/opencode"]}, "data": "depends on the model; check its data terms"},
+    {"id": "codex", "name": "Codex CLI", "role": "coding", "detect": {"bins": ["codex"], "traces": ["${HOME}/.codex"]}, "data": "OpenAI cloud"},
+    {"id": "gemini", "name": "Gemini CLI", "role": "coding", "detect": {"bins": ["gemini"], "traces": ["${HOME}/.gemini"]}, "data": "Google cloud"},
+    {"id": "aider", "name": "Aider", "role": "pair programming", "detect": {"bins": ["aider"]}, "data": "depends on the model chosen"},
+    {"id": "goose", "name": "Goose", "role": "coding agent", "detect": {"bins": ["goose"], "traces": ["${HOME}/.config/goose"]}, "data": "depends on the model chosen"},
+    {"id": "agent-manager", "name": "Agent Manager", "role": "agent sessions", "detect": {"bins": ["agent-manager"]}},
+    {"id": "hermes", "name": "Hermes", "role": "scheduled and messaging agent", "detect": {"bins": ["hermes"], "traces": ["${HOME}/.hermes"]}},
+    {"id": "openresearch", "name": "OpenResearch", "role": "paper research", "detect": {"paths": ["/Applications/OpenResearch.app/Contents/MacOS/OpenResearch"]}, "health": "http://127.0.0.1:4792", "url": "http://127.0.0.1:4792", "process": ["/OpenResearch.app/"]},
+    {"id": "deer-flow", "name": "DeerFlow", "role": "long web research", "detect": {"bins": ["deer-flow"], "traces": ["${HOME}/deer-flow"]}, "health": "http://127.0.0.1:2026", "url": "http://localhost:2026", "process": ["${HOME}/deer-flow/"]},
+    {"id": "magnitude", "name": "Magnitude", "role": "local models", "detect": {"bins": ["magnitude"], "paths": ["${HOME}/.magnitude/bin/magnitude"]}, "health": "http://127.0.0.1:10100", "url": "http://127.0.0.1:10100", "process": ["/.magnitude/", "/Magnitude.app/"], "data": "local models stay on this Mac"},
+    {"id": "ollama", "name": "Ollama", "role": "local models", "detect": {"bins": ["ollama"], "traces": ["${HOME}/.ollama"]}, "health": "http://127.0.0.1:11434", "process": ["ollama serve"], "data": "local models stay on this Mac"},
+    {"id": "tokentelemetry", "name": "TokenTelemetry", "role": "usage and cost", "detect": {"bins": ["tokentelemetry"]}, "health": "http://127.0.0.1:13000", "url": "http://127.0.0.1:13000", "process": ["${HOME}/tokentelemetry/"], "data": "stays on this Mac"},
+    {"id": "artex", "name": "ARTEX", "role": "security testing", "detect": {"paths": ["${HOME}/ARTEX/artex"]}, "health": "http://127.0.0.1:8787", "url": "http://localhost:8787", "note": "your own apps only"},
+    {"id": "learnharness", "name": "LearnHarness", "role": "learning", "detect": {"bins": ["learnharness"]}, "process": ["/LearnHarness.app/"]},
+    {"id": "dsh", "name": "DeepSeek Harness", "role": "experiments", "detect": {"bins": ["dsh"]}}
+  ]
+}

@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,10 +14,10 @@ import (
 
 // States a tool can be in.
 const (
-	Running   = "running"
-	Stopped   = "stopped"   // has a web address that does not answer
-	Installed = "installed" // a command-line tool; nothing to probe
-	Missing   = "missing"
+	Running      = "running"
+	Ready        = "ready"        // installed and launchable, not running now
+	Unlaunchable = "unlaunchable" // left traces here, but there is nothing to run
+	Missing      = "missing"      // not installed; the page hides it
 )
 
 // ToolStatus is what the page shows. It deliberately has no command or folder.
@@ -45,6 +44,8 @@ type system struct {
 	processes func(context.Context) []process
 	listeners func(context.Context) map[string][]int // port -> pids
 	up        func(context.Context, string) bool
+	catalog   func() ([]Tool, error) // the built-in list
+	dirs      []string               // folders searched for commands, besides absolute paths
 }
 
 func localSystem() system {
@@ -55,6 +56,8 @@ func localSystem() system {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return system{
+		dirs:    installDirs(),
+		catalog: Catalog,
 		processes: func(ctx context.Context) []process {
 			out, err := exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=,rss=,command=").Output()
 			if err != nil {
@@ -165,30 +168,18 @@ func status(ctx context.Context, sys system, t Tool, ps []process, ports map[str
 		}
 	}
 
-	switch {
+	switch found, ok := find(t, sys.dirs); {
 	case healthy || matched:
 		st.State = Running
 		st.MemoryMB = treeRSS(ps, roots) / 1024
-	case !installed(t):
+	case !found:
 		st.State = Missing
-	case t.Health != "":
-		st.State = Stopped
+	case !ok:
+		st.State = Unlaunchable
 	default:
-		st.State = Installed
+		st.State = Ready
 	}
 	return st
-}
-
-func installed(t Tool) bool {
-	if len(t.Command) == 0 {
-		return t.Health != "" || len(t.Process) > 0 // nothing to look for
-	}
-	name := t.Command[0]
-	if t.Cwd != "" && strings.ContainsRune(name, filepath.Separator) && !filepath.IsAbs(name) {
-		name = filepath.Join(t.Cwd, name)
-	}
-	_, err := exec.LookPath(name)
-	return err == nil
 }
 
 // treeRSS sums resident memory of roots and their descendants, each once.

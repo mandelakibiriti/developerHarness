@@ -1,0 +1,209 @@
+package hub
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+
+	"github.com/devex/harness/internal/config"
+)
+
+// catalogJSON lists the agent tools this build knows how to find. It ships
+// inside the binary, so installing the harness brings the list with it.
+//
+//go:embed catalog.json
+var catalogJSON []byte
+
+// Detect says how to tell a tool is on this machine.
+type Detect struct {
+	Bins   []string `json:"bins,omitempty"`   // command names, looked up on PATH and common install folders
+	Paths  []string `json:"paths,omitempty"`  // executables at a fixed place
+	Traces []string `json:"traces,omitempty"` // folders it leaves behind; seen but not runnable
+}
+
+// Catalog returns the built-in tool list.
+func Catalog() ([]Tool, error) {
+	var c Config
+	if err := json.Unmarshal(catalogJSON, &c); err != nil {
+		return nil, fmt.Errorf("parse built-in catalog: %w", err)
+	}
+	expand(c.Tools)
+	return c.Tools, nil
+}
+
+func expand(tools []Tool) {
+	td := config.ToolsDir()
+	for i := range tools {
+		t := &tools[i]
+		t.Cwd = config.Expand(t.Cwd, td)
+		for _, l := range [][]string{t.Command, t.Process, t.Detect.Bins, t.Detect.Paths, t.Detect.Traces} {
+			for j := range l {
+				l[j] = config.Expand(l[j], td)
+			}
+		}
+	}
+}
+
+// Merge lays the registry over the catalog: an entry with a known id changes
+// only the fields it sets; a new id is added. Catalog order comes first.
+func Merge(catalog, registry []Tool) []Tool {
+	out := append([]Tool(nil), catalog...)
+	at := map[string]int{}
+	for i, t := range out {
+		at[t.ID] = i
+	}
+	for _, r := range registry {
+		i, ok := at[r.ID]
+		if !ok {
+			at[r.ID] = len(out)
+			out = append(out, r)
+			continue
+		}
+		out[i] = overlay(out[i], r)
+	}
+	return out
+}
+
+func overlay(base, o Tool) Tool {
+	set := func(dst *string, v string) {
+		if v != "" {
+			*dst = v
+		}
+	}
+	list := func(dst *[]string, v []string) {
+		if len(v) > 0 {
+			*dst = v
+		}
+	}
+	set(&base.Name, o.Name)
+	set(&base.Role, o.Role)
+	set(&base.Note, o.Note)
+	set(&base.Cwd, o.Cwd)
+	set(&base.URL, o.URL)
+	set(&base.Health, o.Health)
+	set(&base.Data, o.Data)
+	list(&base.Command, o.Command)
+	list(&base.Stop, o.Stop)
+	list(&base.Process, o.Process)
+	list(&base.Models, o.Models)
+	list(&base.Detect.Bins, o.Detect.Bins)
+	list(&base.Detect.Paths, o.Detect.Paths)
+	list(&base.Detect.Traces, o.Detect.Traces)
+	base.Autostart = base.Autostart || o.Autostart
+	return base
+}
+
+// LoadAll is the catalog plus the registry at path. A missing registry is
+// fine: the catalog alone is a working hub. A broken one is reported and the
+// catalog is still returned.
+func LoadAll(path string) (*Config, error) { return loadAll(path, Catalog) }
+
+func loadAll(path string, catalog func() ([]Tool, error)) (*Config, error) {
+	cat, err := catalog()
+	if err != nil {
+		return nil, err
+	}
+	c, err := Load(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return &Config{Schema: SchemaVersion, Listen: DefaultListen, Tools: cat}, nil
+	case err != nil:
+		return &Config{Schema: SchemaVersion, Listen: DefaultListen, Tools: cat}, err
+	}
+	c.Tools = Merge(cat, c.Tools)
+	return c, nil
+}
+
+// installDirs are searched besides PATH, because a hub started from a launcher
+// or a login item often has a short PATH.
+func installDirs() []string {
+	dirs := filepath.SplitList(os.Getenv("PATH"))
+	if home, err := os.UserHomeDir(); err == nil {
+		for _, d := range []string{".local/bin", "go/bin", ".cargo/bin", ".bun/bin", ".npm-global/bin", ".magnitude/bin"} {
+			dirs = append(dirs, filepath.Join(home, d))
+		}
+	}
+	return append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+}
+
+func executable(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0
+}
+
+func lookBin(name string, dirs []string) bool {
+	if filepath.IsAbs(name) {
+		return executable(name)
+	}
+	for _, d := range dirs {
+		if d != "" && executable(filepath.Join(d, name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// find reports whether any trace of the tool is here and whether it can be
+// launched. A tool with nothing to look for counts as launchable, so entries
+// that only have a web address are not hidden.
+func find(t Tool, dirs []string) (found, launchable bool) {
+	if len(t.Command) > 0 {
+		name := t.Command[0]
+		if t.Cwd != "" && filepath.IsLocal(name) && filepath.Base(name) != name {
+			name = filepath.Join(t.Cwd, name)
+		}
+		if _, err := exec.LookPath(name); err == nil || lookBin(name, dirs) {
+			return true, true
+		}
+	}
+	for _, b := range t.Detect.Bins {
+		if lookBin(b, dirs) {
+			return true, true
+		}
+	}
+	for _, p := range t.Detect.Paths {
+		if executable(p) {
+			return true, true
+		}
+	}
+	for _, p := range t.Detect.Traces {
+		if _, err := os.Stat(p); err == nil {
+			return true, false
+		}
+	}
+	nothing := len(t.Command)+len(t.Detect.Bins)+len(t.Detect.Paths)+len(t.Detect.Traces) == 0
+	return nothing, nothing
+}
+
+// rank orders states for display: what works first.
+func rank(state string) int {
+	switch state {
+	case Running:
+		return 0
+	case Ready:
+		return 1
+	}
+	return 2
+}
+
+func sortStatuses(s []ToolStatus) {
+	sort.SliceStable(s, func(i, j int) bool { return rank(s[i].State) < rank(s[j].State) })
+}
+
+// Scan checks every known tool and returns all of them, missing ones too.
+func Scan(ctx context.Context, path string) ([]ToolStatus, error) {
+	sys := localSystem()
+	c, err := loadAll(path, sys.catalog)
+	if c == nil {
+		return nil, err
+	}
+	all := statuses(ctx, sys, c.Tools)
+	sortStatuses(all)
+	return all, err
+}

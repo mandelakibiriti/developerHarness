@@ -10,8 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-
-	"github.com/devex/harness/internal/config"
 )
 
 // SchemaVersion is the only accepted "$schema" value.
@@ -28,8 +26,8 @@ type Config struct {
 }
 
 // Tool is one registry entry. ${VAR} in command, cwd and process is expanded.
-// Command, Cwd and Stop are never sent to the browser. This version of the hub
-// runs none of them: Command[0] only tells whether the tool is installed.
+// Command, Cwd, Stop and Detect are never sent to the browser. This version of
+// the hub runs none of them: they only tell whether the tool is installed.
 type Tool struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name,omitempty"`
@@ -44,6 +42,7 @@ type Tool struct {
 	// for tools whose memory is not all under the process that owns Health.
 	Process   []string `json:"process,omitempty"`
 	Models    []string `json:"models,omitempty"`
+	Detect    Detect   `json:"detect,omitempty"`
 	Data      string   `json:"data,omitempty"` // where prompts go
 	Autostart bool     `json:"autostart,omitempty"`
 }
@@ -77,7 +76,6 @@ func Load(path string) (*Config, error) {
 	if err != nil || !loopback(host) {
 		return nil, fmt.Errorf("listen %q must be a loopback address with a port", c.Listen)
 	}
-	td := config.ToolsDir()
 	seen := map[string]bool{}
 	for i := range c.Tools {
 		t := &c.Tools[i]
@@ -96,14 +94,8 @@ func Load(path string) (*Config, error) {
 				return nil, fmt.Errorf("tool %q: %q must be an http(s) address on this machine", t.ID, u)
 			}
 		}
-		t.Cwd = config.Expand(t.Cwd, td)
-		for j := range t.Command {
-			t.Command[j] = config.Expand(t.Command[j], td)
-		}
-		for j := range t.Process {
-			t.Process[j] = config.Expand(t.Process[j], td)
-		}
 	}
+	expand(c.Tools)
 	return &c, nil
 }
 

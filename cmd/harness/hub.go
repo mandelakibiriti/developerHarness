@@ -17,17 +17,23 @@ import (
 
 // cmdHub serves the machine-wide view until interrupted.
 func cmdHub(args []string) {
+	if len(args) > 0 && args[0] == "scan" {
+		cmdHubScan(args[1:])
+		return
+	}
 	def, err := hub.DefaultPath()
 	fatal(err)
 	fs := flag.NewFlagSet("hub", flag.ExitOnError)
 	path := fs.String("config", def, "path to the tool registry")
 	fatal(fs.Parse(args))
 
-	cfg, err := hub.Load(*path)
-	if errors.Is(err, os.ErrNotExist) {
-		fatal(fmt.Errorf("no registry at %s: copy hub.example.json there and edit it", *path))
+	cfg, err := hub.LoadAll(*path)
+	if cfg == nil || (err != nil && errors.Is(err, os.ErrNotExist)) {
+		fatal(err)
 	}
-	fatal(err)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hub: %v (using the built-in list)\n", err)
+	}
 	_, port, err := net.SplitHostPort(cfg.Listen)
 	fatal(err)
 
@@ -45,5 +51,21 @@ func cmdHub(args []string) {
 	fmt.Printf("hub: http://%s\n", cfg.Listen)
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		fatal(err)
+	}
+}
+
+// cmdHubScan prints what is installed, without starting a server.
+func cmdHubScan(args []string) {
+	def, err := hub.DefaultPath()
+	fatal(err)
+	fs := flag.NewFlagSet("hub scan", flag.ExitOnError)
+	path := fs.String("config", def, "path to the tool registry")
+	fatal(fs.Parse(args))
+	list, err := hub.Scan(context.Background(), *path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hub: %v (using the built-in list)\n", err)
+	}
+	for _, t := range list {
+		fmt.Printf("%-14s %-13s %s\n", t.ID, t.State, t.Role)
 	}
 }

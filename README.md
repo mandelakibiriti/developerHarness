@@ -46,7 +46,18 @@ Type `@` in the Architect, Map and Explorer boxes to attach a file or folder; th
 
 ## Hub: every tool on this machine
 
-`harness hub` serves one read-only page at http://127.0.0.1:4390 showing your tools (running or not, approximate memory, models, where prompts go) and your harness projects. It reads `~/.config/harness/hub.json`; start from [hub.example.json](hub.example.json). To add a tool, add an entry: the page picks it up within a few seconds. Each needs an `id` and a `role`; `health` (a local web address) or `process` (command-line fragments) says how to tell it is running. It starts and stops nothing.
+`harness hub` serves one read-only page at http://127.0.0.1:4390 showing the agent tools installed on this machine (state, approximate memory, models, where prompts go) and your harness projects. It starts and stops nothing.
+
+The harness ships with a list of known agent tools ([catalog.json](internal/hub/catalog.json)) and checks for each one every time the page refreshes, so nothing needs configuring. Each tool shows one of:
+
+- **running** (green): it answers on its address or has processes running.
+- **ready** (green): installed and launchable, not running.
+- **found, can't launch** (orange): it left files behind (for example `~/.gemini`) but there is no command to run.
+- not installed: hidden, with a count in the summary.
+
+`harness hub scan` prints the same check in the terminal, including the hidden tools.
+
+To add a tool or change a built-in one, put an entry in `~/.config/harness/hub.json` (optional; see [hub.example.json](hub.example.json)). An entry with a known `id` changes only the fields it sets. A new tool needs an `id`, a `role` and a `detect` block (`bins` are command names, `paths` are fixed executables, `traces` are folders left behind); `health` (a local web address) or `process` (command-line fragments) says how to tell it is running.
 
 ## Project standards: scope, rules and gates
 

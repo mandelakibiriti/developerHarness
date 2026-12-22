@@ -22,6 +22,7 @@ type projectStatus struct {
 type response struct {
 	Tools    []ToolStatus    `json:"tools"`
 	Projects []projectStatus `json:"projects"`
+	Hidden   int             `json:"hidden"` // known tools that are not installed
 	Error    string          `json:"error,omitempty"`
 }
 
@@ -41,10 +42,20 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 	mux.Handle("/", http.FileServer(http.FS(static)))
 	mux.HandleFunc("/api/hub", func(w http.ResponseWriter, r *http.Request) {
 		resp := response{Tools: []ToolStatus{}, Projects: []projectStatus{}}
-		if c, err := Load(path); err != nil {
+		c, err := loadAll(path, sys.catalog)
+		if err != nil {
 			resp.Error = err.Error()
-		} else {
-			resp.Tools = statuses(r.Context(), sys, c.Tools)
+		}
+		if c != nil {
+			all := statuses(r.Context(), sys, c.Tools)
+			sortStatuses(all)
+			for _, t := range all {
+				if t.State == Missing {
+					resp.Hidden++
+				} else {
+					resp.Tools = append(resp.Tools, t)
+				}
+			}
 		}
 		list, err := projects()
 		if err != nil && resp.Error == "" {
