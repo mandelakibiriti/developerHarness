@@ -1,7 +1,8 @@
 package harness
 
 // Starter files for a new knowledge domain. One domain is one private GitHub
-// repository whose explainers are published with GitHub Pages.
+// repository, deployed by its own Vercel project and served under the main
+// domain by a rewrite, the way /math/ is.
 
 const craftReadme = `# %s
 
@@ -18,8 +19,10 @@ A knowledge domain for the Knowledge Harness. This folder is meant to be one **p
 
 1. In this folder: git init -b main && git add -A && git commit -m "start"
 2. gh repo create <name> --private --source . --push
-3. On GitHub: Settings, Pages, Source: GitHub Actions. (Private repositories need a paid plan to publish Pages.)
-4. Add the two rewrite lines for this domain to the vercel.json of the project that owns your main domain.
+3. On vercel.com: Add New, Project, import this repository and deploy. vercel.json here tells Vercel to run publish.sh and serve only _site. Note the production address it gives you (for example %s.vercel.app).
+4. Add the redirect and the two rewrite lines for this domain to the vercel.json of the project that owns your main domain.
+
+Every push to main redeploys. Run sh publish.sh locally to see exactly what will be public.
 
 The Learn tab in the harness shows the exact lines.
 `
@@ -80,52 +83,33 @@ Promise.all([fetch("curriculum.json").then((r) => r.json()), fetch("published.js
 </html>
 `
 
-const craftWorkflow = `name: Publish explainers
-# Publishes the landing page and each topic's explainer.html. Notes, sources and
-# build folders stay private.
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+// craftPublish stages the public files into _site. Vercel runs it on every push
+// and serves only _site, so notes, sources and build folders never reach the site.
+const craftPublish = `#!/bin/sh
+# Copies the landing page, the curriculum and each finished explainer into _site.
+set -eu
+rm -rf _site
+mkdir -p _site/topics
+cp index.html curriculum.json _site/
+ids=""
+for d in topics/*/; do
+  [ -d "$d" ] || continue
+  id=$(basename "$d")
+  if [ -f "${d}explainer.html" ]; then
+    mkdir -p "_site/topics/$id"
+    cp "${d}explainer.html" "_site/topics/$id/"
+    if [ -d "${d}assets" ]; then cp -R "${d}assets" "_site/topics/$id/assets"; fi
+    ids="$ids\"$id\","
+  fi
+done
+echo "[${ids%,}]" > _site/published.json
+`
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Stage the public files
-        run: |
-          mkdir -p _site/topics
-          cp index.html curriculum.json _site/
-          touch _site/.nojekyll
-          ids=""
-          for d in topics/*/; do
-            [ -d "$d" ] || continue
-            id=$(basename "$d")
-            if [ -f "$d/explainer.html" ]; then
-              mkdir -p "_site/topics/$id"
-              cp "$d/explainer.html" "_site/topics/$id/"
-              if [ -d "$d/assets" ]; then cp -r "$d/assets" "_site/topics/$id/assets"; fi
-              ids="$ids\"$id\","
-            fi
-          done
-          echo "[${ids%,}]" > _site/published.json
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+const craftVercel = `{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "sh publish.sh",
+  "outputDirectory": "_site"
+}
 `

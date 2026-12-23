@@ -89,14 +89,14 @@ func createDomain(root, domain, title string) error {
 	}
 	cur, _ := json.MarshalIndent(curriculum{Schema: craftSchema, Domain: domain, Title: title, Topics: []topic{}}, "", "  ")
 	files := map[string]string{
-		"curriculum.json":             string(cur) + "\n",
-		"README.md":                   fmt.Sprintf(craftReadme, title, domain),
-		"AGENTS.md":                   strings.ReplaceAll(craftAgents, "{{domain}}", domain),
-		"index.html":                  strings.ReplaceAll(craftIndex, "{{title}}", htmlEscape(title)),
-		".nojekyll":                   "",
-		".gitignore":                  ".DS_Store\nnode_modules/\n_site/\n",
-		".github/workflows/pages.yml": craftWorkflow,
-		"topics/.gitkeep":             "",
+		"curriculum.json": string(cur) + "\n",
+		"README.md":       fmt.Sprintf(craftReadme, title, domain, domain),
+		"AGENTS.md":       strings.ReplaceAll(craftAgents, "{{domain}}", domain),
+		"index.html":      strings.ReplaceAll(craftIndex, "{{title}}", htmlEscape(title)),
+		".gitignore":      ".DS_Store\nnode_modules/\n_site/\n.vercel/\n",
+		"publish.sh":      craftPublish,
+		"vercel.json":     craftVercel,
+		"topics/.gitkeep": "",
 	}
 	for rel, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(rel))

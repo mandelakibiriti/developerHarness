@@ -4,12 +4,12 @@ A **domain** (also called a craft) is one subject you are learning, such as math
 
 ## The loop
 
-1. **Create the domain.** Research tab, "Create domain". This makes `~/knowledge/<domain>/` (set `HARNESS_KNOWLEDGE` to move it) with a curriculum, agent rules and a publishing workflow.
+1. **Create the domain.** Research tab, "Create domain". This makes `~/knowledge/<domain>/` (set `HARNESS_KNOWLEDGE` to move it) with a curriculum, agent rules and a Vercel publish script.
 2. **Add a topic.** Each topic is a folder for notes, sources and a build project.
 3. **Research.** Pick where the model runs, launch a research tool, paste the brief. Save the result as `notes.md` and `sources.json`.
 4. **Explain.** Learn tab. Pick the kind of topic, install the skill if asked, paste the prompt into your agent. The result is one HTML page, `explainer.html`.
 5. **Build intuition.** Build a small program test first, so the idea has to work. Keep the raw test output.
-6. **Publish.** Push to a private repo; the site updates.
+6. **Publish.** Push to the private repo; Vercel redeploys the site.
 
 Open the domain folder in your agent with `cd ~/knowledge/<domain> && claude`. The folder's `AGENTS.md` holds the rules every agent must follow there.
 
@@ -37,28 +37,37 @@ See [skills-review.md](skills-review.md) for what each does and what to watch fo
 
 ## What is public and what is not
 
-The repository is private, but a GitHub Pages site is public. The workflow in each domain publishes only `index.html`, `curriculum.json` and each topic's `explainer.html`. Notes, sources and the build folder are never copied into the site, so write nothing in an explainer that you would not put on the internet.
+The repository is private. Each domain has a `publish.sh` that copies only `index.html`, `curriculum.json` and each topic's finished `explainer.html` (with its `assets` folder) into `_site`, and its `vercel.json` tells Vercel to serve only `_site`. Notes, sources and build folders never reach the site. Run `sh publish.sh` in the folder to see exactly what will go public, and write nothing in an explainer that you would not put on the internet.
 
 ## Publishing under your own domain
 
-Your main domain is served by Vercel, and `/math/` today is a Vercel rewrite to a separate Vercel project. Pages fit the same pattern, and each new domain is three lines in the main project's `vercel.json`:
+Your main domain is served by the Vercel project built from `portfolio_web`, and `/math/` is a rewrite to a second Vercel project. Every domain works the same way:
+
+1. Push the domain folder to a private GitHub repository (`gh repo create <domain> --private --source . --push`).
+2. On vercel.com, Add New, Project, import that repository, Deploy. No settings to change: the domain's `vercel.json` has them. Note the production address, usually `<domain>.vercel.app` (Vercel adds a suffix if that name is taken).
+3. Add three lines to `portfolio_web/vercel.json` and push it:
 
 ```json
 "redirects": [{ "source": "/medicine", "destination": "/medicine/", "permanent": false }],
 "rewrites": [
-  { "source": "/medicine/", "destination": "https://<github-user>.github.io/medicine/" },
-  { "source": "/medicine/:path*", "destination": "https://<github-user>.github.io/medicine/:path*" }
+  { "source": "/medicine/", "destination": "https://medicine.vercel.app/" },
+  { "source": "/medicine/:path*", "destination": "https://medicine.vercel.app/:path*" }
 ]
 ```
 
-Things that make or break it:
+After that, every push to the domain's repository redeploys it.
 
-- **A private repository needs GitHub Pro or Team to publish Pages.** The published site is public either way.
-- **Do not add a CNAME file or a custom domain to a domain repo.** That would override the path. The starter has none.
-- **Every link in a page is relative.** The page is served from `/medicine/`, so a link that starts with `/` would leave it. The starter and its landing page follow this.
-- **Make the repo private before the first publish.** Making a repo private later unpublishes its site.
-- **Not tested yet:** the rewrite to a real Pages site. Try it on the first domain and check a deep link and a hard refresh.
+Things to know:
+
+- **No paid plan needed.** Vercel's free Hobby plan deploys private repositories. It allows 200 projects, so one per domain is fine. Hobby is for personal, non-commercial use; a paid domain would need Pro.
+- **Keep the repository private.** It holds your notes and sources. GitHub Pages was the earlier plan, but on a free GitHub account it needs a public repository, which would publish those too.
+- **Every link in a page is relative.** The page is served from `/medicine/`, so a link that starts with `/` would leave it. The starter follows this.
+- **Do not add a custom domain to a domain project.** The main domain's rewrite is what puts it under the path.
+
+## Extending /math
+
+The `/math/` site is the Vercel project `ml-math-book`. Its source is not in any GitHub repository or folder on this Mac, so the first step is to find it: in Vercel, open the project and check Settings, Git. Then put the source in `~/knowledge/math`, add `curriculum.json`, `AGENTS.md`, `publish.sh` and `topics/` beside the existing pages (and add the existing pages to `publish.sh`), push to a private repository and connect it to the same project. The rewrite in `portfolio_web` stays as it is.
 
 ## Scaling
 
-Adding a domain never touches another one: run Create domain, push the repo, add the three lines. The harness reads the folder, so the new domain shows up in both tabs straight away.
+Adding a domain never touches another one: run Create domain, push the repo, import it on Vercel, add the three lines. The harness reads the folder, so the new domain shows up in both tabs straight away.

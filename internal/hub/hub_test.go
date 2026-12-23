@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +103,7 @@ func TestCatalogIsValid(t *testing.T) {
 }
 
 func TestFindLaunchableOrTraceOnly(t *testing.T) {
+	posixOnly(t)
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "mytool")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -225,6 +227,7 @@ func TestHandlerIsReadOnlyLoopbackAndHidesCommands(t *testing.T) {
 }
 
 func TestStartAndStopOnlyWhatTheHubStarted(t *testing.T) {
+	posixOnly(t)
 	// built at run time so this file's own text never appears in a command line
 	a, b := fmt.Sprint(30000+os.Getpid()%1000), fmt.Sprint(31000+os.Getpid()%1000)
 	path := write(t, `{"$schema":"hub@1","tools":[
@@ -372,8 +375,8 @@ func TestSkillRecipeIsPinnedAndStaysInTheSkillFolders(t *testing.T) {
 		"ln -s /home/u/.harness/skills-src/seecode/skills/x /home/u/.claude/skills/seecode",
 	}
 	for i, step := range got {
-		if strings.Join(step, " ") != want[i] {
-			t.Errorf("step %d: %q, want %q", i, strings.Join(step, " "), want[i])
+		if got := filepath.ToSlash(strings.Join(step, " ")); got != want[i] {
+			t.Errorf("step %d: %q, want %q", i, got, want[i])
 		}
 	}
 	for name, in := range map[string]Install{
@@ -394,6 +397,7 @@ func TestSkillRecipeIsPinnedAndStaysInTheSkillFolders(t *testing.T) {
 }
 
 func TestInstallRunsOnlyTheApprovedCommand(t *testing.T) {
+	posixOnly(t)
 	bin, out := t.TempDir(), filepath.Join(t.TempDir(), "args")
 	fake := "#!/bin/sh\necho \"$@\" > " + out + "\necho installing\n"
 	if err := os.WriteFile(filepath.Join(bin, "brew"), []byte(fake), 0o755); err != nil {
@@ -471,6 +475,7 @@ func fake2(dir string) system {
 }
 
 func TestEditorsOpenOnTheProjectFolder(t *testing.T) {
+	posixOnly(t)
 	apps, out := t.TempDir(), filepath.Join(t.TempDir(), "args")
 	if err := os.MkdirAll(filepath.Join(apps, "Ed.app"), 0o755); err != nil {
 		t.Fatal(err)
@@ -496,6 +501,7 @@ func TestEditorsOpenOnTheProjectFolder(t *testing.T) {
 }
 
 func TestSkillInstallRunsEveryStepAndSkillsAreListedApart(t *testing.T) {
+	posixOnly(t)
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
 	for _, name := range []string{"mkdir", "git", "ln"} {
 		script := "#!/bin/sh\necho \"" + name + " $@\" >> " + log + "\n"
@@ -557,5 +563,23 @@ func TestSkillInstallRunsEveryStepAndSkillsAreListedApart(t *testing.T) {
 	if j.State != "done" || len(lines) != 4 || !strings.HasPrefix(lines[1], "git clone --no-checkout https://github.com/o/r.git") ||
 		!strings.Contains(lines[2], "checkout --detach "+sha) || !strings.HasPrefix(lines[3], "ln -s") {
 		t.Errorf("job %+v, ran:\n%s", j, got)
+	}
+}
+
+// posixOnly skips tests whose stand-in commands are shell scripts.
+func posixOnly(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("stand-in commands are shell scripts; the hub launches and installs on macOS and Linux")
+	}
+}
+
+func TestInstallIsBlockedOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("windows only")
+	}
+	_, steps, blocked := installCommand(Tool{ID: "x", Install: &Install{Manager: "brew", Package: "x"}}, nil)
+	if steps != nil || blocked == "" {
+		t.Fatalf("steps=%v blocked=%q", steps, blocked)
 	}
 }

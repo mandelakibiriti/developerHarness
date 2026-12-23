@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -34,7 +36,7 @@ func TestCreateDomainAndTopic(t *testing.T) {
 	if err := createDomain(root, "math", "Mathematics"); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"curriculum.json", "README.md", "AGENTS.md", "index.html", ".nojekyll", ".github/workflows/pages.yml", "topics/.gitkeep"} {
+	for _, f := range []string{"curriculum.json", "README.md", "AGENTS.md", "index.html", "publish.sh", "vercel.json", "topics/.gitkeep"} {
 		if _, err := os.Stat(filepath.Join(root, "math", f)); err != nil {
 			t.Errorf("missing %s", f)
 		}
@@ -43,11 +45,19 @@ func TestCreateDomainAndTopic(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "math", "CNAME")); err == nil {
 		t.Error("a CNAME file would take the domain away from the path")
 	}
-	wf, _ := os.ReadFile(filepath.Join(root, "math", ".github/workflows/pages.yml"))
+	pub, _ := os.ReadFile(filepath.Join(root, "math", "publish.sh"))
 	for _, private := range []string{"notes.md", "sources.json", "build/"} {
-		if strings.Contains(string(wf), private) {
-			t.Errorf("the Pages workflow mentions private material %q", private)
+		if strings.Contains(string(pub), private) {
+			t.Errorf("publish.sh mentions private material %q", private)
 		}
+	}
+	var vc struct {
+		Build  string `json:"buildCommand"`
+		Output string `json:"outputDirectory"`
+	}
+	vb, _ := os.ReadFile(filepath.Join(root, "math", "vercel.json"))
+	if err := json.Unmarshal(vb, &vc); err != nil || vc.Build != "sh publish.sh" || vc.Output != "_site" {
+		t.Errorf("vercel.json must serve only what publish.sh stages: %+v %v", vc, err)
 	}
 	if !errors.Is(createDomain(root, "math", ""), errExists) {
 		t.Error("an existing domain was overwritten")
@@ -137,5 +147,53 @@ func TestCraftEndpointStaysInsideTheKnowledgeRoot(t *testing.T) {
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Domains) != 1 || len(list.Domains[0].Topics) != 1 {
 		t.Errorf("listing: %v %s", err, rec.Body.String())
+	}
+}
+
+func TestPublishStagesOnlyPublicFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("publish.sh runs on Vercel's Linux build image")
+	}
+	root := t.TempDir()
+	if err := createDomain(root, "math", "Mathematics"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "math")
+	for rel, body := range map[string]string{
+		"topics/done/explainer.html":    "<p>public</p>",
+		"topics/done/assets/fig.svg":    "<svg/>",
+		"topics/done/notes.md":          "private",
+		"topics/done/sources.json":      "[]",
+		"topics/done/build/main.go":     "package main",
+		"topics/draft/notes.md":         "private",
+		"topics/draft/build/evidence/x": "raw",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("sh", "publish.sh")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("publish.sh: %v\n%s", err, out)
+	}
+	var got []string
+	filepath.WalkDir(filepath.Join(dir, "_site"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(filepath.Join(dir, "_site"), p)
+			got = append(got, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	want := "curriculum.json index.html published.json topics/done/assets/fig.svg topics/done/explainer.html"
+	if strings.Join(got, " ") != want {
+		t.Errorf("_site holds %v, want %s", got, want)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "_site", "published.json")); strings.TrimSpace(string(b)) != `["done"]` {
+		t.Errorf("published.json = %s", b)
 	}
 }

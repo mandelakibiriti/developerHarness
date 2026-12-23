@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -96,6 +97,9 @@ func (i Install) skillSteps(id, home string) ([][]string, error) {
 func installCommand(t Tool, dirs []string) (text string, steps [][]string, blocked string) {
 	if t.Install == nil {
 		return "", nil, "no installer for this tool yet"
+	}
+	if runtime.GOOS == "windows" {
+		return "", nil, "installs run on macOS and Linux only"
 	}
 	home, _ := os.UserHomeDir()
 	raw, err := t.Install.steps(t.ID, home)

@@ -42,11 +42,13 @@
   async function copy(text, btn) {
     try { await navigator.clipboard.writeText(text); btn.title = "Copied"; } catch (e) { btn.title = "Could not copy: " + e.message; }
   }
-  function promptBox(text) {
+  function promptBox(text, isCommand) {
     const box = n("div", "learn-prompt");
     const pre = n("pre", "install-log", text);
     pre.tabIndex = 0;
-    const b = Kit.button("copy", "prompt", (ev) => copy(text, ev.currentTarget), "Copy prompt");
+    const b = isCommand
+      ? Kit.button("copy", "command", (ev) => copy(text, ev.currentTarget))
+      : Kit.button("copy", "prompt", (ev) => copy(text, ev.currentTarget), "Copy prompt");
     box.append(pre, b);
     return box;
   }
@@ -115,12 +117,12 @@
     const li = (t) => n("li", "", t);
     const ol = n("ol", "learn-steps");
     ol.append(
-      li("Create the domain below. It makes " + (S.craft.root || "~/knowledge") + "/" + dn + " with a curriculum, agent rules and a Pages workflow."),
+      li("Create the domain below. It makes " + (S.craft.root || "~/knowledge") + "/" + dn + " with a curriculum, agent rules and a publish script for Vercel."),
       li("Add a topic. Each topic is a folder for notes, sources and a build project."),
       li("Research (Research tab): pick a route, launch the tool, paste the brief. Save the result as notes.md and sources.json."),
       li("Explain (Learn tab): pick the kind of topic, install the skill if asked, paste the prompt. The result is one HTML page, explainer.html."),
       li("Build intuition: write a small program test first, so the idea has to work. Keep the raw test output."),
-      li("Publish: make a private repo, turn on Pages, add two lines to your main site. It goes live at /" + dn + "/."));
+      li("Publish: make a private repo, import it as a Vercel project, add three lines to your main site. It goes live at /" + dn + "/."));
     return ol;
   }
 
@@ -285,28 +287,31 @@
 
   function publishCard(d) {
     const dn = d ? d.domain : "<domain>";
-    const user = n("input", "hif-input");
-    user.placeholder = "your GitHub user name";
-    user.value = localStorage.getItem("pages-user") || "";
-    user.setAttribute("aria-label", "GitHub user name");
+    const key = "vercel-host:" + dn;
+    const host = n("input", "hif-input");
+    host.placeholder = dn + ".vercel.app";
+    host.value = localStorage.getItem(key) || "";
+    host.setAttribute("aria-label", "Vercel production address for this domain");
     const out = n("div");
     const render = () => {
-      localStorage.setItem("pages-user", user.value);
-      const u = user.value.trim() || "<github-user>";
-      const rewrite = [
-        '{ "source": "/' + dn + '", "destination": "/' + dn + '/", "permanent": false }',
-        '{ "source": "/' + dn + '/", "destination": "https://' + u + ".github.io/" + dn + '/" }',
-        '{ "source": "/' + dn + '/:path*", "destination": "https://' + u + ".github.io/" + dn + '/:path*" }',
-      ].join("\n");
+      localStorage.setItem(key, host.value);
+      const h = (host.value.trim() || host.placeholder).replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      const redirect = '{ "source": "/' + dn + '", "destination": "/' + dn + '/", "permanent": false }';
+      const rewrites = [
+        '{ "source": "/' + dn + '/", "destination": "https://' + h + '/" }',
+        '{ "source": "/' + dn + '/:path*", "destination": "https://' + h + '/:path*" }',
+      ].join(",\n");
       out.replaceChildren(
-        n("p", "hint", "In the domain folder. The repository stays private; the site is public. Private repositories need GitHub Pro or Team to publish Pages."),
-        promptBox("git init -b main && git add -A && git commit -m \"start\"\ngh repo create " + dn + " --private --source . --push"),
-        n("p", "hint", "On GitHub: Settings, Pages, Source: GitHub Actions. Then add these to the vercel.json of the project that serves your main domain (the first goes in redirects, the other two in rewrites):"),
-        promptBox(rewrite));
+        n("p", "hint", "1. In the domain folder, make the private repository:"),
+        promptBox("git init -b main && git add -A && git commit -m \"start\"\ngh repo create " + dn + " --private --source . --push", true),
+        n("p", "hint", "2. On vercel.com: Add New, Project, import the " + dn + " repository, Deploy. Its vercel.json runs publish.sh and serves only the landing page and finished explainers. Paste the production address Vercel shows into the box above."),
+        n("p", "hint", "3. In the vercel.json of the project that serves your main domain, add the first line to redirects and the other two to rewrites, then push it:"),
+        promptBox(redirect + "\n" + rewrites, true),
+        n("p", "hint", "Every push to the " + dn + " repository redeploys it. Run sh publish.sh in the folder to see exactly what will be public."));
     };
-    user.oninput = render;
+    host.oninput = render;
     render();
-    return card("Publish at /" + dn + "/", user, out);
+    return card("Publish at /" + dn + "/", host, out);
   }
 
   function skillsCard() {
