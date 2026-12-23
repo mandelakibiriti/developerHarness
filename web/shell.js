@@ -251,7 +251,7 @@ async function loadApps() {
     box.replaceChildren(...tools.map(appRow));
     if (!tools.length) box.replaceChildren(el("p", "hint", "No supported tools found on this machine."));
     const recs = d.recommended || [];
-    rec.replaceChildren(...recs.map(recommendedRow));
+    rec.replaceChildren(...recs.map((t) => recommendedRow(t)));
     if (!recs.length) rec.replaceChildren(el("p", "hint", "Everything recommended for your workflows is installed."));
   } catch (e) {
     box.replaceChildren(el("p", "hint", "Could not scan for tools: " + e.message));
@@ -293,25 +293,30 @@ function appRow(t) {
     actions.append(Kit.link("launch", t.name, t.url));
   } else if (t.hint && t.state === "ready") {
     actions.append(el("code", "app-hint", t.hint));
-    actions.append(Kit.button("copy", t.name, async (ev) => {
-      const b = ev.currentTarget;
-      try { await navigator.clipboard.writeText(t.hint); b.title = "Copied"; } catch (e) { b.title = "Could not copy: " + e.message; }
-    }));
+    actions.append(Kit.button("copy", t.name, () => Kit.copy(t.hint, "Command")));
   }
   row.append(actions);
   return row;
 }
 
-function recommendedRow(t) {
+// copyOnly rows (Research and Learn) offer the install command to copy and
+// run yourself instead of the approve-and-run dialog.
+function recommendedRow(t, copyOnly) {
   const row = el("div", "app-row");
   row.append(el("span", "status-dot idle"));
   const why = (t.profiles || []).map((p) => PROFILE_LABEL[p] || p).join(" and ");
   row.append(rowText(t.name, t.role + (why ? " · for " + why : "")));
   const actions = el("div", "app-actions");
-  if (t.install_blocked) actions.append(el("span", "hint", t.install_blocked));
+  if (copyOnly && t.install_cmd) actions.append(copyCommand(t));
+  else if (t.install_blocked) actions.append(el("span", "hint", t.install_blocked));
   else actions.append(Kit.button("install", t.name, () => askInstall(t)));
   row.append(actions);
   return row;
+}
+
+function copyCommand(t) {
+  return Kit.button("copy", t.name + " install command", // one line, so a failed step stops the rest when pasted into a terminal
+    () => Kit.copy(t.install_cmd.split("\n").join(" && "), "Install command for " + t.name));
 }
 
 // The command the user approves is the command the server runs: the server

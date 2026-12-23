@@ -39,16 +39,16 @@
     c.append(head, ...kids);
     return c;
   }
-  async function copy(text, btn) {
-    try { await navigator.clipboard.writeText(text); btn.title = "Copied"; } catch (e) { btn.title = "Could not copy: " + e.message; }
+  function copy(text, what) {
+    return Kit.copy(text, what);
   }
   function promptBox(text, isCommand) {
     const box = n("div", "learn-prompt");
     const pre = n("pre", "install-log", text);
     pre.tabIndex = 0;
     const b = isCommand
-      ? Kit.button("copy", "command", (ev) => copy(text, ev.currentTarget))
-      : Kit.button("copy", "prompt", (ev) => copy(text, ev.currentTarget), "Copy prompt");
+      ? Kit.button("copy", "command", () => copy(text, "Command"))
+      : Kit.button("copy", "prompt", () => copy(text, "Prompt"), "Copy prompt");
     box.append(pre, b);
     return box;
   }
@@ -108,7 +108,7 @@
     const where = d ? d.path : "~/knowledge/<domain>";
     const cmd = "cd " + where + " && claude";
     const box = n("div", "learn-prompt");
-    box.append(n("code", "install-cmd", cmd), Kit.button("copy", "folder command", (ev) => copy(cmd, ev.currentTarget)));
+    box.append(n("code", "install-cmd", cmd), Kit.button("copy", "folder command", () => copy(cmd, "Command")));
     return box;
   }
 
@@ -221,7 +221,7 @@
       const found = (S.hub.tools || []).filter((t) => want.includes(t.id));
       tools.append(...found.map(appRow));
       const have = new Set(found.map((t) => t.id));
-      for (const t of (S.hub.recommended || []).filter((t) => want.includes(t.id) && !have.has(t.id))) tools.append(recommendedRow(t));
+      for (const t of (S.hub.recommended || []).filter((t) => want.includes(t.id) && !have.has(t.id))) tools.append(recommendedRow(t, true));
       if (!tools.children.length) tools.append(msg("No research tools found on this machine."));
       parts.push(card("3. Launch a research tool", tools));
 
@@ -272,7 +272,7 @@
         const sk = skill(KINDS.find((k) => k.id === S.kind).skill);
         const body = [n("p", "hint", "Topic: " + t.title), kindSel];
         if (!sk) body.push(msg("This skill is not in the catalog."));
-        else if (sk.state === "missing") body.push(msg(sk.name + " is not installed yet. Install it below, then come back."));
+        else if (sk.state === "missing") body.push(msg(sk.name + " is not installed yet. Copy its install command below, run it in a terminal, then reopen this tab."));
         else body.push(promptBox(explainerPrompt(d, t, sk)));
         parts.push(card("Explain it: make the HTML page", ...body));
         parts.push(card("Build intuition: a small project, test first", promptBox(buildPrompt(d, t))));
@@ -329,14 +329,14 @@
         a.href = s.source; a.target = "_blank"; a.rel = "noopener noreferrer";
         act.append(a);
       }
-      if (s.state === "missing" && s.install_cmd && !s.install_blocked) act.append(Kit.button("install", s.name, () => askInstall(s)));
+      if (s.state === "missing" && s.install_cmd) act.append(copyCommand(s));
       else if (s.state === "missing") act.append(n("span", "hint", s.install_blocked || "not installable here"));
       else act.append(n("span", "hint", "installed"));
       row.append(act);
       list.append(row);
     }
     if (!list.children.length) list.append(msg("No skills in the catalog."));
-    return card("Explainer skills", n("p", "hint", "Each makes a page you can open offline. Installing links the skill into ~/.claude/skills at a fixed commit. Nothing installs until you approve the exact commands."), list);
+    return card("Explainer skills", n("p", "hint", "Each makes a page you can open offline. Copy a skill's install command and run it in a terminal: it links the skill into ~/.claude/skills at a fixed commit. Then reopen this tab."), list);
   }
 
   window.Learn = { showResearch, showLearn };
