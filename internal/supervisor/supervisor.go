@@ -4,6 +4,7 @@
 package supervisor
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -91,6 +92,23 @@ func (p *Process) Err() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.err
+}
+
+// RunStop runs the tool's explicit stop command, if it has one, in the tool's
+// folder and environment.
+func (p *Process) RunStop(timeout time.Duration) error {
+	if len(p.tool.Stop) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, p.tool.Stop[0], p.tool.Stop[1:]...)
+	cmd.Dir = p.tool.Cwd
+	cmd.Env = append(os.Environ(), flattenEnv(p.tool.Env)...)
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("stop command for %s: %w", p.tool.ID, err)
+	}
+	return nil
 }
 
 // Stop sends SIGTERM to the whole process group, waits up to grace, then SIGKILLs.

@@ -1,0 +1,150 @@
+package hub
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/devex/harness/internal/config"
+	"github.com/devex/harness/internal/supervisor"
+)
+
+// launcher starts the tools the registry says can be started and stops only
+// the ones it started itself. The browser sends an id and nothing else, so it
+// cannot choose what runs.
+type launcher struct {
+	logDir string
+	open   string // macOS "open"; replaced in tests
+	token  string
+	root   func() string // the open project's folder, for editors; may be nil
+	inst   *installer
+
+	mu      sync.Mutex
+	procs   map[string]*supervisor.Process
+	started map[string]bool
+}
+
+func newLauncher(logDir string) *launcher {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // no randomness: refuse to run rather than use a guessable token
+	}
+	return &launcher{logDir: logDir, open: "open", token: hex.EncodeToString(b), inst: newInstaller(logDir, installDirs()),
+		procs: map[string]*supervisor.Process{}, started: map[string]bool{}}
+}
+
+func defaultLogDir() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config", "harness", "hub-logs")
+}
+
+var defaultLauncher = newLauncher(defaultLogDir())
+
+// StopAll ends every process the hub started that is still running. Programs
+// that were already running are never touched.
+func StopAll() { defaultLauncher.stopAll() }
+
+func (l *launcher) tokenOK(got string) bool {
+	return subtle.ConstantTimeCompare([]byte(got), []byte(l.token)) == 1
+}
+
+// startable: a service with its own start command, or an installed app.
+func startable(t Tool) bool {
+	if len(t.Start) > 0 {
+		return true
+	}
+	for _, a := range t.Detect.Apps {
+		if appBundle(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// canStart and canStop tell the page which buttons to offer.
+func (l *launcher) canStart(t Tool, state string) bool {
+	return state == Ready && startable(t)
+}
+
+func (l *launcher) canStop(t Tool, state string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return state == Running && l.started[t.ID]
+}
+
+var (
+	errCannotStart = errors.New("this tool cannot be started from the hub")
+	errNotMine     = errors.New("the hub did not start this tool, so it will not stop it")
+)
+
+func (l *launcher) start(t Tool) error {
+	if !startable(t) {
+		return errCannotStart
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(t.Start) > 0 {
+		p, err := supervisor.Start(config.Tool{ID: t.ID, Command: t.Start, Cwd: t.Cwd, Stop: t.Stop}, l.logDir)
+		if err != nil {
+			return err
+		}
+		l.procs[t.ID] = p
+	} else {
+		for _, a := range t.Detect.Apps {
+			if path := appBundlePath(a); path != "" {
+				args := []string{path}
+				if t.OpenProject && l.root != nil && l.root() != "" {
+					args = []string{"-a", path, l.root()}
+				}
+				if err := exec.Command(l.open, args...).Run(); err != nil {
+					return fmt.Errorf("open %s: %w", a, err)
+				}
+				break
+			}
+		}
+	}
+	l.started[t.ID] = true
+	return nil
+}
+
+func (l *launcher) stop(t Tool) error {
+	l.mu.Lock()
+	p, mine := l.procs[t.ID], l.started[t.ID]
+	l.mu.Unlock()
+	if !mine || p == nil {
+		return errNotMine
+	}
+	var errs []error
+	if p.Running() {
+		if err := p.Stop(5 * time.Second); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if err := p.RunStop(30 * time.Second); err != nil {
+		errs = append(errs, err)
+	}
+	l.mu.Lock()
+	delete(l.procs, t.ID)
+	delete(l.started, t.ID)
+	l.mu.Unlock()
+	return errors.Join(errs...)
+}
+
+func (l *launcher) stopAll() {
+	l.mu.Lock()
+	procs := l.procs
+	l.procs, l.started = map[string]*supervisor.Process{}, map[string]bool{}
+	l.mu.Unlock()
+	for _, p := range procs {
+		if p.Running() {
+			_ = p.Stop(3 * time.Second) // exiting either way
+		}
+	}
+}

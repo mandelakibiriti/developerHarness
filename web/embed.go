@@ -3,5 +3,5 @@ package web
 
 import "embed"
 
-//go:embed index.html markdown.js mention.js shell.js shell.css filetree.js explorer.js telemetry.js floorplan.js evals.js qe.js vendor
+//go:embed index.html markdown.js mention.js shell.js shell.css filetree.js explorer.js telemetry.js floorplan.js evals.js qe.js learn.js vendor
 var FS embed.FS

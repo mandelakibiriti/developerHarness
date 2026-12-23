@@ -22,6 +22,7 @@ import (
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/discovery"
 	"github.com/devex/harness/internal/events"
+	"github.com/devex/harness/internal/hub"
 	"github.com/devex/harness/internal/llm"
 	"github.com/devex/harness/internal/proxy"
 	"github.com/devex/harness/internal/scope"
@@ -44,6 +45,9 @@ type ToolState struct {
 	Pid      int      `json:"pid,omitempty"`
 	Sessions []string `json:"sessions,omitempty"`
 }
+
+// stopTimeout bounds a tool's stop command so shutdown cannot hang on it.
+const stopTimeout = 30 * time.Second
 
 // Runtime owns the tools' lifecycle and the HTTP surface.
 type Runtime struct {
@@ -149,6 +153,12 @@ func (rt *Runtime) Start() error {
 			rt.setStatus(t.ID, "external")
 			continue
 		}
+		if missingCommand(t) {
+			// not installed is not a failure: say so and leave the tool out
+			rt.setStatus(t.ID, "not-installed")
+			rt.log.Append(events.Event{Ev: "tool-skipped", Tool: t.ID, Data: map[string]any{"reason": t.Command[0] + " is not installed"}})
+			continue
+		}
 		if err := rt.startTool(t); err != nil {
 			rt.log.Append(events.Event{Ev: "tool-error", Tool: t.ID, Data: map[string]any{"error": err.Error()}})
 			rt.setError(t.ID, err)
@@ -160,6 +170,16 @@ func (rt *Runtime) Start() error {
 		rt.log.Append(events.Event{Ev: "tool-start", Tool: t.ID})
 	}
 	return nil
+}
+
+// missingCommand is true when the tool is started by a bare command name
+// (agent-trail, not ./start.sh) that is not on PATH.
+func missingCommand(t config.Tool) bool {
+	if len(t.Command) == 0 || strings.ContainsRune(t.Command[0], filepath.Separator) {
+		return false
+	}
+	_, err := exec.LookPath(t.Command[0])
+	return err != nil
 }
 
 func (rt *Runtime) startTool(t config.Tool) error {
@@ -319,8 +339,10 @@ func (rt *Runtime) resolveUpstream(t config.Tool) {
 // Handler serves the shell, status API, SSE timeline and the subdomain proxy.
 func (rt *Runtime) Handler() http.Handler {
 	mux := http.NewServeMux()
+	_, port, _ := net.SplitHostPort(rt.cfg.Listen)
 	mux.Handle("/", http.FileServer(http.FS(web.FS)))
 	mux.HandleFunc("/api/status", rt.handleStatus)
+	rt.mountHub(mux, port)
 	mux.Handle("/events", rt.log)
 	mux.HandleFunc("/api/llm", rt.handleLLM)
 	mux.HandleFunc("/api/chat", rt.handleChat)
@@ -343,13 +365,13 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/mentions", rt.handleMentions)
 	mux.HandleFunc("/api/terminal", rt.handleTerminal)
 	mux.HandleFunc("/api/run", rt.handleRun)
-	mux.HandleFunc("/api/apps", rt.handleApps)
+	mux.HandleFunc("/api/craft", rt.handleCraft)
+	mux.HandleFunc("/api/craft/topic", rt.handleCraft)
 	mux.HandleFunc("/api/qe", rt.handleQE)
 	mux.HandleFunc("/api/qe/run", rt.handleQERun)
 	mux.HandleFunc("/api/qe/propose", rt.handleQEPropose)
 	mux.HandleFunc("/api/evals", rt.handleEvals)
 	mux.HandleFunc("/api/telemetry", rt.handleTelemetry)
-	_, port, _ := net.SplitHostPort(rt.cfg.Listen)
 	return proxy.Handler(rt.resolve, proxy.SameOrigin(port, mux), rt.themeSnippet)
 }
 
@@ -427,9 +449,11 @@ func (rt *Runtime) Status() []ToolState {
 	return out
 }
 
-// Stop tears down managed tools in reverse start order, then runs any explicit
-// stop commands (docker compose stop).
+// Stop tears down the tools this run started, in reverse start order, running
+// each one's explicit stop command (docker compose stop). Tools it did not start
+// are left alone.
 func (rt *Runtime) Stop() {
+	hub.StopAll() // anything started from the hub page goes down with the harness
 	if rt.budgetStop != nil {
 		close(rt.budgetStop)
 	}
@@ -447,10 +471,8 @@ func (rt *Runtime) Stop() {
 		}
 		rt.log.Append(events.Event{Ev: "tool-stop", Tool: id})
 		_ = proc.Stop(5 * time.Second)
-	}
-	for _, t := range rt.tools {
-		if len(t.Stop) > 0 {
-			_ = exec.Command(t.Stop[0], t.Stop[1:]...).Run()
+		if err := proc.RunStop(stopTimeout); err != nil {
+			rt.log.Append(events.Event{Ev: "tool-error", Tool: id, Data: map[string]any{"error": err.Error()}})
 		}
 	}
 }

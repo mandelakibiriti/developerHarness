@@ -1,0 +1,117 @@
+"use strict";
+// Shared button vocabulary: one name and one icon per action, icon after the
+// text. Everything is built with DOM calls, never HTML strings.
+(function () {
+  const NS = "http://www.w3.org/2000/svg";
+  // 24x24 line icons, drawn with currentColor
+  const PATHS = {
+    launch: ["M7 17 17 7", "M8 7h9v9"],
+    stop: ["M7 7h10v10H7z"],
+    rescan: ["M20 11a8 8 0 0 0-14.9-3", "M4 4v4h4", "M4 13a8 8 0 0 0 14.9 3", "M20 20v-4h-4"],
+    hub: ["M4 5h6v6H4z", "M14 5h6v6h-6z", "M4 15h6v4H4z", "M14 15h6v4h-6z"],
+    install: ["M12 4v11", "M7 11l5 5 5-5", "M5 20h14"],
+    copy: ["M9 9h10v10H9z", "M5 15V5h10"],
+    refresh: ["M20 11a8 8 0 0 0-14.9-3", "M4 4v4h4", "M4 13a8 8 0 0 0 14.9 3", "M20 20v-4h-4"],
+    reset: ["M3 12a9 9 0 1 0 3-6.7", "M3 4v5h5"],
+    run: ["M7 5v14l12-7z"],
+    check: ["M20 6 9 17l-5-5"],
+    suggest: ["M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"],
+    generate: ["M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z", "M19 17v4", "M17 19h4"],
+    clear: ["M18 6 6 18", "M6 6l12 12"],
+    back: ["M19 12H5", "M11 6l-6 6 6 6"],
+    open: ["M9 6l6 6-6 6"],
+    save: ["M5 4h11l3 3v13H5z", "M8 4v5h8", "M8 20v-6h8v6"],
+    terminal: ["M4 6h16v12H4z", "M8 10l3 2-3 2", "M13 14h3"],
+    theme: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 2v2", "M12 20v2", "M4.9 4.9l1.4 1.4", "M17.7 17.7l1.4 1.4", "M2 12h2", "M20 12h2", "M4.9 19.1l1.4-1.4", "M17.7 6.3l1.4-1.4"],
+    test: ["M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "M9 12l2 2 4-4"],
+    send: ["M22 2 11 13", "M22 2l-7 20-4-9-9-4z"],
+    zoomIn: ["M12 5v14", "M5 12h14"],
+    zoomOut: ["M5 12h14"],
+    fit: ["M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5"],
+  };
+  // The only labels buttons may have. "Launch" starts a tool if it is not
+  // running and opens it if it has a page.
+  const ACTIONS = {
+    launch: "Launch",
+    stop: "Stop",
+    rescan: "Rescan",
+    hub: "Hub",
+    install: "Install",
+    copy: "Copy command",
+    refresh: "Refresh",
+    reset: "Reset",
+    run: "Run",
+    check: "Check",
+    suggest: "Suggest",
+    generate: "Generate",
+    clear: "Clear",
+    back: "Back",
+    open: "Open",
+    save: "Save",
+    terminal: "Terminal",
+    theme: "Theme",
+    test: "Test",
+    send: "Send",
+  };
+
+  function icon(name) {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.classList.add("kit-icon");
+    for (const d of PATHS[name] || []) {
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", d);
+      svg.append(p);
+    }
+    return svg;
+  }
+
+  // decorate sets the text of an existing button or link to the action's
+  // label with its icon after it. aria-label names the tool where there are
+  // several buttons with the same text.
+  // label overrides the default text where the button says something more
+  // specific ("Save & use", "Theme: Dark"); the icon still comes after it.
+  function decorate(node, action, subject, label) {
+    const text = label || ACTIONS[action];
+    node.replaceChildren(text, icon(action));
+    if (subject) node.setAttribute("aria-label", text + " " + subject);
+    return node;
+  }
+
+  // iconOnly is for small controls (zoom): the icon alone, named by aria-label.
+  function iconOnly(node, action, name) {
+    node.replaceChildren(icon(action));
+    node.setAttribute("aria-label", name);
+    node.title = name;
+    return node;
+  }
+
+  function button(action, subject, onclick, label) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn secondary";
+    decorate(b, action, subject, label);
+    if (onclick) b.onclick = onclick;
+    return b;
+  }
+
+  function link(action, subject, href) {
+    const a = document.createElement("a");
+    a.className = "btn secondary";
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return decorate(a, action, subject);
+  }
+
+  window.Kit = { icon, decorate, iconOnly, button, link, ACTIONS };
+})();

@@ -44,6 +44,25 @@ Set **Skill** in the top bar first: *beginner* (you write the code, with hints),
 
 Type `@` in the Architect, Map and Explorer boxes to attach a file or folder; the model then answers from those files. Hidden files, `.env`, keys and `node_modules` are never read. Cost: add `usd_per_mtok_in` and `usd_per_mtok_out` to `.harness/llm.json`; the budget is `budgets.per_feature_usd` in `harness.json`.
 
+## Hub: every tool on this machine
+
+`harness hub` serves one read-only page at http://127.0.0.1:4390 showing the agent tools installed on this machine (state, approximate memory, models, where prompts go) and your harness projects. It starts and stops nothing.
+
+The harness ships with a list of known agent tools ([catalog.json](internal/hub/catalog.json)) and checks for each one every time the page refreshes, so nothing needs configuring. Each tool shows one of:
+
+- **running** (green): it answers on its address or has processes running.
+- **ready** (green): installed and launchable, not running.
+- **found, can't launch** (orange): it left files behind (for example `~/.gemini`) but there is no command to run.
+- not installed: hidden, with a count in the summary.
+
+`harness hub scan` prints the same check in the terminal, including the hidden tools.
+
+To add a tool or change a built-in one, put an entry in `~/.config/harness/hub.json` (optional; see [hub.example.json](hub.example.json)). An entry with a known `id` changes only the fields it sets. A new tool needs an `id`, a `role` and a `detect` block (`bins` are command names, `paths` are fixed executables, `traces` are folders left behind); `health` (a local web address) or `process` (command-line fragments) says how to tell it is running.
+
+## Research and Learn
+
+The **Research** and **Learn** tabs run the learning workflow for one knowledge domain at a time: create a domain, add topics, research with the model route that fits, turn the notes into an offline HTML explainer with an agent skill, build a small project to get intuition, and publish the finished pages. Start with [guides/learning-workflow.md](guides/learning-workflow.md). The explainer skills are reviewed in [guides/skills-review.md](guides/skills-review.md) and installed from the Learn tab, each at a fixed commit and only after you approve the commands.
+
 ## Project standards: scope, rules and gates
 
 `harness init` (or `harness setup` in an existing project) asks what you are building, the key outcomes and which checks must pass. If `docs/` has markdown, that is the scope. Without a terminal use `--scope`, `--outcomes` and `--gate id=command`.
@@ -148,6 +167,7 @@ Run from the project folder (`init` and `projects` work anywhere).
 | `harness init [folder] [--port N]` | set up a project |
 | `harness setup [--scope --outcomes --gate id=cmd --store URL --project NAME]` | scope, rules, gates, store |
 | `harness up [--profile core\|observe\|security] [--level …] [--goal "…"]` | start it |
+| `harness hub [--config path]` | read-only page of this machine's tools and projects |
 | `harness down` / `status` / `projects` / `doctor` | stop, state, list projects, check tools |
 | `harness level <beginner\|intermediate\|advanced>` | change level (restart to apply) |
 | `harness gate run [--fresh] [id…]` / `list` / `propose` / `approve` | the gates (see above) |

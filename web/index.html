@@ -73,11 +73,34 @@
         <section class="ov-card" aria-labelledby="apps-h">
           <div class="ov-head">
             <h2 class="ov-title" id="apps-h">Tools on your machine</h2>
-            <button id="apps-refresh" class="btn secondary" type="button">Rescan</button>
+            <div class="ov-actions">
+              <button id="apps-refresh" class="btn secondary" type="button">Rescan</button>
+              <a id="hub-link" class="btn secondary" href="/hub/" target="_blank" rel="noopener">Hub ↗</a>
+            </div>
           </div>
+          <p id="apps-msg" class="hint" role="status"></p>
           <div id="apps" class="apps"></div>
         </section>
+        <section class="ov-card" aria-labelledby="rec-h">
+          <div class="ov-head">
+            <h2 class="ov-title" id="rec-h">Recommended tools</h2>
+          </div>
+          <p class="hint">Not on this machine yet, and useful for learning or the software factory. Nothing installs until you approve the exact command.</p>
+          <div id="recommended" class="apps"></div>
+        </section>
+        <dialog id="install-dialog" aria-labelledby="install-title">
+          <h2 id="install-title" class="ov-title"></h2>
+          <p id="install-note" class="hint"></p>
+          <code id="install-cmd" class="install-cmd"></code>
+          <pre id="install-log" class="install-log" hidden aria-live="polite"></pre>
+          <div class="install-actions">
+            <button id="install-close" class="btn secondary" type="button">Cancel</button>
+            <button id="install-go" class="btn" type="button">Install</button>
+          </div>
+        </dialog>
       </section>
+      <section id="pane-research" class="pane" hidden></section>
+      <section id="pane-learn" class="pane" hidden></section>
       <section id="pane-telemetry" class="pane" hidden></section>
       <section id="pane-architect" class="pane" hidden></section>
       <section id="pane-map" class="pane" hidden></section>
@@ -98,6 +121,7 @@
   <script src="vendor/codemirror/mode/javascript/javascript.min.js"></script>
   <script src="markdown.js"></script>
   <script src="mention.js"></script>
+  <script src="/uikit/icons.js"></script>
   <script src="shell.js"></script>
   <script src="filetree.js"></script>
   <script src="explorer.js"></script>
@@ -105,5 +129,6 @@
   <script src="floorplan.js"></script>
   <script src="evals.js"></script>
   <script src="qe.js"></script>
+  <script src="learn.js"></script>
 </body>
 </html>

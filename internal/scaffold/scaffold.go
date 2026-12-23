@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	harnessassets "github.com/devex/harness"
+	"github.com/devex/harness/internal/proc"
 )
 
 // Instance ports step by ten so they never land on the tool ports (4401-4404).
@@ -27,6 +28,16 @@ const (
 type Project struct {
 	Path string `json:"path"`
 	Port int    `json:"port"`
+}
+
+// Running reports whether the project's harness process is alive.
+func (p Project) Running() bool {
+	b, err := os.ReadFile(filepath.Join(p.Path, ".harness", "harness.pid"))
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	return err == nil && pid > 0 && proc.Alive(pid)
 }
 
 // Home is where the registry lives (HARNESS_HOME overrides ~/.harness).

@@ -214,7 +214,7 @@
     range.setAttribute('aria-label', 'Time window');
     for (const n of [7, 14, 30]) { const o = el('option', '', 'Last ' + n + ' days'); o.value = n; range.appendChild(o); }
     range.value = '14';
-    const refresh = el('button', 'btn secondary', 'Refresh');
+    const refresh = Kit.decorate(el('button', 'btn secondary', ''), 'refresh');
     bar.appendChild(range);
     bar.appendChild(refresh);
     pane.appendChild(bar);

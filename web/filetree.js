@@ -106,7 +106,7 @@
       data && data.content != null ? String(data.content) : "";
     rootEl.innerHTML = "";
 
-    const back = H.el("a", "btn secondary", "\u2190 back");
+    const back = Kit.decorate(H.el("a", "btn secondary", ""), "back");
     back.href = "#";
     back.addEventListener("click", (e) => {
       e.preventDefault();

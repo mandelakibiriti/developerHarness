@@ -82,6 +82,8 @@ func main() {
 		cmdGraph(os.Args[2:])
 	case "guard":
 		cmdGuard(os.Args[2:])
+	case "hub":
+		cmdHub(os.Args[2:])
 	case "projects":
 		cmdProjects()
 	default:
@@ -96,6 +98,7 @@ func usage() {
 Usage:
   harness init     [folder] [--port N]   (set up a project; run once per project)
   harness projects                       (list initialised projects and which are running)
+  harness hub      [--config path]       (read-only page of this machine's tools and projects)
   harness up       [--profile core|observe|security] [--level beginner|intermediate|advanced] [--goal "text"] [--config path]
   harness down
   harness status
@@ -372,11 +375,8 @@ func cmdProjects() {
 	}
 	for _, p := range list {
 		state := "stopped"
-		b, err := os.ReadFile(filepath.Join(p.Path, ".harness", "harness.pid"))
-		if err == nil {
-			if pid, e := strconv.Atoi(strings.TrimSpace(string(b))); e == nil && processAlive(pid) {
-				state = "running"
-			}
+		if p.Running() {
+			state = "running"
 		}
 		fmt.Printf("%-8s http://127.0.0.1:%d  %s\n", state, p.Port, p.Path)
 	}
