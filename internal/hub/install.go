@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -33,9 +34,11 @@ var (
 
 // steps is the list of commands the recipe runs, in order. id names the tool
 // (and, for a skill, the skill inside the repository).
-func (i Install) steps(id string) ([][]string, error) {
+// agents (skill only) are the skills CLI names of the coding agents to
+// install for; empty means Claude Code.
+func (i Install) steps(id string, agents []string) ([][]string, error) {
 	if i.Manager == "skill" {
-		return i.skillSteps(id)
+		return i.skillSteps(id, agents)
 	}
 	if !pkgRE.MatchString(i.Package) {
 		return nil, fmt.Errorf("package name %q is not allowed", i.Package)
@@ -64,9 +67,44 @@ func (i Install) steps(id string) ([][]string, error) {
 // pinned so a new release cannot change what runs.
 const SkillsCLI = "skills@1.12.2"
 
-// skillSteps installs a skill with the skills CLI at one exact commit, for
-// Claude Code, user-wide. Telemetry and its security-audit requests are off.
-func (i Install) skillSteps(id string) ([][]string, error) {
+// skillAgent maps a catalog id to the skills CLI's name for that agent
+// (github.com/vercel-labs/skills, docs/agents.md).
+var skillAgent = map[string]string{
+	"claude": "claude-code", "codex": "codex", "opencode": "opencode", "gemini": "gemini-cli",
+	"goose": "goose", "cursor": "cursor", "hermes": "hermes-agent",
+}
+
+var agentRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// skillAgents lists the coding agents installed (launchable) on this machine, in a fixed
+// order, so one skill install reaches all of them. Claude Code when none is.
+func skillAgents(tools []Tool, dirs []string) []string {
+	var out []string
+	for _, t := range tools {
+		if a, ok := skillAgent[t.ID]; ok {
+			if _, runs := find(t, dirs); runs { // files left behind do not count
+				out = append(out, a)
+			}
+		}
+	}
+	sort.Strings(out)
+	if len(out) == 0 {
+		return []string{"claude-code"}
+	}
+	return out
+}
+
+// skillSteps installs a skill with the skills CLI at one exact commit,
+// user-wide, for each agent. Telemetry and its security-audit requests are off.
+func (i Install) skillSteps(id string, agents []string) ([][]string, error) {
+	if len(agents) == 0 {
+		agents = []string{"claude-code"}
+	}
+	for _, a := range agents {
+		if !agentRE.MatchString(a) {
+			return nil, fmt.Errorf("agent name %q is not allowed", a)
+		}
+	}
 	switch {
 	case !idRE.MatchString(id):
 		return nil, fmt.Errorf("skill name %q is not allowed", id)
@@ -75,20 +113,20 @@ func (i Install) skillSteps(id string) ([][]string, error) {
 	case !shaRE.MatchString(i.Version):
 		return nil, errors.New("a skill must be pinned to a full 40-character commit")
 	}
-	return [][]string{{"env", "DISABLE_TELEMETRY=1", "npx", "-y", SkillsCLI, "add", i.Package + "@" + i.Version,
-		"--skill", id, "-g", "-a", "claude-code", "-y"}}, nil
+	cmd := []string{"env", "DISABLE_TELEMETRY=1", "npx", "-y", SkillsCLI, "add", i.Package + "@" + i.Version, "--skill", id, "-g", "-a"}
+	return [][]string{append(append(cmd, agents...), "-y")}, nil
 }
 
 // installCommand is the text the user approves (one command per line). The
 // server runs exactly these commands, each as the file it found in dirs.
-func installCommand(t Tool, dirs []string) (text string, steps [][]string, blocked string) {
+func installCommand(t Tool, dirs, agents []string) (text string, steps [][]string, blocked string) {
 	if t.Install == nil {
 		return "", nil, "no installer for this tool yet"
 	}
 	if runtime.GOOS == "windows" {
 		return "", nil, "installs run on macOS and Linux only"
 	}
-	raw, err := t.Install.steps(t.ID)
+	raw, err := t.Install.steps(t.ID, agents)
 	if err != nil {
 		return "", nil, err.Error()
 	}

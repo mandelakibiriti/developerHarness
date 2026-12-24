@@ -1,0 +1,122 @@
+package hub
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+// UpdateReport is the last update check, kept on disk so a restart does not
+// lose it and the weekly check knows when it last ran.
+type UpdateReport struct {
+	CheckedAt time.Time `json:"checked_at"`
+	Updates   []Update  `json:"updates"`
+	Available int       `json:"available"` // how many have a newer version
+	Running   bool      `json:"running"`
+	Error     string    `json:"error,omitempty"`
+}
+
+// Weekly is how old the last check may get before the hub checks again.
+const Weekly = 7 * 24 * time.Hour
+
+type checkFunc func(ctx context.Context, tools []Tool) []Update
+
+type updateStore struct {
+	mu    sync.Mutex
+	path  string
+	check checkFunc
+	rep   UpdateReport
+	once  sync.Once
+}
+
+func newUpdateStore(dir string, check checkFunc) *updateStore {
+	s := &updateStore{path: filepath.Join(dir, "updates.json"), check: check}
+	if b, err := os.ReadFile(s.path); err == nil {
+		_ = json.Unmarshal(b, &s.rep) // a broken file means: never checked
+	}
+	s.rep.Running = false
+	return s
+}
+
+func (s *updateStore) report() UpdateReport {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rep
+	r.Updates = append([]Update(nil), s.rep.Updates...)
+	return r
+}
+
+// byID returns the update for each tool that has a newer version.
+func (s *updateStore) byID() map[string]Update {
+	out := map[string]Update{}
+	for _, u := range s.report().Updates {
+		if u.newer() {
+			out[u.ID] = u
+		}
+	}
+	return out
+}
+
+var errChecking = errors.New("an update check is already running")
+
+// run checks now. Only one check runs at a time.
+func (s *updateStore) run(ctx context.Context, tools []Tool) (UpdateReport, error) {
+	s.mu.Lock()
+	if s.rep.Running {
+		s.mu.Unlock()
+		return s.report(), errChecking
+	}
+	s.rep.Running = true
+	s.mu.Unlock()
+
+	list := s.check(ctx, tools)
+	rep := UpdateReport{CheckedAt: time.Now().UTC(), Updates: list}
+	for _, u := range list {
+		if u.newer() {
+			rep.Available++
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		rep.Error = err.Error()
+	}
+	s.mu.Lock()
+	s.rep = rep
+	s.mu.Unlock()
+	if b, err := json.MarshalIndent(rep, "", "  "); err == nil {
+		if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err == nil {
+			_ = os.WriteFile(s.path, b, 0o600) // the report still answers from memory
+		}
+	}
+	return s.report(), nil
+}
+
+// due says whether the last check is older than a week (or never ran).
+func (s *updateStore) due(now time.Time) bool {
+	r := s.report()
+	return !r.Running && now.Sub(r.CheckedAt) >= Weekly
+}
+
+// weekly checks once a week for as long as the process runs: at start if the
+// last check is a week old, then whenever it becomes so. tools is re-read
+// each time so registry edits count.
+func (s *updateStore) weekly(tools func() []Tool) {
+	s.once.Do(func() {
+		go func() {
+			for {
+				if s.due(time.Now()) {
+					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+					_, _ = s.run(ctx, tools())
+					cancel()
+				}
+				time.Sleep(6 * time.Hour)
+			}
+		}()
+	})
+}
+
+// newer: upstream has a version the pin (or the installed tool) does not.
+func (u Update) newer() bool { return !u.Current && u.Latest != "" && u.Latest != u.Pinned }

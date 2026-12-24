@@ -122,7 +122,11 @@ func loadAll(path string, catalog func() ([]Tool, error)) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := Load(path)
+	known := map[string]bool{}
+	for _, t := range cat {
+		known[t.ID] = true
+	}
+	c, err := load(path, known)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return &Config{Schema: SchemaVersion, Listen: DefaultListen, Tools: cat}, nil

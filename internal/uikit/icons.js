@@ -11,6 +11,7 @@
     hub: ["M4 5h6v6H4z", "M14 5h6v6h-6z", "M4 15h6v4H4z", "M14 15h6v4h-6z"],
     install: ["M12 4v11", "M7 11l5 5 5-5", "M5 20h14"],
     copy: ["M9 9h10v10H9z", "M5 15V5h10"],
+    updates: ["M12 3v12", "M7 10l5 5 5-5", "M20 21H4"],
     refresh: ["M20 11a8 8 0 0 0-14.9-3", "M4 4v4h4", "M4 13a8 8 0 0 0 14.9 3", "M20 20v-4h-4"],
     reset: ["M3 12a9 9 0 1 0 3-6.7", "M3 4v5h5"],
     run: ["M7 5v14l12-7z"],
@@ -52,6 +53,7 @@
     theme: "Theme",
     test: "Test",
     send: "Send",
+    updates: "Check for updates",
   };
 
   function icon(name) {
@@ -104,13 +106,13 @@
     return b;
   }
 
-  function link(action, subject, href) {
+  function link(action, subject, href, label) {
     const a = document.createElement("a");
     a.className = "btn secondary";
     a.href = href;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    return decorate(a, action, subject);
+    return decorate(a, action, subject, label);
   }
 
   // toast shows a short message as a pill in the bottom corner. One at a time;

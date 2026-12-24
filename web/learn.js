@@ -333,6 +333,8 @@
       else if (s.state === "missing") act.append(n("span", "hint", s.install_blocked || "not installable here"));
       else act.append(n("span", "hint", "installed"));
       row.append(act);
+      const upd = updateLine(s, s.state === "missing"); // installed: the update command; not yet: just the tag
+      if (upd) row.append(upd);
       list.append(row);
     }
     if (!list.children.length) list.append(msg("No skills in the catalog."));

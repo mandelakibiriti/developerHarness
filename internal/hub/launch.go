@@ -20,6 +20,7 @@ import (
 // the ones it started itself. The browser sends an id and nothing else, so it
 // cannot choose what runs.
 type launcher struct {
+	upd    *updateStore // the last update check
 	logDir string
 	open   string // macOS "open"; replaced in tests
 	token  string
@@ -37,6 +38,7 @@ func newLauncher(logDir string) *launcher {
 		panic(err) // no randomness: refuse to run rather than use a guessable token
 	}
 	return &launcher{logDir: logDir, open: "open", token: hex.EncodeToString(b), inst: newInstaller(logDir, installDirs()),
+		upd:   newUpdateStore(logDir, Updates),
 		procs: map[string]*supervisor.Process{}, started: map[string]bool{}}
 }
 

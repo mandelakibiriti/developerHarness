@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/devex/harness/internal/scaffold"
 	"github.com/devex/harness/internal/uikit"
@@ -32,7 +34,10 @@ type response struct {
 	Projects []projectStatus `json:"projects"`
 	Token    string          `json:"token"`  // send as X-Hub-Token with start and stop
 	Hidden   int             `json:"hidden"` // known tools that are not installed
-	Error    string          `json:"error,omitempty"`
+	// UpdateCheck is when updates were last checked and how many were found;
+	// each tool's own update is in its Update field.
+	UpdateCheck UpdateReport `json:"update_check"`
+	Error       string       `json:"error,omitempty"`
 }
 
 // Handler serves the page and /api/hub. It only answers reads, and only when
@@ -63,6 +68,13 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 				all[i].CanStop = l.canStop(c.Tools[i], all[i].State)
 			}
 			sortStatuses(all)
+			agents := skillAgents(c.Tools, sys.dirs)
+			ups := l.upd.byID()
+			for i := range all {
+				if u, ok := ups[all[i].ID]; ok {
+					all[i].Update = &u
+				}
+			}
 			byID := map[string]Tool{}
 			for _, t := range c.Tools {
 				byID[t.ID] = t
@@ -72,15 +84,15 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 					if t.State == Missing {
 						t.InstallCmd, t.InstallErr = "", ""
 						if byID[t.ID].Install != nil {
-							_, _, t.InstallErr = installCommand(byID[t.ID], sys.dirs)
-							t.InstallCmd, _, _ = installCommand(byID[t.ID], sys.dirs)
+							_, _, t.InstallErr = installCommand(byID[t.ID], sys.dirs, agents)
+							t.InstallCmd, _, _ = installCommand(byID[t.ID], sys.dirs, agents)
 						}
 					}
 					resp.Skills = append(resp.Skills, t)
 					continue
 				}
 				if t.State == Missing {
-					if text, _, blocked := installCommand(byID[t.ID], sys.dirs); byID[t.ID].Install != nil {
+					if text, _, blocked := installCommand(byID[t.ID], sys.dirs, agents); byID[t.ID].Install != nil {
 						t.InstallCmd, t.InstallErr = text, blocked
 						resp.Recommended = append(resp.Recommended, t)
 					} else {
@@ -91,6 +103,8 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 				}
 			}
 		}
+		resp.UpdateCheck = l.upd.report()
+		resp.UpdateCheck.Updates = nil // per tool, above
 		list, err := projects()
 		if err != nil && resp.Error == "" {
 			resp.Error = err.Error()
@@ -103,6 +117,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 	})
 
 	mux.Handle("/uikit/", uikit.Handler())
+	mux.HandleFunc("/api/updates", func(w http.ResponseWriter, r *http.Request) { updates(w, r, path, sys, l) })
 	mux.HandleFunc("/api/install", func(w http.ResponseWriter, r *http.Request) { install(w, r, path, sys, l) })
 	mux.HandleFunc("/api/start", func(w http.ResponseWriter, r *http.Request) { act(w, r, path, sys, l, true) })
 	mux.HandleFunc("/api/stop", func(w http.ResponseWriter, r *http.Request) { act(w, r, path, sys, l, false) })
@@ -116,7 +131,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 			http.Error(w, "unknown host", http.StatusForbidden)
 			return
 		}
-		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop" || r.URL.Path == "/api/install")
+		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop" || r.URL.Path == "/api/install" || r.URL.Path == "/api/updates")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !write {
 			http.Error(w, "read only", http.StatusMethodNotAllowed)
 			return
@@ -229,7 +244,7 @@ func install(w http.ResponseWriter, r *http.Request, path string, sys system, l 
 			http.Error(w, t.Name+" is already installed", http.StatusConflict)
 			return
 		}
-		text, steps, blocked := installCommand(t, sys.dirs)
+		text, steps, blocked := installCommand(t, sys.dirs, skillAgents(c.Tools, sys.dirs))
 		switch {
 		case blocked != "":
 			http.Error(w, blocked, http.StatusBadRequest)
@@ -246,4 +261,43 @@ func install(w http.ResponseWriter, r *http.Request, path string, sys system, l 
 		return
 	}
 	http.Error(w, "unknown tool", http.StatusNotFound)
+}
+
+// updates answers the last update check (GET), or checks now (POST: token
+// and same origin, like every other write).
+func updates(w http.ResponseWriter, r *http.Request, path string, sys system, l *launcher) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodPost {
+		if !l.tokenOK(r.Header.Get("X-Hub-Token")) {
+			http.Error(w, "missing or wrong token: reload the page", http.StatusForbidden)
+			return
+		}
+		c, err := loadAll(path, sys.catalog)
+		if c == nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		defer cancel()
+		rep, err := l.upd.run(ctx, c.Tools)
+		if errors.Is(err, errChecking) {
+			w.WriteHeader(http.StatusConflict)
+		}
+		_ = json.NewEncoder(w).Encode(rep)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(l.upd.report())
+}
+
+// CheckUpdatesWeekly starts the weekly update check for as long as the
+// process runs (once per process). Only the harness and hub commands call it,
+// so tests never reach the network.
+func CheckUpdatesWeekly(path string) {
+	defaultLauncher.upd.weekly(func() []Tool {
+		c, _ := loadAll(path, Catalog)
+		if c == nil {
+			return nil
+		}
+		return c.Tools
+	})
 }

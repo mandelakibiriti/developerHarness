@@ -27,3 +27,9 @@ a.btn { text-decoration: none; }
 .btn:hover:not(:disabled) { border-color: var(--muted); }
 .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .btn:disabled { opacity: .5; cursor: default; }
+.bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--off); color: var(--off); white-space: nowrap; }
+.state.update { color: var(--off); font-weight: 600; }
+.state.unknown { color: var(--muted); }
+code.cmd { display: block; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin-bottom: 6px; color: var(--muted); }

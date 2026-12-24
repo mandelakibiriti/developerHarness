@@ -43,6 +43,8 @@ type ToolStatus struct {
 	Caveat     string   `json:"caveat,omitempty"`
 	InstallCmd string   `json:"install_cmd,omitempty"` // exact command, shown for approval
 	InstallErr string   `json:"install_blocked,omitempty"`
+	// Update is set when the last update check found a newer version.
+	Update *Update `json:"update,omitempty"`
 }
 
 type process struct {

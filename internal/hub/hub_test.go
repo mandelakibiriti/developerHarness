@@ -339,7 +339,7 @@ func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
 		"pipx install aider-chat==0.9.0":            {Manager: "pipx", Package: "aider-chat", Version: "0.9.0"},
 	}
 	for want, in := range ok {
-		steps, err := in.steps("x")
+		steps, err := in.steps("x", nil)
 		var got []string
 		if len(steps) == 1 {
 			got = steps[0]
@@ -356,7 +356,7 @@ func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
 		"curl pipe":       {Manager: "sh", Package: "x"},
 		"bad version":     {Manager: "npm", Package: "x", Version: "1 && id"},
 	} {
-		if _, err := in.steps("x"); err == nil {
+		if _, err := in.steps("x", nil); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -364,7 +364,7 @@ func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
 
 func TestSkillRecipeIsPinnedAndTelemetryIsOff(t *testing.T) {
 	sha := strings.Repeat("ab", 20)
-	got, err := Install{Manager: "skill", Package: "o/r", Version: sha}.steps("seecode")
+	got, err := Install{Manager: "skill", Package: "o/r", Version: sha}.steps("seecode", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,12 +379,12 @@ func TestSkillRecipeIsPinnedAndTelemetryIsOff(t *testing.T) {
 		"url as repo":       {Manager: "skill", Package: "https://evil.test/r", Version: sha},
 		"flag as repo":      {Manager: "skill", Package: "--yes/r", Version: sha},
 	} {
-		if _, err := in.steps("x"); err == nil {
+		if _, err := in.steps("x", nil); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 	for _, bad := range []string{"../evil", "-g", "a b"} {
-		if _, err := (Install{Manager: "skill", Package: "o/r", Version: sha}).steps(bad); err == nil {
+		if _, err := (Install{Manager: "skill", Package: "o/r", Version: sha}).steps(bad, nil); err == nil {
 			t.Errorf("skill name %q accepted", bad)
 		}
 	}
@@ -572,7 +572,7 @@ func TestInstallIsBlockedOnWindows(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("windows only")
 	}
-	_, steps, blocked := installCommand(Tool{ID: "x", Install: &Install{Manager: "brew", Package: "x"}}, nil)
+	_, steps, blocked := installCommand(Tool{ID: "x", Install: &Install{Manager: "brew", Package: "x"}}, nil, nil)
 	if steps != nil || blocked == "" {
 		t.Fatalf("steps=%v blocked=%q", steps, blocked)
 	}
@@ -585,7 +585,7 @@ func TestSkillInstallNeedsNpx(t *testing.T) {
 		t.Fatal(err)
 	}
 	tool := Tool{ID: "sk", Install: &Install{Manager: "skill", Package: "o/r", Version: strings.Repeat("ef", 20)}}
-	if _, steps, blocked := installCommand(tool, []string{bin}); steps != nil || !strings.Contains(blocked, "npx") {
+	if _, steps, blocked := installCommand(tool, []string{bin}, nil); steps != nil || !strings.Contains(blocked, "npx") {
 		t.Errorf("steps=%v blocked=%q", steps, blocked)
 	}
 }

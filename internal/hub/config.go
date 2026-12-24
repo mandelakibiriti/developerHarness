@@ -73,8 +73,12 @@ func DefaultPath() (string, error) {
 	return filepath.Join(home, ".config", "harness", "hub.json"), nil
 }
 
-// Load reads and validates a registry.
-func Load(path string) (*Config, error) {
+// Load reads and validates a registry on its own: every tool needs a role.
+func Load(path string) (*Config, error) { return load(path, nil) }
+
+// load reads a registry whose entries may change tools in known (the built-in
+// list): such an entry needs only its id and the fields it changes.
+func load(path string, known map[string]bool) (*Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read registry: %w", err)
@@ -96,15 +100,15 @@ func Load(path string) (*Config, error) {
 	seen := map[string]bool{}
 	for i := range c.Tools {
 		t := &c.Tools[i]
-		if t.ID == "" || t.Role == "" {
+		if t.ID == "" || (t.Role == "" && !known[t.ID]) {
 			return nil, fmt.Errorf("tool #%d needs an id and a role", i)
 		}
 		if seen[t.ID] {
 			return nil, fmt.Errorf("duplicate tool id %q", t.ID)
 		}
 		seen[t.ID] = true
-		if t.Name == "" {
-			t.Name = t.ID
+		if t.Name == "" && !known[t.ID] {
+			t.Name = t.ID // a known tool keeps its own name
 		}
 		for _, u := range []string{t.URL, t.Health} {
 			if u != "" && !localURL(u) {

@@ -247,6 +247,7 @@ async function loadApps() {
   try {
     const d = await fetchJSON("/hub/api/hub");
     hub.token = d.token || "";
+    updatesMessage(d.update_check);
     const tools = d.tools || [];
     box.replaceChildren(...tools.map(appRow));
     if (!tools.length) box.replaceChildren(el("p", "hint", "No supported tools found on this machine."));
@@ -265,6 +266,52 @@ function rowText(name, about) {
   text.appendChild(el("span", "tool-name", name));
   text.appendChild(el("span", "hint", about));
   return text;
+}
+
+// When the hub last checked for updates and what it found. The hub checks
+// weekly on its own; Check for updates asks now.
+function updatesMessage(c) {
+  const m = document.getElementById("updates-msg");
+  if (!m || !c) return;
+  const at = c.checked_at && new Date(c.checked_at).getFullYear() > 2000 ? new Date(c.checked_at).toLocaleString() : "";
+  m.textContent = c.running ? "Checking for updates…" : !at ? "Updates not checked yet." :
+    "Updates checked " + at + ": " + (c.available ? c.available + " with a newer version, marked below and in the Learn tab." : "everything is current.");
+}
+
+async function checkUpdates(button) {
+  button.disabled = true;
+  document.getElementById("updates-msg").textContent = "Checking GitHub, npm and Homebrew…";
+  try {
+    const r = await fetch("/hub/api/updates", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub-Token": hub.token }, body: "{}" });
+    if (!r.ok && r.status !== 409) throw new Error((await r.text()).trim() || "HTTP " + r.status);
+    await loadApps();
+  } catch (e) {
+    document.getElementById("updates-msg").textContent = "Could not check for updates: " + e.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// updateBits shows a newer version: a tag, the update command to copy, and
+// where to read the changes. Empty when the tool is current.
+function updateBits(t) {
+  const u = t.update;
+  if (!u) return [];
+  const label = "update available" + (u.latest ? ": " + u.pinned + " → " + u.latest : "") + (u.behind ? " (" + u.behind + (u.behind === 1 ? " commit)" : " commits)") : "");
+  const out = [el("span", "update-tag", label)];
+  if (u.command) out.push(Kit.button("copy", t.name + " update command", () => Kit.copy(u.command, "Update command for " + t.name), "Copy update command"));
+  if (u.review) out.push(Kit.link("open", t.name + " changes", u.review, "Review changes"));
+  return out;
+}
+
+// updateLine puts the update on its own full-width line under a row, so the
+// row's own text and buttons keep their room. tagOnly: just say it moved.
+function updateLine(t, tagOnly) {
+  const bits = updateBits(t);
+  if (!bits.length) return null;
+  const line = el("div", "app-update");
+  line.append(...(tagOnly ? bits.slice(0, 1) : bits));
+  return line;
 }
 
 function appRow(t) {
@@ -296,6 +343,8 @@ function appRow(t) {
     actions.append(Kit.button("copy", t.name, () => Kit.copy(t.hint, "Command")));
   }
   row.append(actions);
+  const upd = updateLine(t);
+  if (upd) row.append(upd);
   return row;
 }
 
@@ -311,6 +360,8 @@ function recommendedRow(t, copyOnly) {
   else if (t.install_blocked) actions.append(el("span", "hint", t.install_blocked));
   else actions.append(Kit.button("install", t.name, () => askInstall(t)));
   row.append(actions);
+  const upd = updateLine(t, true); // not installed: Install keeps the reviewed pin
+  if (upd) row.append(upd);
   return row;
 }
 
@@ -374,6 +425,9 @@ function initOverview() {
   const refresh = document.getElementById("apps-refresh");
   Kit.decorate(refresh, "rescan");
   refresh.onclick = loadApps;
+  const upd = document.getElementById("apps-updates");
+  Kit.decorate(upd, "updates");
+  upd.onclick = () => checkUpdates(upd);
   Kit.decorate(document.getElementById("hub-link"), "hub");
   Kit.decorate(document.getElementById("terminal-btn"), "terminal");
   document.getElementById("install-close").onclick = () => document.getElementById("install-dialog").close();
