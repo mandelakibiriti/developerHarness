@@ -197,3 +197,23 @@ func TestPublishStagesOnlyPublicFiles(t *testing.T) {
 		t.Errorf("published.json = %s", b)
 	}
 }
+
+func TestPathsUnderHomeAreShownFromHome(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder")
+	}
+	for in, want := range map[string]string{
+		filepath.Join(home, "knowledge", "math"): "~/knowledge/math",
+		home:                                     "~",
+		filepath.Join(home+"x", "math"):          filepath.Join(home+"x", "math"), // a sibling, not inside
+	} {
+		if got := homeRel(in); got != want {
+			t.Errorf("homeRel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	outside := filepath.Join(filepath.Dir(home), "elsewhere")
+	if got := homeRel(outside); got != outside {
+		t.Errorf("outside home: %q", got)
+	}
+}

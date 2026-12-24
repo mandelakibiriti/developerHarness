@@ -197,7 +197,7 @@ func listDomains(root string) []domainState {
 			continue
 		}
 		_, gitErr := os.Stat(filepath.Join(dir, ".git"))
-		d := domainState{Domain: e.Name(), Title: c.Title, Path: dir, Git: gitErr == nil, Topics: []topicState{}}
+		d := domainState{Domain: e.Name(), Title: c.Title, Path: homeRel(dir), Git: gitErr == nil, Topics: []topicState{}}
 		for _, t := range c.Topics {
 			if !slugRE.MatchString(t.ID) {
 				continue
@@ -239,7 +239,7 @@ func (rt *Runtime) handleCraft(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/craft":
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"root": root, "domains": listDomains(root)})
+		_ = json.NewEncoder(w).Encode(map[string]any{"root": homeRel(root), "domains": listDomains(root)})
 	case r.Method == http.MethodPost && (r.URL.Path == "/api/craft" || r.URL.Path == "/api/craft/topic"):
 		var req struct {
 			Domain string `json:"domain"`
@@ -271,4 +271,22 @@ func (rt *Runtime) handleCraft(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// homeRel shows a path under the user's home folder as ~/..., with forward
+// slashes, so explainers and copied commands read the same on every machine
+// (the shell expands ~ when a command runs).
+func homeRel(p string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return p
+	}
+	rel, err := filepath.Rel(home, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return p
+	}
+	if rel == "." {
+		return "~"
+	}
+	return "~/" + filepath.ToSlash(rel)
 }
