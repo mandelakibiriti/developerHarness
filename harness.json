@@ -7,6 +7,10 @@
     ],
     "per_feature_usd": 2
   },
+  "improve": {
+    "k": 3,
+    "proposer": "claude"
+  },
   "learn": {
     "allow": [
       "context/**",
@@ -17,10 +21,6 @@
     "deny": [
       "context/memory/**"
     ]
-  },
-  "improve": {
-    "proposer": "claude",
-    "k": 3
   },
   "level": "beginner",
   "listen": "127.0.0.1:4400",
@@ -35,8 +35,13 @@
     "rules/go.md",
     "rules/web.md",
     "rules/api-design.md",
-    "rules/architecture.md"
+    "rules/architecture.md",
+    "standards/rules.md"
   ],
+  "store": {
+    "project": "developerHarness",
+    "url": "https://developer-harness.vercel.app"
+  },
   "tools": [
     {
       "health": "http://127.0.0.1:4401/",

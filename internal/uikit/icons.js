@@ -113,5 +113,48 @@
     return decorate(a, action, subject);
   }
 
-  window.Kit = { icon, decorate, iconOnly, button, link, ACTIONS };
+  // toast shows a short message as a pill in the bottom corner. One at a time;
+  // screen readers hear it through the live region.
+  let toastEl, toastTimer;
+  function toast(text, isError) {
+    if (!toastEl) {
+      const style = document.createElement("style");
+      style.textContent =
+        ".kit-toast{position:fixed;right:20px;bottom:20px;z-index:1000;display:inline-flex;align-items:center;gap:8px;" +
+        "max-width:min(420px,calc(100vw - 40px));padding:8px 14px;border-radius:999px;font:13px/1.4 system-ui,sans-serif;" +
+        "background:var(--fg,#f2f2f2);color:var(--bg,#111);box-shadow:0 4px 16px rgba(0,0,0,.3);" +
+        "opacity:0;transform:translateY(8px);transition:opacity .15s,transform .15s;pointer-events:none}" +
+        ".kit-toast.show{opacity:1;transform:none}.kit-toast.error{background:#b3261e;color:#fff}" +
+        ".kit-toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+        "@media (prefers-reduced-motion:reduce){.kit-toast{transition:none}}";
+      document.head.append(style);
+      toastEl = document.createElement("div");
+      toastEl.className = "kit-toast";
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
+      document.body.append(toastEl);
+    }
+    const msg = document.createElement("span");
+    msg.textContent = text;
+    toastEl.replaceChildren(icon(isError ? "stop" : "check"), msg);
+    toastEl.classList.toggle("error", !!isError);
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), isError ? 4000 : 2000);
+  }
+
+  // copy puts text on the clipboard and says so in the toast. what names it,
+  // for example "Command" or "Prompt".
+  async function copy(text, what) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast((what || "Text") + " copied");
+      return true;
+    } catch (e) {
+      toast("Could not copy: " + e.message, true);
+      return false;
+    }
+  }
+
+  window.Kit = { icon, decorate, iconOnly, button, link, toast, copy, ACTIONS };
 })();

@@ -88,16 +88,6 @@
           <p class="hint">Not on this machine yet, and useful for learning or the software factory. Nothing installs until you approve the exact command.</p>
           <div id="recommended" class="apps"></div>
         </section>
-        <dialog id="install-dialog" aria-labelledby="install-title">
-          <h2 id="install-title" class="ov-title"></h2>
-          <p id="install-note" class="hint"></p>
-          <code id="install-cmd" class="install-cmd"></code>
-          <pre id="install-log" class="install-log" hidden aria-live="polite"></pre>
-          <div class="install-actions">
-            <button id="install-close" class="btn secondary" type="button">Cancel</button>
-            <button id="install-go" class="btn" type="button">Install</button>
-          </div>
-        </dialog>
       </section>
       <section id="pane-research" class="pane" hidden></section>
       <section id="pane-learn" class="pane" hidden></section>
@@ -121,7 +111,18 @@
   <script src="vendor/codemirror/mode/javascript/javascript.min.js"></script>
   <script src="markdown.js"></script>
   <script src="mention.js"></script>
-  <script src="/uikit/icons.js"></script>
+  <!-- outside every pane, so it can open from any tab -->
+<dialog id="install-dialog" aria-labelledby="install-title">
+  <h2 id="install-title" class="ov-title"></h2>
+  <p id="install-note" class="hint"></p>
+  <code id="install-cmd" class="install-cmd"></code>
+  <pre id="install-log" class="install-log" hidden aria-live="polite"></pre>
+  <div class="install-actions">
+    <button id="install-close" class="btn secondary" type="button">Cancel</button>
+    <button id="install-go" class="btn" type="button">Install</button>
+  </div>
+</dialog>
+<script src="/uikit/icons.js"></script>
   <script src="shell.js"></script>
   <script src="filetree.js"></script>
   <script src="explorer.js"></script>
