@@ -339,7 +339,7 @@ func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
 		"pipx install aider-chat==0.9.0":            {Manager: "pipx", Package: "aider-chat", Version: "0.9.0"},
 	}
 	for want, in := range ok {
-		steps, err := in.steps("x", "/home/u")
+		steps, err := in.steps("x")
 		var got []string
 		if len(steps) == 1 {
 			got = steps[0]
@@ -356,43 +356,37 @@ func TestInstallRecipesBuildOnlyAllowedCommands(t *testing.T) {
 		"curl pipe":       {Manager: "sh", Package: "x"},
 		"bad version":     {Manager: "npm", Package: "x", Version: "1 && id"},
 	} {
-		if _, err := in.steps("x", "/home/u"); err == nil {
+		if _, err := in.steps("x"); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 }
 
-func TestSkillRecipeIsPinnedAndStaysInTheSkillFolders(t *testing.T) {
+func TestSkillRecipeIsPinnedAndTelemetryIsOff(t *testing.T) {
 	sha := strings.Repeat("ab", 20)
-	got, err := Install{Manager: "skill", Package: "o/r", Version: sha, Subdir: "skills/x"}.steps("seecode", "/home/u")
+	got, err := Install{Manager: "skill", Package: "o/r", Version: sha}.steps("seecode")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{
-		"mkdir -p /home/u/.claude/skills /home/u/.harness/skills-src",
-		"git clone --no-checkout https://github.com/o/r.git /home/u/.harness/skills-src/seecode",
-		"git -C /home/u/.harness/skills-src/seecode checkout --detach " + sha,
-		"ln -s /home/u/.harness/skills-src/seecode/skills/x /home/u/.claude/skills/seecode",
-	}
-	for i, step := range got {
-		if got := filepath.ToSlash(strings.Join(step, " ")); got != want[i] {
-			t.Errorf("step %d: %q, want %q", i, got, want[i])
-		}
+	want := "env DISABLE_TELEMETRY=1 npx -y skills@1.12.2 add o/r@" + sha + " --skill seecode -g -a claude-code -y"
+	if len(got) != 1 || strings.Join(got[0], " ") != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 	for name, in := range map[string]Install{
 		"branch not commit": {Manager: "skill", Package: "o/r", Version: "main"},
 		"short commit":      {Manager: "skill", Package: "o/r", Version: "abc123"},
 		"no version":        {Manager: "skill", Package: "o/r"},
 		"url as repo":       {Manager: "skill", Package: "https://evil.test/r", Version: sha},
-		"escaping subdir":   {Manager: "skill", Package: "o/r", Version: sha, Subdir: "../../etc"},
-		"absolute subdir":   {Manager: "skill", Package: "o/r", Version: sha, Subdir: "/etc"},
+		"flag as repo":      {Manager: "skill", Package: "--yes/r", Version: sha},
 	} {
-		if _, err := in.steps("x", "/home/u"); err == nil {
+		if _, err := in.steps("x"); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := (Install{Manager: "skill", Package: "o/r", Version: sha}).steps("../evil", "/home/u"); err == nil {
-		t.Error("a skill name that escapes the skills folder was accepted")
+	for _, bad := range []string{"../evil", "-g", "a b"} {
+		if _, err := (Install{Manager: "skill", Package: "o/r", Version: sha}).steps(bad); err == nil {
+			t.Errorf("skill name %q accepted", bad)
+		}
 	}
 }
 
@@ -500,10 +494,10 @@ func TestEditorsOpenOnTheProjectFolder(t *testing.T) {
 	}
 }
 
-func TestSkillInstallRunsEveryStepAndSkillsAreListedApart(t *testing.T) {
+func TestSkillInstallRunsThePinnedCommandAndSkillsAreListedApart(t *testing.T) {
 	posixOnly(t)
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
-	for _, name := range []string{"mkdir", "git", "ln"} {
+	for _, name := range []string{"env", "npx"} {
 		script := "#!/bin/sh\necho \"" + name + " $@\" >> " + log + "\n"
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
@@ -536,7 +530,7 @@ func TestSkillInstallRunsEveryStepAndSkillsAreListedApart(t *testing.T) {
 			sk = &r.Skills[i]
 		}
 	}
-	if sk == nil || sk.State != Missing || sk.InstallErr != "" || strings.Count(sk.InstallCmd, "\n") != 3 {
+	if sk == nil || sk.State != Missing || sk.InstallErr != "" || strings.Contains(sk.InstallCmd, "\n") {
 		t.Fatalf("skill listing: %+v", sk)
 	}
 	for _, list := range [][]ToolStatus{r.Tools, r.Recommended} {
@@ -560,8 +554,8 @@ func TestSkillInstallRunsEveryStepAndSkillsAreListedApart(t *testing.T) {
 	}
 	got, _ := os.ReadFile(log)
 	lines := strings.Split(strings.TrimSpace(string(got)), "\n")
-	if j.State != "done" || len(lines) != 4 || !strings.HasPrefix(lines[1], "git clone --no-checkout https://github.com/o/r.git") ||
-		!strings.Contains(lines[2], "checkout --detach "+sha) || !strings.HasPrefix(lines[3], "ln -s") {
+	if j.State != "done" || len(lines) != 1 || lines[0] != "env "+sk.InstallCmd[len("env "):] ||
+		!strings.Contains(lines[0], "DISABLE_TELEMETRY=1 npx -y skills@1.12.2 add o/r@"+sha+" --skill sk") {
 		t.Errorf("job %+v, ran:\n%s", j, got)
 	}
 }
@@ -581,5 +575,17 @@ func TestInstallIsBlockedOnWindows(t *testing.T) {
 	_, steps, blocked := installCommand(Tool{ID: "x", Install: &Install{Manager: "brew", Package: "x"}}, nil)
 	if steps != nil || blocked == "" {
 		t.Fatalf("steps=%v blocked=%q", steps, blocked)
+	}
+}
+
+func TestSkillInstallNeedsNpx(t *testing.T) {
+	posixOnly(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "env"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tool := Tool{ID: "sk", Install: &Install{Manager: "skill", Package: "o/r", Version: strings.Repeat("ef", 20)}}
+	if _, steps, blocked := installCommand(tool, []string{bin}); steps != nil || !strings.Contains(blocked, "npx") {
+		t.Errorf("steps=%v blocked=%q", steps, blocked)
 	}
 }

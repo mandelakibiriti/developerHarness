@@ -1,6 +1,6 @@
 ---
-command: rc=0; for m in '.' 'practice-problems/go-api-versioning'; do echo "== $m"; (cd "$m" && go vet ./... && go test -race ./...) || rc=1; done; exit $rc
+command: go vet ./... && go test -race ./...
 toolchain: go version
 ---
 
-The code vets clean and every test passes under the race detector.
+Check only the main module. practice-problems/ holds unsolved exercises that fail on purpose until a learner solves them.
