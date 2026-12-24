@@ -25,7 +25,7 @@ These eight third-party skills were reviewed on 2026-12-22 to decide which the h
 
 ## How a skill is installed
 
-Each skill's Copy command in the Learn tab is one line, for example:
+Each skill's Copy command in the Learn tab is one line, for example (on a machine with only Claude Code):
 
 ```
 env DISABLE_TELEMETRY=1 npx -y skills@1.12.2 add wheresryan22/anatomy@1482e8469b0a9e0d8cc18ea2740a01423d29ae80 --skill anatomy -g -a claude-code -y
@@ -34,9 +34,9 @@ env DISABLE_TELEMETRY=1 npx -y skills@1.12.2 add wheresryan22/anatomy@1482e8469b
 - **skills@1.12.2** is the skills CLI from Vercel Labs (MIT), pinned so a new release cannot change what runs. It needs Node 22.20 or newer.
 - **owner/repo@<40-character commit>** installs the exact commit that was reviewed. A later change upstream cannot reach you; to update, change the pin in the catalog after reading the diff.
 - **DISABLE_TELEMETRY=1** turns off the CLI's anonymous usage telemetry and its security-audit requests.
-- **-g -a claude-code** installs user-wide for Claude Code, into ~/.claude/skills/<name>, where the Learn tab looks. Add more agents to -a (for example codex) to install for them too.
+- **-g -a <agents>** installs user-wide for every coding agent the hub finds installed (for example `-a claude-code codex opencode`), each in the folder that agent reads skills from. With none found it is `-a claude-code`.
 
-To see which pins have moved upstream, run `harness hub updates`; it prints a diff link for each and changes nothing. Move a pin only after reading its diff (see the README, Keeping pinned installs current).
+To see which pins have moved upstream, press Check for updates on the Overview or the Hub page (the harness also checks weekly), or run `harness hub updates`. Each update has a Copy update command and a link to the diff; nothing changes until you run it. Move a pin only after reading its diff (see the README, Keeping pinned installs current).
 
 The CLI is code from npm that runs with your permissions; it was chosen over a plain git clone because it pins the same way, supports many agents and keeps the command short. Its own source has not been reviewed here.
 

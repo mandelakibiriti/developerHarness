@@ -33,7 +33,7 @@ Set **Skill** in the top bar first: *beginner* (you write the code, with hints),
 
 | Tab | Do | Result |
 |---|---|---|
-| **Overview** | See the agent tools on this machine (**Launch ↗**, **Stop ■**, **Rescan ↻**, **Hub**) and the recommended ones (**Install ⤓** after you approve the exact command) | what is installed and running |
+| **Overview** | See the agent tools on this machine (**Launch ↗**, **Stop ■**, **Rescan ↻**, **Check for updates**, **Hub**) and the recommended ones (**Install ⤓** after you approve the exact command) | what is installed and running, and what has a newer version |
 | **Research** | Create a knowledge domain and its topics, pick where the model runs, launch a research tool, **Copy prompt** for the research brief | `~/knowledge/<domain>/topics/<topic>/notes.md`, `sources.json` |
 | **Learn** | Track each topic, copy the explainer prompt for the right skill, build a small project test first, copy the publish steps, **Copy command** to install an explainer skill | `explainer.html` per topic, a site at `/<domain>/` |
 | **Architect** | Describe what you are building, **Generate spec**, edit, chat, **Review with Plannotator** | `docs/*.md` |
@@ -67,21 +67,29 @@ The harness ships with a list of known agent tools ([catalog.json](internal/hub/
 
 To add a tool or change a built-in one, put an entry in `~/.config/harness/hub.json` (optional; see [hub.example.json](hub.example.json)). An entry with a known `id` changes only the fields it sets. A new tool needs an `id`, a `role` and a `detect` block (`bins` are command names, `paths` are fixed executables, `apps` are macOS app bundles, `dirs` are folders that must exist, `traces` are folders left behind); `health` (a local web address) or `process` (command-line fragments) says how to tell it is running.
 
-### Keeping pinned installs current
+### Keeping installs current
 
-Installs never follow upstream on their own: each explainer skill is pinned to the commit that was reviewed, the skills CLI to one release (`skills@1.12.2`), and npm and pipx tools to one version. Homebrew tools are not pinned (`brew upgrade` moves them).
+Installs never follow upstream on their own: each explainer skill is pinned to the commit that was reviewed, the skills CLI to one release (`skills@1.12.2`), and npm and pipx tools to one version. Homebrew tools are not pinned.
 
-```sh
-harness hub updates          # pinned vs upstream for every skill, npm tool and the skills CLI; changes nothing
-harness hub updates --json
-```
+**Check for updates** (Overview, and the Updates table on the Hub page) asks GitHub and npm whether each pin has moved, and asks the local Homebrew which installed tools are outdated. The harness also checks on its own once a week while it runs; the last result is kept in `~/.config/harness/hub-logs/updates.json`, so a restart does not lose it. Only public repository and package names are sent.
 
-For each one that moved, it prints a link to the diff (the GitHub compare page for a skill, the npm versions page for a package). Read it, then move the pin:
+Where something is newer, its row says **update available** (pinned → latest, and for a skill how many commits) with:
 
-- for yourself, in `~/.config/harness/hub.json`: `{"id": "anatomy", "install": {"manager": "skill", "package": "wheresryan22/anatomy", "version": "<new 40-character commit>"}}`
+- **Copy update command**: for a skill, the same pinned install command at the newer commit; for npm, `npm install -g <package>@<latest>`; for Homebrew, `brew upgrade <formula>`. Run it in a terminal.
+- **Review changes**: the GitHub compare page, the npm versions page or the formula page. Read it before you run the command.
+
+A tool or skill that is not installed only shows the tag: Install and Copy command keep the reviewed pin. In the terminal, `harness hub updates [--json]` prints the same check.
+
+To make a newer version the default, move the pin after reading the diff:
+
+- for yourself, in `~/.config/harness/hub.json` (an entry for a built-in tool needs only its `id` and what it changes): `{"id": "anatomy", "install": {"manager": "skill", "package": "wheresryan22/anatomy", "version": "<new 40-character commit>"}}`
 - for everyone, in `internal/hub/catalog.json`, in a pull request that says what the diff changed. Update `guides/skills-review.md` with it.
 
-The new pin shows up in the Learn tab's Copy command at once. Re-run the copied command to install the newer commit. A skill moves only when you move its pin.
+The skills CLI's own pin (`SkillsCLI` in `internal/hub/install.go`) moves with a harness update.
+
+### Skills for every coding agent
+
+A skill's command installs it for every coding agent the hub finds installed: `-a` lists them by the skills CLI's names (`claude-code`, `codex`, `opencode`, `gemini-cli`, `goose`, `cursor`, `hermes-agent`), and Claude Code when none is found. An agent that only left files behind does not count. The skills CLI puts each skill where that agent reads skills (`~/.claude/skills/` for Claude Code, `~/.agents/skills/` for Codex, OpenCode and others). The Learn tab treats a skill as installed if either folder has it. The Homebrew, npm and pipx commands are ordinary shell commands and work the same whichever agent or terminal runs them.
 
 ## Research and Learn
 

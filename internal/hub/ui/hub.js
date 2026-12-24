@@ -72,10 +72,72 @@ function toolRow(t) {
   if (t.note) name.append(el("small", t.note));
   const status = el("span", undefined, "state " + t.state);
   status.append(el("span", undefined, "dot"), t.state === "unlaunchable" ? "found, can't launch" : t.state);
+  if (t.update) status.append(el("span", "update available", "tag"));
   const tr = row([name, t.role, status, memory(t.memory_mb),
     (t.models || []).join(", ") || "–", t.data || "–", actions(t)]);
   tr.children[3].className = "num";
   return tr;
+}
+
+// names maps an id to the tool's name, from the last /api/hub answer.
+let names = {};
+
+function when(iso) {
+  const d = new Date(iso);
+  return isNaN(d) || d.getFullYear() < 2000 ? "" : d.toLocaleString();
+}
+
+function updateRow(u) {
+  const newer = !u.current && u.latest && u.latest !== u.pinned;
+  const state = newer ? "update" : u.current ? "current" : "unknown";
+  const status = el("span", newer ? "update available" + (u.behind ? " (" + u.behind + (u.behind === 1 ? " commit)" : " commits)") : "") : state, "state " + state);
+  const cell = el("div");
+  if (u.command) {
+    cell.append(el("code", u.command, "cmd"));
+    const box = el("div", undefined, "actions");
+    box.append(Kit.button("copy", (names[u.id] || u.id) + " update command",
+      () => Kit.copy(u.command, "Update command for " + (names[u.id] || u.id)), "Copy update command"));
+    if (u.review) box.append(Kit.link("open", "changes", u.review, "Review changes"));
+    cell.append(box);
+  } else if (u.review && newer) {
+    cell.append(Kit.link("open", "changes", u.review, "Review changes"));
+  }
+  if (u.note) cell.append(el("small", u.note));
+  const name = u.id === "skills-cli" ? "skills CLI" : names[u.id] || u.id;
+  return row([name, u.what, u.pinned || "–", u.latest || "–", status, cell]);
+}
+
+function renderUpdates(rep) {
+  const list = (rep.updates || []).slice().sort((a, b) =>
+    Number(!a.current && !!a.latest && a.latest !== a.pinned) < Number(!b.current && !!b.latest && b.latest !== b.pinned) ? 1 : -1);
+  const checked = when(rep.checked_at);
+  document.getElementById("updates-status").textContent = rep.running ? "Checking…" :
+    checked ? "Last checked " + checked + ": " + (rep.available ? rep.available + " with a newer version." : "everything is current.") :
+    "Not checked yet.";
+  document.getElementById("updates").replaceChildren(
+    ...(list.length ? list.map(updateRow) : [empty("Press Check for updates.", 6)]));
+}
+
+async function loadUpdates() {
+  try {
+    const res = await fetch("api/updates");
+    if (res.ok) renderUpdates(await res.json());
+  } catch (err) { /* the table keeps its last answer */ }
+}
+
+async function checkUpdates(button) {
+  button.disabled = true;
+  document.getElementById("updates-status").textContent = "Checking GitHub, npm and Homebrew…";
+  showError("");
+  try {
+    const res = await fetch("api/updates", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub-Token": token }, body: "{}" });
+    if (!res.ok && res.status !== 409) throw new Error((await res.text()).trim() || "HTTP " + res.status);
+    renderUpdates(await res.json());
+  } catch (err) {
+    showError("Could not check for updates: " + err.message);
+  }
+  button.disabled = false;
+  refresh();
 }
 
 function projectRow(p) {
@@ -87,6 +149,8 @@ function projectRow(p) {
 function render(d) {
   const tools = d.tools || [];
   const projects = d.projects || [];
+  names = {};
+  for (const t of [...tools, ...(d.recommended || []), ...(d.skills || [])]) names[t.id] = t.name;
   const running = tools.filter(t => t.state === "running");
   const total = running.reduce((n, t) => n + (t.memory_mb || 0), 0);
   document.getElementById("summary").textContent =
@@ -124,3 +188,6 @@ async function refresh() {
   timer = setTimeout(refresh, 5000);
 }
 refresh();
+Kit.decorate(document.getElementById("check-updates"), "updates");
+document.getElementById("check-updates").onclick = (ev) => checkUpdates(ev.currentTarget);
+loadUpdates();

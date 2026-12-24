@@ -25,6 +25,21 @@
       </table>
     </div>
 
+    <h2 id="updates-h">Updates</h2>
+    <div class="bar">
+      <button id="check-updates" class="btn" type="button">Check for updates</button>
+      <span id="updates-status" class="muted" role="status"></span>
+    </div>
+    <p class="muted">Skills, the skills CLI and npm tools are pinned; Homebrew tools are checked if installed. The hub checks once a week on its own. Nothing updates until you run a copied command: read the changes first.</p>
+    <div class="scroll">
+      <table aria-labelledby="updates-h">
+        <thead><tr>
+          <th scope="col">Name</th><th scope="col">What</th><th scope="col">Pinned</th><th scope="col">Latest</th><th scope="col">Status</th><th scope="col">Update</th>
+        </tr></thead>
+        <tbody id="updates"></tbody>
+      </table>
+    </div>
+
     <h2 id="projects-h">Harness projects</h2>
     <div class="scroll">
       <table aria-labelledby="projects-h">

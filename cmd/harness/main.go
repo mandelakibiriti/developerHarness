@@ -29,6 +29,7 @@ import (
 	"github.com/devex/harness/internal/events"
 	"github.com/devex/harness/internal/gate"
 	"github.com/devex/harness/internal/harness"
+	"github.com/devex/harness/internal/hub"
 	"github.com/devex/harness/internal/mcp"
 	"github.com/devex/harness/internal/practice"
 	"github.com/devex/harness/internal/proc"
@@ -188,6 +189,9 @@ func cmdUp(args []string) {
 	rt.SetProject(root, *configPath)
 	if err := rt.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "start:", err)
+	}
+	if hubPath, err := hub.DefaultPath(); err == nil {
+		hub.CheckUpdatesWeekly(hubPath) // the Overview and Hub show what it finds
 	}
 	log.Append(events.Event{Ev: "harness-start", Data: map[string]any{"profile": prof, "level": effLevel, "listen": cfg.Listen}})
 	if *goal != "" {
