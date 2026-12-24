@@ -58,12 +58,28 @@ func ReadState(root string) State {
 	return s
 }
 
-type bearer struct{ token string }
+// BypassEnv holds Vercel's "Protection Bypass for Automation" secret, for a
+// store on a protected preview deployment. Optional.
+const BypassEnv = "HARNESS_STORE_BYPASS"
+
+type bearer struct{ token, bypass string }
 
 func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
-	return http.DefaultTransport.RoundTrip(r)
+	if b.bypass != "" {
+		r.Header.Set("x-vercel-protection-bypass", b.bypass)
+	}
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		resp.Body.Close()
+		hint := ""
+		if loc := resp.Header.Get("Location"); strings.Contains(loc, "vercel.com/sso") || strings.Contains(loc, "vercel.com/login") {
+			hint = ": this Vercel deployment is behind Deployment Protection; set " + BypassEnv + " to its Protection Bypass for Automation secret, or turn protection off for it"
+		}
+		return nil, fmt.Errorf("the store redirected (%d), and the token is never sent on%s", resp.StatusCode, hint)
+	}
+	return resp, err
 }
 
 func client(s *config.Store) (storev1connect.StandardsServiceClient, error) {
@@ -74,7 +90,7 @@ func client(s *config.Store) (storev1connect.StandardsServiceClient, error) {
 	if tok == "" {
 		return nil, errors.New(TokenEnv + " is not set")
 	}
-	hc := &http.Client{Transport: bearer{tok}, Timeout: timeout,
+	hc := &http.Client{Transport: bearer{tok, os.Getenv(BypassEnv)}, Timeout: timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }} // never carry the token elsewhere
 	return storev1connect.NewStandardsServiceClient(hc, strings.TrimRight(s.URL, "/")), nil
 }

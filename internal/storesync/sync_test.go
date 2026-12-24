@@ -317,3 +317,30 @@ func TestAgentSessionsAreSentWithTheirEvalsAndNothingWritten(t *testing.T) {
 		t.Error("sessions missing from the view")
 	}
 }
+
+func TestAProtectedPreviewSaysWhatToDo(t *testing.T) {
+	var gotBypass string
+	st, err := store.New(storetest.DSN(t), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if gotBypass = r.Header.Get("x-vercel-protection-bypass"); gotBypass == "bypass-secret" {
+			st.ServeHTTP(w, r)
+			return
+		}
+		http.Redirect(w, r, "https://vercel.com/sso-api?url=x", http.StatusFound)
+	}))
+	defer srv.Close()
+	cfg := &config.Config{Store: &config.Store{URL: srv.URL, Project: "shop"}}
+	t.Setenv(TokenEnv, token)
+	t.Setenv(BypassEnv, "")
+	if _, err := Projects(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), BypassEnv) || strings.Contains(err.Error(), token) {
+		t.Fatalf("protected preview: %v", err)
+	}
+	t.Setenv(BypassEnv, "bypass-secret")
+	if _, err := Projects(context.Background(), cfg); err != nil || gotBypass != "bypass-secret" {
+		t.Fatalf("with the bypass: %v (header %q)", err, gotBypass)
+	}
+}
