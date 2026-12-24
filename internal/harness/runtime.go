@@ -380,7 +380,9 @@ func (rt *Runtime) Handler() http.Handler {
 			}
 		})
 	}
+	rt.sessions.keys = rt.sessionKeys
 	mux.HandleFunc("/api/sessions", rt.handleSessions)
+	mux.HandleFunc("/api/sessions/options", rt.handleSessionOptions)
 	mux.HandleFunc("/otel/v1/metrics", rt.handleOTLPMetrics)
 	return proxy.Handler(rt.resolve, proxy.SameOrigin(port, mux), rt.themeSnippet)
 }

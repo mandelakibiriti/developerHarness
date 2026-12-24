@@ -45,6 +45,15 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "session-exec": // started by tmux for an agent session; not for people
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: harness session-exec <launch file>")
+			os.Exit(2)
+		}
+		if err := harness.LaunchSession(os.Args[2]); err != nil {
+			fmt.Fprintf(os.Stderr, "session: %v\n", err)
+			os.Exit(1)
+		}
 	case "up":
 		cmdUp(os.Args[2:])
 	case "down":

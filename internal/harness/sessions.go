@@ -59,6 +59,9 @@ type Session struct {
 	ID      string     `json:"id"`
 	Name    string     `json:"name"`
 	Agent   string     `json:"agent"`
+	Source  string     `json:"source,omitempty"` // what it runs with: an agent, key:<provider> or local:<server>
+	Via     string     `json:"via,omitempty"`    // the source's label
+	Model   string     `json:"model,omitempty"`  // "" is the agent's default
 	Task    string     `json:"task"`
 	Started time.Time  `json:"started"`
 	Ended   time.Time  `json:"ended,omitzero"`
@@ -76,6 +79,8 @@ type sessionView struct {
 	Name      string     `json:"name"`
 	Agent     string     `json:"agent"`
 	AgentName string     `json:"agent_name"`
+	Via       string     `json:"via"`
+	Model     string     `json:"model"`
 	Task      string     `json:"task"`
 	Started   time.Time  `json:"started"`
 	Ended     time.Time  `json:"ended,omitzero"`
@@ -93,6 +98,11 @@ type sessionStore struct {
 	tmux     func(ctx context.Context, args ...string) error
 	lookPath func(string) string
 	open     func(attach string) error
+	keys     func() []providerKey // keys saved in Settings
+	locals   []localServer
+	httpc    *http.Client
+	ocModels func(ctx context.Context) ([]string, error)
+	exe      string // this harness binary, which runs session-exec
 	now      func() time.Time
 	log      func(events.Event)
 	dirty    bool
@@ -100,7 +110,11 @@ type sessionStore struct {
 
 func newSessionStore(root, stateDir, endpoint string, log func(events.Event)) *sessionStore {
 	s := &sessionStore{path: filepath.Join(stateDir, "sessions.json"), root: root, endpoint: endpoint,
-		tmux: runTmux, lookPath: lookAgent, open: openTerminal, now: time.Now, log: log}
+		tmux: runTmux, lookPath: lookAgent, open: openTerminal, now: time.Now, log: log,
+		keys: func() []providerKey { return nil }, locals: localServers, httpc: &http.Client{Timeout: 10 * time.Second}}
+	oc := &ocCache{}
+	s.ocModels = func(ctx context.Context) ([]string, error) { return oc.get(ctx, s.lookPath("opencode")) }
+	s.exe, _ = os.Executable()
 	if b, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(b, &s.list) // unreadable: start with none
 	}
@@ -171,17 +185,6 @@ func newID(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// agents lists the agents that can start here.
-func (s *sessionStore) agents() []map[string]string {
-	var out []map[string]string
-	for _, a := range sessionAgents {
-		if s.lookPath(a.Bin) != "" {
-			out = append(out, map[string]string{"id": a.ID, "name": a.Name})
-		}
-	}
-	return out
-}
-
 func agentByID(id string) (sessionAgent, bool) {
 	for _, a := range sessionAgents {
 		if a.ID == id {
@@ -193,55 +196,45 @@ func agentByID(id string) (sessionAgent, bool) {
 
 var errUnknownSession = errors.New("unknown session")
 
-// start runs the agent in a new tmux session in the project folder. The
-// command is an argument list (no shell), so the task text is only text.
-func (s *sessionStore) start(ctx context.Context, agentID, name, task string) (*Session, error) {
-	a, ok := agentByID(agentID)
-	if !ok {
-		return nil, fmt.Errorf("unknown agent %q", agentID)
-	}
-	bin := s.lookPath(a.Bin)
-	if bin == "" {
-		return nil, fmt.Errorf("%s is not installed", a.Name)
-	}
+// start runs a session in a new tmux session in the project folder. tmux
+// runs `harness session-exec <file>`, which starts the agent from a launch
+// file only this user can read: keys and the task never sit on a command line.
+func (s *sessionStore) start(ctx context.Context, source, model, name, task string) (*Session, error) {
 	task = strings.TrimSpace(task)
 	name = strings.TrimSpace(name)
 	if len(task) > 4000 || len(name) > 60 {
 		return nil, errors.New("the name or task is too long")
 	}
+	x := &Session{ID: newID(4), Source: source, Model: strings.TrimSpace(model), Task: task, Started: s.now().UTC(), Key: newID(16)}
+	spec, a, via, err := s.plan(x)
+	if err != nil {
+		return nil, err
+	}
+	if s.exe == "" {
+		return nil, errors.New("cannot find the harness binary to start the session")
+	}
+	x.Agent, x.Via, x.Tokens = a.ID, via, TokenCount{Reported: a.Telemetry}
+	x.base = x.Tokens
 	if name == "" {
 		name = firstWords(task, 4)
 	}
 	if name == "" {
 		name = a.Name
 	}
-	x := &Session{ID: newID(4), Name: name, Agent: a.ID, Task: task, Started: s.now().UTC(), Key: newID(16),
-		Tokens: TokenCount{Reported: a.Telemetry}}
-	x.base = x.Tokens
-	env := []string{"HARNESS_SESSION=" + x.ID}
-	if a.Telemetry {
-		env = append(env,
-			"CLAUDE_CODE_ENABLE_TELEMETRY=1",
-			"OTEL_METRICS_EXPORTER=otlp",
-			"OTEL_EXPORTER_OTLP_PROTOCOL=http/json",
-			"OTEL_EXPORTER_OTLP_ENDPOINT="+s.endpoint,
-			"OTEL_EXPORTER_OTLP_HEADERS=x-harness-key="+x.Key,
-			"OTEL_METRIC_EXPORT_INTERVAL=10000",
-			"OTEL_RESOURCE_ATTRIBUTES=harness.session="+x.ID)
+	x.Name = name
+	file, err := s.writeLaunch(x.ID, spec)
+	if err != nil {
+		return nil, err
 	}
-	argv := append([]string{"new-session", "-d", "-s", tmuxName(x.ID), "-c", s.root, "env"}, env...)
-	argv = append(argv, bin)
-	if a.Prompt && task != "" {
-		argv = append(argv, task)
-	}
-	if err := s.tmux(ctx, argv...); err != nil {
+	if err := s.tmux(ctx, "new-session", "-d", "-s", tmuxName(x.ID), "-c", s.root, s.exe, "session-exec", file); err != nil {
+		_ = os.Remove(file)
 		return nil, err
 	}
 	s.mu.Lock()
 	s.list = append(s.list, x)
 	s.saveLocked()
 	s.mu.Unlock()
-	s.log(events.Event{Ev: "session-start", Data: map[string]any{"session": x.ID, "agent": x.Agent, "name": x.Name}})
+	s.log(events.Event{Ev: "session-start", Data: map[string]any{"session": x.ID, "agent": x.Agent, "via": x.Via, "model": x.Model, "name": x.Name}})
 	return x, nil
 }
 
@@ -295,7 +288,7 @@ func (s *sessionStore) views(ctx context.Context) []sessionView {
 			}
 		}
 		a, _ := agentByID(x.Agent)
-		out = append(out, sessionView{ID: x.ID, Name: x.Name, Agent: x.Agent, AgentName: a.Name, Task: x.Task,
+		out = append(out, sessionView{ID: x.ID, Name: x.Name, Agent: x.Agent, AgentName: a.Name, Via: x.Via, Model: x.Model, Task: x.Task,
 			Started: x.Started, Ended: x.Ended, State: state, Tokens: x.Tokens, Attach: "tmux attach -t =" + tmuxName(x.ID)})
 	}
 	if s.dirty {
@@ -318,13 +311,15 @@ func (s *sessionStore) stop(ctx context.Context, id string) error {
 	return nil
 }
 
-// forget removes an ended session from the list.
-func (s *sessionStore) forget(id string) error {
+// forget removes an ended session from the list. A session whose tmux
+// session is gone has ended, even if no list has noticed yet.
+func (s *sessionStore) forget(ctx context.Context, id string) error {
+	running := s.tmux(ctx, "has-session", "-t", "="+tmuxName(id)) == nil
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, x := range s.list {
 		if x.ID == id {
-			if x.Ended.IsZero() {
+			if running {
 				return errors.New("stop the session first")
 			}
 			s.list = append(s.list[:i], s.list[i+1:]...)
@@ -514,7 +509,7 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 	s := rt.sessions
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == http.MethodGet {
-		_ = json.NewEncoder(w).Encode(map[string]any{"sessions": s.views(r.Context()), "agents": s.agents()})
+		_ = json.NewEncoder(w).Encode(map[string]any{"sessions": s.views(r.Context())})
 		return
 	}
 	if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -522,7 +517,7 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action, ID, Agent, Name, Task string
+		Action, ID, Source, Model, Name, Task string
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
@@ -534,7 +529,7 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 	switch req.Action {
 	case "start":
 		var x *Session
-		if x, err = s.start(ctx, req.Agent, req.Name, req.Task); err == nil {
+		if x, err = s.start(ctx, req.Source, req.Model, req.Name, req.Task); err == nil {
 			_ = json.NewEncoder(w).Encode(map[string]string{"id": x.ID})
 			return
 		}
@@ -543,7 +538,7 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 	case "open":
 		err = s.attach(req.ID)
 	case "forget":
-		err = s.forget(req.ID)
+		err = s.forget(ctx, req.ID)
 	default:
 		err = errors.New("unknown action")
 	}
@@ -556,6 +551,27 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+// handleSessionOptions answers the New session dialog: what a session can
+// run with, and the models a source offers (?source=...).
+func (rt *Runtime) handleSessionOptions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	src := r.URL.Query().Get("source")
+	if src == "" {
+		_ = json.NewEncoder(w).Encode(map[string]any{"sources": rt.sessions.sources(r.Context())})
+		return
+	}
+	models, note, err := rt.sessions.models(r.Context(), src)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"models": models, "note": note})
 }
 
 // handleOTLPMetrics receives Claude Code's metrics for the sessions this

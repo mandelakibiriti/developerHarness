@@ -7,7 +7,6 @@
   const newBtn = document.getElementById("session-new");
   const dlg = document.getElementById("session-dialog");
   const detail = document.getElementById("session-detail");
-  let agents = [];
   let list = [];
   let openID = "";
 
@@ -61,7 +60,6 @@
       const r = await fetch("/api/sessions");
       if (!r.ok) return;
       const d = await r.json();
-      agents = d.agents || [];
       list = d.sessions || [];
       render();
     } catch (e) { /* keep the last chips */ }
@@ -80,7 +78,8 @@
     const body = document.getElementById("session-detail-body");
     const t = s.tokens;
     const parts = [
-      row("Agent", s.agent_name),
+      row("Agent", s.agent_name + (s.via && s.via !== s.agent_name ? " · " + s.via : "")),
+      row("Model", s.model || "the agent's default"),
       row("State", s.state + (s.ended ? " · ended " + new Date(s.ended).toLocaleTimeString() : "")),
       row("Started", new Date(s.started).toLocaleString()),
     ];
@@ -123,24 +122,86 @@
     if (!detail.open) detail.showModal();
   }
 
-  function showNew() {
-    const sel = document.getElementById("session-agent");
-    sel.replaceChildren(...agents.map((a) => { const o = n("option", "", a.name); o.value = a.id; return o; }));
+  const sourcesBox = document.getElementById("session-sources");
+  const modelSel = document.getElementById("session-model");
+  const modelNote = document.getElementById("session-model-note");
+  const startBtn = document.getElementById("session-start");
+  let source = "";
+  let modelReq = 0;
+
+  async function pickSource(src) {
+    source = src.id;
+    modelSel.disabled = true;
+    startBtn.disabled = true;
+    modelSel.replaceChildren(n("option", "", "Loading models…"));
+    modelNote.textContent = src.hint || "";
+    const req = ++modelReq;
+    try {
+      const r = await fetch("/api/sessions/options?source=" + encodeURIComponent(src.id));
+      if (!r.ok) throw new Error((await r.text()).trim());
+      const d = await r.json();
+      if (req !== modelReq) return; // another source was picked meanwhile
+      modelSel.replaceChildren(...d.models.map((m) => { const o = n("option", "", m.label); o.value = m.id; return o; }));
+      modelSel.disabled = !d.models.length;
+      startBtn.disabled = !d.models.length;
+      const notes = [src.hint, d.note, src.tokens ? "Tokens are counted on its chip." : "This agent does not report tokens to the harness."].filter(Boolean);
+      modelNote.textContent = notes.join(" ");
+    } catch (e) {
+      if (req !== modelReq) return;
+      modelSel.replaceChildren(n("option", "", "No models"));
+      modelNote.textContent = "Could not list models: " + e.message;
+    }
+  }
+
+  function sourceCard(src) {
+    const id = "src-" + src.id.replace(/[^a-z0-9]/gi, "-");
+    const label = n("label", "session-source" + (src.available ? "" : " off"));
+    label.htmlFor = id;
+    const input = n("input");
+    input.type = "radio";
+    input.name = "session-source";
+    input.id = id;
+    input.value = src.id;
+    input.disabled = !src.available;
+    input.onchange = () => pickSource(src);
+    const text = n("span", "session-source-text");
+    text.append(n("span", "session-source-name", src.label),
+      n("span", "hint", src.available ? (src.kind === "agent" ? "its own sign-in" : "runs in " + src.agent_name) : src.reason));
+    label.append(input, text);
+    return label;
+  }
+
+  async function showNew() {
     const msg = document.getElementById("session-msg");
-    msg.textContent = agents.length ? "" : "No supported coding agent is installed (Claude Code, Codex, OpenCode, Gemini CLI or Goose).";
-    document.getElementById("session-start").disabled = !agents.length;
+    msg.textContent = "";
+    sourcesBox.replaceChildren(n("p", "hint", "Looking for agents, keys and local models…"));
+    modelSel.replaceChildren();
+    modelSel.disabled = true;
+    startBtn.disabled = true;
+    modelNote.textContent = "";
+    source = "";
     dlg.showModal();
-    document.getElementById("session-task").focus();
+    try {
+      const r = await fetch("/api/sessions/options");
+      const d = await r.json();
+      const list = d.sources || [];
+      sourcesBox.replaceChildren(...list.map(sourceCard));
+      const first = sourcesBox.querySelector("input:not(:disabled)");
+      if (first) { first.checked = true; first.dispatchEvent(new Event("change")); first.focus(); }
+      else msg.textContent = "No coding agent is installed. Install Claude Code or OpenCode from the Overview.";
+    } catch (e) {
+      sourcesBox.replaceChildren(n("p", "hint", "Could not load the options: " + e.message));
+    }
   }
 
   document.getElementById("session-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const start = document.getElementById("session-start");
     const msg = document.getElementById("session-msg");
-    start.disabled = true;
+    if (!source) { msg.textContent = "Choose what the session runs with."; return; }
+    startBtn.disabled = true;
     msg.textContent = "Starting…";
     try {
-      await post({ action: "start", agent: document.getElementById("session-agent").value,
+      await post({ action: "start", source, model: modelSel.value,
         task: document.getElementById("session-task").value, name: document.getElementById("session-name").value });
       dlg.close();
       document.getElementById("session-task").value = "";
@@ -150,7 +211,7 @@
     } catch (e) {
       msg.textContent = "Could not start: " + e.message;
     } finally {
-      start.disabled = false;
+      startBtn.disabled = false;
     }
   });
   document.getElementById("session-cancel").onclick = () => dlg.close();

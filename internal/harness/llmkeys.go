@@ -146,3 +146,22 @@ func (rt *Runtime) checkProvider(ctx context.Context, p llm.Provider, key string
 	res.Models = append(res.Models, models...)
 	return res
 }
+
+// sessionKeys lists the providers with a key saved in Settings, for agent
+// sessions. Keys stay on the server side.
+func (rt *Runtime) sessionKeys() []providerKey {
+	var out []providerKey
+	cfg := rt.currentLLM()
+	for _, id := range rt.configuredProviders() {
+		p, ok := llm.Lookup(id)
+		if !ok {
+			continue
+		}
+		k := providerKey{ID: id, Label: p.Label, BaseURL: rt.baseFor(p), Key: rt.keyFor(id), Catalog: p.Models}
+		if cfg.Provider == id {
+			k.Model = cfg.Model
+		}
+		out = append(out, k)
+	}
+	return out
+}

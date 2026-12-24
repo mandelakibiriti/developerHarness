@@ -93,7 +93,13 @@ A skill's command installs it for every coding agent the hub finds installed: `-
 
 ## Agent sessions in the top bar
 
-**New session** in the top bar starts a coding agent (Claude Code, Codex, OpenCode, Gemini CLI or Goose, whichever are installed) on a task, in its own tmux session in the project folder. Each session gets a chip: a green dot while it is working, amber when quiet, grey once it has ended, and its tokens so far. Click a chip to open the session in Terminal, copy its `tmux attach` command, stop it, or remove it once ended. tmux is required (`brew install tmux`).
+**New session** in the top bar starts a coding agent on a task, in its own tmux session in the project folder. The dialog asks, in order:
+
+1. **Run with:** Claude Code or OpenCode on their own sign-in (and Codex, Gemini CLI or Goose if installed), an API key saved in **Settings**, or a model server on this machine (Ollama, LM Studio or llama.cpp). An Anthropic key runs in Claude Code; any other key, and local models, run in OpenCode as an OpenAI-compatible provider.
+2. **Model:** the models that choice offers: Claude Code's aliases, `opencode models`, the provider's own list for a key (the model picked in Settings first), or the local server's list.
+3. **Task**, then 4. **Chip label** (optional).
+
+tmux runs `harness session-exec <file>`, which reads a launch file only you can read, deletes it, and starts the agent: keys and the task never appear on a command line. A chosen OpenCode model runs in OpenCode's minimal screen (`opencode mini`), because its full screen starts on the model used last. Each session gets a chip: a green dot while it is working, amber when quiet, grey once it has ended, and its tokens so far. Click a chip to open the session in Terminal, copy its `tmux attach` command, stop it, or remove it once ended. tmux is required (`brew install tmux`).
 
 Claude Code sessions report their tokens and cost to the harness over OpenTelemetry (`/otel/v1/metrics`); each session has its own key, and an export without it is refused. Other agents show their state only. The list is kept in `.harness/sessions.json` (readable by you only), and only pointers live there: each agent keeps its own conversation. An agent that asks something at start, such as Claude Code's folder trust question, waits until you open the session and answer.
 
