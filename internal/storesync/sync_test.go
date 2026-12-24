@@ -9,12 +9,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/events"
 	"github.com/devex/harness/internal/gate"
 	"github.com/devex/harness/store"
 	"github.com/devex/harness/store/storetest"
+	pb "github.com/devex/harness/store/storev1"
 )
 
 const token = "test-token-test-token-test-token"
@@ -257,5 +261,59 @@ func TestADeletedProjectStaysDeletedUntilAllowed(t *testing.T) {
 	}
 	if _, err := Sync(context.Background(), root, cfg); err != nil {
 		t.Fatalf("after allow: %v", err)
+	}
+}
+
+func TestAgentSessionsAreSentWithTheirEvalsAndNothingWritten(t *testing.T) {
+	root, cfg, srv, rec := setup(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	start, end := now.Add(-2*time.Hour), now.Add(-time.Hour)
+	at := func(d time.Duration) string { return start.Add(d).Format(time.RFC3339) }
+	sessions := `[
+	 {"id":"a1b2c3d4","name":"secret-label","agent":"claude","via":"Claude Code","model":"opus","task":"secret-task fix login",
+	  "started":"` + start.Format(time.RFC3339) + `","ended":"` + end.Format(time.RFC3339) + `","key":"secret-telemetry-key",
+	  "tokens":{"in":120,"out":30,"cache_read":9000,"cache_write":200,"cost_usd":0.42,"reported":true}},
+	 {"id":"e5f6a7b8","name":"running","agent":"opencode","via":"NVIDIA NIM key","model":"harness/qwen","task":"t",
+	  "started":"` + now.Add(-10*time.Minute).Format(time.RFC3339) + `","key":"k2","tokens":{"reported":false}}]`
+	os.WriteFile(filepath.Join(root, ".harness", "sessions.json"), []byte(sessions), 0o600)
+	pass, fail := gateEv("pass"), gateEv("fail")
+	pass.T, fail.T = at(10*time.Minute), at(20*time.Minute)
+	before := gateEv("pass")
+	before.T = start.Add(-time.Minute).Format(time.RFC3339) // before the first session: not its eval
+	logEvents(t, root, before, pass, fail)
+
+	if _, err := Sync(context.Background(), root, cfg); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := client(cfg.Store)
+	r, err := c.ListSessions(context.Background(), connect.NewRequest(&pb.ListSessionsRequest{Project: "shop"}))
+	if err != nil || len(r.Msg.Sessions) != 2 {
+		t.Fatalf("%v %+v", err, r)
+	}
+	got := map[string]*pb.AgentSession{}
+	for _, ps := range r.Msg.Sessions {
+		got[ps.Session.Id] = ps.Session
+	}
+	done, running := got["a1b2c3d4"], got["e5f6a7b8"]
+	if done.Evals != 2 || done.EvalsPassed != 1 || done.TokensIn != 120 || done.CacheRead != 9000 || done.CostUsd != 0.42 || done.EndedAt == "" || done.Model != "opus" {
+		t.Errorf("ended session %+v", done)
+	}
+	if running.EndedAt != "" || running.TokensReported || running.Via != "NVIDIA NIM key" || running.Evals != 0 {
+		t.Errorf("running session %+v", running)
+	}
+	for _, secret := range []string{"secret-label", "secret-task", "secret-telemetry-key"} {
+		if strings.Contains(rec.bodies.String(), secret) {
+			t.Errorf("%s left the machine", secret)
+		}
+	}
+	// a second sync updates the same sessions instead of adding copies
+	if _, err := Sync(context.Background(), root, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := c.ListSessions(context.Background(), connect.NewRequest(&pb.ListSessionsRequest{})); len(r.Msg.Sessions) != 2 {
+		t.Errorf("after a second sync: %d sessions", len(r.Msg.Sessions))
+	}
+	if _, html := get(t, srv.URL+"/", "x", token); !strings.Contains(html, "Agent sessions") || !strings.Contains(html, "NVIDIA NIM key") {
+		t.Error("sessions missing from the view")
 	}
 }

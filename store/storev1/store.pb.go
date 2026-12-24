@@ -1323,6 +1323,7 @@ type DeleteProjectResponse struct {
 	Revisions     int32                  `protobuf:"varint,1,opt,name=revisions,proto3" json:"revisions,omitempty"`
 	Verdicts      int32                  `protobuf:"varint,2,opt,name=verdicts,proto3" json:"verdicts,omitempty"`
 	Runs          int32                  `protobuf:"varint,3,opt,name=runs,proto3" json:"runs,omitempty"`
+	Sessions      int32                  `protobuf:"varint,4,opt,name=sessions,proto3" json:"sessions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1374,6 +1375,13 @@ func (x *DeleteProjectResponse) GetVerdicts() int32 {
 func (x *DeleteProjectResponse) GetRuns() int32 {
 	if x != nil {
 		return x.Runs
+	}
+	return 0
+}
+
+func (x *DeleteProjectResponse) GetSessions() int32 {
+	if x != nil {
+		return x.Sessions
 	}
 	return 0
 }
@@ -1456,6 +1464,494 @@ func (x *AllowProjectResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use AllowProjectResponse.ProtoReflect.Descriptor instead.
 func (*AllowProjectResponse) Descriptor() ([]byte, []int) {
 	return file_store_v1_store_proto_rawDescGZIP(), []int{23}
+}
+
+// AgentSession is one agent session started from the local harness's top bar.
+// It carries no task text, chip label or conversation: only what ran, when,
+// what it spent and how its evals went. A session is sent again as it grows;
+// the store keeps the latest copy.
+type AgentSession struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                // the harness's session id, unique within a project
+	Agent          string                 `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`                          // claude, opencode, codex, gemini or goose
+	Via            string                 `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"`                              // what it ran with: the agent's own sign-in, a provider key or a local server
+	Model          string                 `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`                          // empty: the agent's default
+	StartedAt      string                 `protobuf:"bytes,5,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"` // RFC 3339
+	EndedAt        string                 `protobuf:"bytes,6,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`       // RFC 3339; empty while it runs
+	TokensIn       int64                  `protobuf:"varint,7,opt,name=tokens_in,json=tokensIn,proto3" json:"tokens_in,omitempty"`
+	TokensOut      int64                  `protobuf:"varint,8,opt,name=tokens_out,json=tokensOut,proto3" json:"tokens_out,omitempty"`
+	CacheRead      int64                  `protobuf:"varint,9,opt,name=cache_read,json=cacheRead,proto3" json:"cache_read,omitempty"`
+	CacheWrite     int64                  `protobuf:"varint,10,opt,name=cache_write,json=cacheWrite,proto3" json:"cache_write,omitempty"`
+	CostUsd        float64                `protobuf:"fixed64,11,opt,name=cost_usd,json=costUsd,proto3" json:"cost_usd,omitempty"`
+	TokensReported bool                   `protobuf:"varint,12,opt,name=tokens_reported,json=tokensReported,proto3" json:"tokens_reported,omitempty"` // false: this agent does not report tokens
+	Evals          int32                  `protobuf:"varint,13,opt,name=evals,proto3" json:"evals,omitempty"`                                         // gate checks that ran in the project during the session
+	EvalsPassed    int32                  `protobuf:"varint,14,opt,name=evals_passed,json=evalsPassed,proto3" json:"evals_passed,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AgentSession) Reset() {
+	*x = AgentSession{}
+	mi := &file_store_v1_store_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentSession) ProtoMessage() {}
+
+func (x *AgentSession) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentSession.ProtoReflect.Descriptor instead.
+func (*AgentSession) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *AgentSession) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AgentSession) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *AgentSession) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+func (x *AgentSession) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *AgentSession) GetStartedAt() string {
+	if x != nil {
+		return x.StartedAt
+	}
+	return ""
+}
+
+func (x *AgentSession) GetEndedAt() string {
+	if x != nil {
+		return x.EndedAt
+	}
+	return ""
+}
+
+func (x *AgentSession) GetTokensIn() int64 {
+	if x != nil {
+		return x.TokensIn
+	}
+	return 0
+}
+
+func (x *AgentSession) GetTokensOut() int64 {
+	if x != nil {
+		return x.TokensOut
+	}
+	return 0
+}
+
+func (x *AgentSession) GetCacheRead() int64 {
+	if x != nil {
+		return x.CacheRead
+	}
+	return 0
+}
+
+func (x *AgentSession) GetCacheWrite() int64 {
+	if x != nil {
+		return x.CacheWrite
+	}
+	return 0
+}
+
+func (x *AgentSession) GetCostUsd() float64 {
+	if x != nil {
+		return x.CostUsd
+	}
+	return 0
+}
+
+func (x *AgentSession) GetTokensReported() bool {
+	if x != nil {
+		return x.TokensReported
+	}
+	return false
+}
+
+func (x *AgentSession) GetEvals() int32 {
+	if x != nil {
+		return x.Evals
+	}
+	return 0
+}
+
+func (x *AgentSession) GetEvalsPassed() int32 {
+	if x != nil {
+		return x.EvalsPassed
+	}
+	return 0
+}
+
+type RecordSessionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Sessions      []*AgentSession        `protobuf:"bytes,2,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordSessionsRequest) Reset() {
+	*x = RecordSessionsRequest{}
+	mi := &file_store_v1_store_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordSessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordSessionsRequest) ProtoMessage() {}
+
+func (x *RecordSessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordSessionsRequest.ProtoReflect.Descriptor instead.
+func (*RecordSessionsRequest) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *RecordSessionsRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *RecordSessionsRequest) GetSessions() []*AgentSession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+type RecordSessionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Saved         int32                  `protobuf:"varint,1,opt,name=saved,proto3" json:"saved,omitempty"` // added or updated
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordSessionsResponse) Reset() {
+	*x = RecordSessionsResponse{}
+	mi := &file_store_v1_store_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordSessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordSessionsResponse) ProtoMessage() {}
+
+func (x *RecordSessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordSessionsResponse.ProtoReflect.Descriptor instead.
+func (*RecordSessionsResponse) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *RecordSessionsResponse) GetSaved() int32 {
+	if x != nil {
+		return x.Saved
+	}
+	return 0
+}
+
+type ListSessionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"` // empty = every project
+	Days          int32                  `protobuf:"varint,2,opt,name=days,proto3" json:"days,omitempty"`      // how far back, by start day; default 30, max 366
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSessionsRequest) Reset() {
+	*x = ListSessionsRequest{}
+	mi := &file_store_v1_store_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSessionsRequest) ProtoMessage() {}
+
+func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
+func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ListSessionsRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *ListSessionsRequest) GetDays() int32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
+type ProjectSession struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Session       *AgentSession          `protobuf:"bytes,2,opt,name=session,proto3" json:"session,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProjectSession) Reset() {
+	*x = ProjectSession{}
+	mi := &file_store_v1_store_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectSession) ProtoMessage() {}
+
+func (x *ProjectSession) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectSession.ProtoReflect.Descriptor instead.
+func (*ProjectSession) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ProjectSession) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *ProjectSession) GetSession() *AgentSession {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+type SessionDay struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Day           string                 `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"` // YYYY-MM-DD, UTC
+	Sessions      int32                  `protobuf:"varint,2,opt,name=sessions,proto3" json:"sessions,omitempty"`
+	Tokens        int64                  `protobuf:"varint,3,opt,name=tokens,proto3" json:"tokens,omitempty"` // input, output and cache
+	CostUsd       float64                `protobuf:"fixed64,4,opt,name=cost_usd,json=costUsd,proto3" json:"cost_usd,omitempty"`
+	Evals         int32                  `protobuf:"varint,5,opt,name=evals,proto3" json:"evals,omitempty"`
+	EvalsPassed   int32                  `protobuf:"varint,6,opt,name=evals_passed,json=evalsPassed,proto3" json:"evals_passed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionDay) Reset() {
+	*x = SessionDay{}
+	mi := &file_store_v1_store_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionDay) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionDay) ProtoMessage() {}
+
+func (x *SessionDay) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionDay.ProtoReflect.Descriptor instead.
+func (*SessionDay) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SessionDay) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *SessionDay) GetSessions() int32 {
+	if x != nil {
+		return x.Sessions
+	}
+	return 0
+}
+
+func (x *SessionDay) GetTokens() int64 {
+	if x != nil {
+		return x.Tokens
+	}
+	return 0
+}
+
+func (x *SessionDay) GetCostUsd() float64 {
+	if x != nil {
+		return x.CostUsd
+	}
+	return 0
+}
+
+func (x *SessionDay) GetEvals() int32 {
+	if x != nil {
+		return x.Evals
+	}
+	return 0
+}
+
+func (x *SessionDay) GetEvalsPassed() int32 {
+	if x != nil {
+		return x.EvalsPassed
+	}
+	return 0
+}
+
+type ListSessionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sessions      []*ProjectSession      `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"` // newest first, at most 500
+	Days          []*SessionDay          `protobuf:"bytes,2,rep,name=days,proto3" json:"days,omitempty"`         // newest first
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSessionsResponse) Reset() {
+	*x = ListSessionsResponse{}
+	mi := &file_store_v1_store_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSessionsResponse) ProtoMessage() {}
+
+func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
+func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ListSessionsResponse) GetSessions() []*ProjectSession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+func (x *ListSessionsResponse) GetDays() []*SessionDay {
+	if x != nil {
+		return x.Days
+	}
+	return nil
 }
 
 var File_store_v1_store_proto protoreflect.FileDescriptor
@@ -1551,19 +2047,62 @@ const file_store_v1_store_proto_rawDesc = "" +
 	"\x05gates\x18\x01 \x03(\v2\x15.store.v1.GateInsightR\x05gates\x124\n" +
 	"\bversions\x18\x02 \x03(\v2\x18.store.v1.VersionInsightR\bversions\"0\n" +
 	"\x14DeleteProjectRequest\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\"e\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\"\x81\x01\n" +
 	"\x15DeleteProjectResponse\x12\x1c\n" +
 	"\trevisions\x18\x01 \x01(\x05R\trevisions\x12\x1a\n" +
 	"\bverdicts\x18\x02 \x01(\x05R\bverdicts\x12\x12\n" +
-	"\x04runs\x18\x03 \x01(\x05R\x04runs\"/\n" +
+	"\x04runs\x18\x03 \x01(\x05R\x04runs\x12\x1a\n" +
+	"\bsessions\x18\x04 \x01(\x05R\bsessions\"/\n" +
 	"\x13AllowProjectRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\"\x16\n" +
-	"\x14AllowProjectResponse*;\n" +
+	"\x14AllowProjectResponse\"\x8f\x03\n" +
+	"\fAgentSession\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05agent\x18\x02 \x01(\tR\x05agent\x12\x10\n" +
+	"\x03via\x18\x03 \x01(\tR\x03via\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\x12\x1d\n" +
+	"\n" +
+	"started_at\x18\x05 \x01(\tR\tstartedAt\x12\x19\n" +
+	"\bended_at\x18\x06 \x01(\tR\aendedAt\x12\x1b\n" +
+	"\ttokens_in\x18\a \x01(\x03R\btokensIn\x12\x1d\n" +
+	"\n" +
+	"tokens_out\x18\b \x01(\x03R\ttokensOut\x12\x1d\n" +
+	"\n" +
+	"cache_read\x18\t \x01(\x03R\tcacheRead\x12\x1f\n" +
+	"\vcache_write\x18\n" +
+	" \x01(\x03R\n" +
+	"cacheWrite\x12\x19\n" +
+	"\bcost_usd\x18\v \x01(\x01R\acostUsd\x12'\n" +
+	"\x0ftokens_reported\x18\f \x01(\bR\x0etokensReported\x12\x14\n" +
+	"\x05evals\x18\r \x01(\x05R\x05evals\x12!\n" +
+	"\fevals_passed\x18\x0e \x01(\x05R\vevalsPassed\"e\n" +
+	"\x15RecordSessionsRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x122\n" +
+	"\bsessions\x18\x02 \x03(\v2\x16.store.v1.AgentSessionR\bsessions\".\n" +
+	"\x16RecordSessionsResponse\x12\x14\n" +
+	"\x05saved\x18\x01 \x01(\x05R\x05saved\"C\n" +
+	"\x13ListSessionsRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
+	"\x04days\x18\x02 \x01(\x05R\x04days\"\\\n" +
+	"\x0eProjectSession\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x120\n" +
+	"\asession\x18\x02 \x01(\v2\x16.store.v1.AgentSessionR\asession\"\xa6\x01\n" +
+	"\n" +
+	"SessionDay\x12\x10\n" +
+	"\x03day\x18\x01 \x01(\tR\x03day\x12\x1a\n" +
+	"\bsessions\x18\x02 \x01(\x05R\bsessions\x12\x16\n" +
+	"\x06tokens\x18\x03 \x01(\x03R\x06tokens\x12\x19\n" +
+	"\bcost_usd\x18\x04 \x01(\x01R\acostUsd\x12\x14\n" +
+	"\x05evals\x18\x05 \x01(\x05R\x05evals\x12!\n" +
+	"\fevals_passed\x18\x06 \x01(\x05R\vevalsPassed\"v\n" +
+	"\x14ListSessionsResponse\x124\n" +
+	"\bsessions\x18\x01 \x03(\v2\x18.store.v1.ProjectSessionR\bsessions\x12(\n" +
+	"\x04days\x18\x02 \x03(\v2\x14.store.v1.SessionDayR\x04days*;\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_GATE\x10\x01\x12\x0e\n" +
 	"\n" +
-	"KIND_RULES\x10\x022\xca\x05\n" +
+	"KIND_RULES\x10\x022\xee\x06\n" +
 	"\x10StandardsService\x12>\n" +
 	"\aPublish\x12\x18.store.v1.PublishRequest\x1a\x19.store.v1.PublishResponse\x12M\n" +
 	"\fGetStandards\x12\x1d.store.v1.GetStandardsRequest\x1a\x1e.store.v1.GetStandardsResponse\x12M\n" +
@@ -1574,7 +2113,9 @@ const file_store_v1_store_proto_rawDesc = "" +
 	"RecordRuns\x12\x1b.store.v1.RecordRunsRequest\x1a\x1c.store.v1.RecordRunsResponse\x12J\n" +
 	"\vGetInsights\x12\x1c.store.v1.GetInsightsRequest\x1a\x1d.store.v1.GetInsightsResponse\x12P\n" +
 	"\rDeleteProject\x12\x1e.store.v1.DeleteProjectRequest\x1a\x1f.store.v1.DeleteProjectResponse\x12M\n" +
-	"\fAllowProject\x12\x1d.store.v1.AllowProjectRequest\x1a\x1e.store.v1.AllowProjectResponseB0Z.github.com/devex/harness/store/storev1;storev1b\x06proto3"
+	"\fAllowProject\x12\x1d.store.v1.AllowProjectRequest\x1a\x1e.store.v1.AllowProjectResponse\x12S\n" +
+	"\x0eRecordSessions\x12\x1f.store.v1.RecordSessionsRequest\x1a .store.v1.RecordSessionsResponse\x12M\n" +
+	"\fListSessions\x12\x1d.store.v1.ListSessionsRequest\x1a\x1e.store.v1.ListSessionsResponseB0Z.github.com/devex/harness/store/storev1;storev1b\x06proto3"
 
 var (
 	file_store_v1_store_proto_rawDescOnce sync.Once
@@ -1589,7 +2130,7 @@ func file_store_v1_store_proto_rawDescGZIP() []byte {
 }
 
 var file_store_v1_store_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_store_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_store_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_store_v1_store_proto_goTypes = []any{
 	(Kind)(0),                      // 0: store.v1.Kind
 	(*Item)(nil),                   // 1: store.v1.Item
@@ -1616,6 +2157,13 @@ var file_store_v1_store_proto_goTypes = []any{
 	(*DeleteProjectResponse)(nil),  // 22: store.v1.DeleteProjectResponse
 	(*AllowProjectRequest)(nil),    // 23: store.v1.AllowProjectRequest
 	(*AllowProjectResponse)(nil),   // 24: store.v1.AllowProjectResponse
+	(*AgentSession)(nil),           // 25: store.v1.AgentSession
+	(*RecordSessionsRequest)(nil),  // 26: store.v1.RecordSessionsRequest
+	(*RecordSessionsResponse)(nil), // 27: store.v1.RecordSessionsResponse
+	(*ListSessionsRequest)(nil),    // 28: store.v1.ListSessionsRequest
+	(*ProjectSession)(nil),         // 29: store.v1.ProjectSession
+	(*SessionDay)(nil),             // 30: store.v1.SessionDay
+	(*ListSessionsResponse)(nil),   // 31: store.v1.ListSessionsResponse
 }
 var file_store_v1_store_proto_depIdxs = []int32{
 	0,  // 0: store.v1.Item.kind:type_name -> store.v1.Kind
@@ -1627,29 +2175,37 @@ var file_store_v1_store_proto_depIdxs = []int32{
 	14, // 6: store.v1.RecordRunsRequest.runs:type_name -> store.v1.Run
 	18, // 7: store.v1.GetInsightsResponse.gates:type_name -> store.v1.GateInsight
 	19, // 8: store.v1.GetInsightsResponse.versions:type_name -> store.v1.VersionInsight
-	2,  // 9: store.v1.StandardsService.Publish:input_type -> store.v1.PublishRequest
-	4,  // 10: store.v1.StandardsService.GetStandards:input_type -> store.v1.GetStandardsRequest
-	6,  // 11: store.v1.StandardsService.ListProjects:input_type -> store.v1.ListProjectsRequest
-	10, // 12: store.v1.StandardsService.RecordVerdicts:input_type -> store.v1.RecordVerdictsRequest
-	12, // 13: store.v1.StandardsService.ListVerdicts:input_type -> store.v1.ListVerdictsRequest
-	15, // 14: store.v1.StandardsService.RecordRuns:input_type -> store.v1.RecordRunsRequest
-	17, // 15: store.v1.StandardsService.GetInsights:input_type -> store.v1.GetInsightsRequest
-	21, // 16: store.v1.StandardsService.DeleteProject:input_type -> store.v1.DeleteProjectRequest
-	23, // 17: store.v1.StandardsService.AllowProject:input_type -> store.v1.AllowProjectRequest
-	3,  // 18: store.v1.StandardsService.Publish:output_type -> store.v1.PublishResponse
-	5,  // 19: store.v1.StandardsService.GetStandards:output_type -> store.v1.GetStandardsResponse
-	8,  // 20: store.v1.StandardsService.ListProjects:output_type -> store.v1.ListProjectsResponse
-	11, // 21: store.v1.StandardsService.RecordVerdicts:output_type -> store.v1.RecordVerdictsResponse
-	13, // 22: store.v1.StandardsService.ListVerdicts:output_type -> store.v1.ListVerdictsResponse
-	16, // 23: store.v1.StandardsService.RecordRuns:output_type -> store.v1.RecordRunsResponse
-	20, // 24: store.v1.StandardsService.GetInsights:output_type -> store.v1.GetInsightsResponse
-	22, // 25: store.v1.StandardsService.DeleteProject:output_type -> store.v1.DeleteProjectResponse
-	24, // 26: store.v1.StandardsService.AllowProject:output_type -> store.v1.AllowProjectResponse
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	25, // 9: store.v1.RecordSessionsRequest.sessions:type_name -> store.v1.AgentSession
+	25, // 10: store.v1.ProjectSession.session:type_name -> store.v1.AgentSession
+	29, // 11: store.v1.ListSessionsResponse.sessions:type_name -> store.v1.ProjectSession
+	30, // 12: store.v1.ListSessionsResponse.days:type_name -> store.v1.SessionDay
+	2,  // 13: store.v1.StandardsService.Publish:input_type -> store.v1.PublishRequest
+	4,  // 14: store.v1.StandardsService.GetStandards:input_type -> store.v1.GetStandardsRequest
+	6,  // 15: store.v1.StandardsService.ListProjects:input_type -> store.v1.ListProjectsRequest
+	10, // 16: store.v1.StandardsService.RecordVerdicts:input_type -> store.v1.RecordVerdictsRequest
+	12, // 17: store.v1.StandardsService.ListVerdicts:input_type -> store.v1.ListVerdictsRequest
+	15, // 18: store.v1.StandardsService.RecordRuns:input_type -> store.v1.RecordRunsRequest
+	17, // 19: store.v1.StandardsService.GetInsights:input_type -> store.v1.GetInsightsRequest
+	21, // 20: store.v1.StandardsService.DeleteProject:input_type -> store.v1.DeleteProjectRequest
+	23, // 21: store.v1.StandardsService.AllowProject:input_type -> store.v1.AllowProjectRequest
+	26, // 22: store.v1.StandardsService.RecordSessions:input_type -> store.v1.RecordSessionsRequest
+	28, // 23: store.v1.StandardsService.ListSessions:input_type -> store.v1.ListSessionsRequest
+	3,  // 24: store.v1.StandardsService.Publish:output_type -> store.v1.PublishResponse
+	5,  // 25: store.v1.StandardsService.GetStandards:output_type -> store.v1.GetStandardsResponse
+	8,  // 26: store.v1.StandardsService.ListProjects:output_type -> store.v1.ListProjectsResponse
+	11, // 27: store.v1.StandardsService.RecordVerdicts:output_type -> store.v1.RecordVerdictsResponse
+	13, // 28: store.v1.StandardsService.ListVerdicts:output_type -> store.v1.ListVerdictsResponse
+	16, // 29: store.v1.StandardsService.RecordRuns:output_type -> store.v1.RecordRunsResponse
+	20, // 30: store.v1.StandardsService.GetInsights:output_type -> store.v1.GetInsightsResponse
+	22, // 31: store.v1.StandardsService.DeleteProject:output_type -> store.v1.DeleteProjectResponse
+	24, // 32: store.v1.StandardsService.AllowProject:output_type -> store.v1.AllowProjectResponse
+	27, // 33: store.v1.StandardsService.RecordSessions:output_type -> store.v1.RecordSessionsResponse
+	31, // 34: store.v1.StandardsService.ListSessions:output_type -> store.v1.ListSessionsResponse
+	24, // [24:35] is the sub-list for method output_type
+	13, // [13:24] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_store_proto_init() }
@@ -1663,7 +2219,7 @@ func file_store_v1_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_store_v1_store_proto_rawDesc), len(file_store_v1_store_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   24,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

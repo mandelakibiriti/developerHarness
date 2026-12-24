@@ -87,7 +87,7 @@ func openDB(dsn string) (*db, error) {
 	if err != nil {
 		return nil, err
 	}
-	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean).Replace(schema)
+	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean).Replace(schema + ";" + sessionSchema)
 	for _, st := range strings.Split(ddl, ";") { // pgx runs one statement per call
 		if strings.TrimSpace(st) == "" {
 			continue
@@ -321,7 +321,10 @@ func (d *db) deleteProject(ctx context.Context, project string) (*pb.DeleteProje
 	if out.Runs, err = count("runs"); err != nil {
 		return nil, err
 	}
-	if out.Revisions == 0 && out.Verdicts == 0 && out.Runs == 0 {
+	if out.Sessions, err = count("agent_sessions"); err != nil {
+		return nil, err
+	}
+	if out.Revisions == 0 && out.Verdicts == 0 && out.Runs == 0 && out.Sessions == 0 {
 		return nil, errNotFound
 	}
 	if _, err := tx.ExecContext(ctx, d.q(`INSERT INTO tombstones(project, at) VALUES(?,?) ON CONFLICT DO NOTHING`), project, time.Now().UTC().Format(time.RFC3339)); err != nil {

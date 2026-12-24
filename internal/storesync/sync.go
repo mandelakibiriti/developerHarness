@@ -135,7 +135,94 @@ func sync(ctx context.Context, root string, cfg *config.Config, st *State) error
 		}
 		st.Cursor = end
 	}
-	return sendRuns(ctx, c, cfg, evs)
+	if err := sendRuns(ctx, c, cfg, evs); err != nil {
+		return err
+	}
+	return sendSessions(ctx, c, root, cfg, evs)
+}
+
+// localSession is the part of .harness/sessions.json that is sent. The task,
+// the chip label and the telemetry key stay on this machine.
+type localSession struct {
+	ID      string    `json:"id"`
+	Agent   string    `json:"agent"`
+	Via     string    `json:"via"`
+	Model   string    `json:"model"`
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended"`
+	Tokens  struct {
+		In, Out    int64
+		CacheRead  int64   `json:"cache_read"`
+		CacheWrite int64   `json:"cache_write"`
+		CostUSD    float64 `json:"cost_usd"`
+		Reported   bool    `json:"reported"`
+	} `json:"tokens"`
+}
+
+// sendSessions sends every agent session's latest totals, with the gate
+// checks that ran in the project while it was open. The store keeps the
+// latest copy of each, so sending again is how a running session grows.
+func sendSessions(ctx context.Context, c storev1connect.StandardsServiceClient, root string, cfg *config.Config, evs []events.Event) error {
+	b, err := os.ReadFile(filepath.Join(root, ".harness", "sessions.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var local []localSession
+	if err := json.Unmarshal(b, &local); err != nil {
+		return fmt.Errorf("read sessions: %w", err)
+	}
+	if len(local) > maxSessions {
+		local = local[len(local)-maxSessions:] // the newest
+	}
+	now := time.Now().UTC()
+	xs := make([]*pb.AgentSession, 0, len(local))
+	for _, l := range local {
+		if l.ID == "" || l.Started.IsZero() {
+			continue
+		}
+		x := &pb.AgentSession{Id: l.ID, Agent: l.Agent, Via: l.Via, Model: l.Model, StartedAt: l.Started.UTC().Format(time.RFC3339),
+			TokensIn: l.Tokens.In, TokensOut: l.Tokens.Out, CacheRead: l.Tokens.CacheRead, CacheWrite: l.Tokens.CacheWrite,
+			CostUsd: l.Tokens.CostUSD, TokensReported: l.Tokens.Reported}
+		end := now
+		if !l.Ended.IsZero() {
+			end = l.Ended.UTC()
+			x.EndedAt = end.Format(time.RFC3339)
+		}
+		x.Evals, x.EvalsPassed = evalsBetween(evs, l.Started.UTC(), end)
+		xs = append(xs, x)
+	}
+	for len(xs) > 0 {
+		n := min(maxSessions, len(xs))
+		if _, err := c.RecordSessions(ctx, connect.NewRequest(&pb.RecordSessionsRequest{Project: cfg.Store.Project, Sessions: xs[:n]})); err != nil {
+			return err
+		}
+		xs = xs[n:]
+	}
+	return nil
+}
+
+// maxSessions is the most sessions one sync sends: the store's per-request cap.
+const maxSessions = 500
+
+// evalsBetween counts the gate checks (run or remembered) logged between two times.
+func evalsBetween(evs []events.Event, from, to time.Time) (ran, passed int32) {
+	for _, ev := range evs {
+		if ev.Ev != "gate" && ev.Ev != "gate-cache" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, ev.T)
+		if err != nil || t.Before(from) || t.After(to) {
+			continue
+		}
+		ran++
+		if r, _ := ev.Data["result"].(string); r == "pass" {
+			passed++
+		}
+	}
+	return ran, passed
 }
 
 // sendRuns publishes the judged eval runs: which harness version, how it scored.
