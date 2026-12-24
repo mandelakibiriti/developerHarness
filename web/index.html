@@ -22,6 +22,10 @@
       <div class="brand">DevEx <span>Harness</span></div>
       <span id="project" class="badge" hidden></span>
     </div>
+    <div class="sessions" aria-label="Agent sessions">
+      <div id="session-chips" class="session-chips" role="list"></div>
+      <button id="session-new" class="btn secondary" type="button">New session</button>
+    </div>
     <div class="topbar-controls">
       <label class="level-label">Skill
         <select id="level-select">
@@ -113,7 +117,27 @@
   <script src="vendor/codemirror/mode/javascript/javascript.min.js"></script>
   <script src="markdown.js"></script>
   <script src="mention.js"></script>
-  <!-- outside every pane, so it can open from any tab -->
+  <dialog id="session-dialog" aria-labelledby="session-title">
+  <form id="session-form" method="dialog">
+    <h2 id="session-title" class="ov-title">New agent session</h2>
+    <p class="hint">Starts the agent in its own terminal session in this project. Claude Code reports its tokens to this harness; other agents show their activity only. An agent may ask something first (for example whether you trust this folder): click its chip and open it in Terminal to answer.</p>
+    <label class="field">Agent <select id="session-agent" required></select></label>
+    <label class="field">Task <textarea id="session-task" rows="3" maxlength="4000" placeholder="What should this session work on?"></textarea></label>
+    <label class="field">Name (optional) <input id="session-name" maxlength="60" placeholder="a short label for the chip"></label>
+    <p id="session-msg" class="hint" role="status"></p>
+    <div class="install-actions">
+      <button id="session-cancel" class="btn secondary" type="button">Cancel</button>
+      <button id="session-start" class="btn" type="submit">Start</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="session-detail" aria-labelledby="session-detail-title">
+  <h2 id="session-detail-title" class="ov-title"></h2>
+  <div id="session-detail-body"></div>
+  <p id="session-detail-msg" class="hint" role="status"></p>
+  <div id="session-detail-actions" class="install-actions"></div>
+</dialog>
+<!-- outside every pane, so it can open from any tab -->
 <dialog id="install-dialog" aria-labelledby="install-title">
   <h2 id="install-title" class="ov-title"></h2>
   <p id="install-note" class="hint"></p>
@@ -133,5 +157,6 @@
   <script src="evals.js"></script>
   <script src="qe.js"></script>
   <script src="learn.js"></script>
+<script src="sessions.js"></script>
 </body>
 </html>

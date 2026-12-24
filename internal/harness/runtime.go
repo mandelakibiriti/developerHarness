@@ -75,7 +75,8 @@ type Runtime struct {
 	reviewMu   sync.Mutex
 	review     reviewState // latest Plannotator spec review
 	llmMu      sync.Mutex
-	qeRunning  atomic.Bool // a quality test run is in progress
+	qeRunning  atomic.Bool   // a quality test run is in progress
+	sessions   *sessionStore // agent sessions started from the top bar
 }
 
 // New builds a Runtime for the given profile.
@@ -372,6 +373,15 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/qe/propose", rt.handleQEPropose)
 	mux.HandleFunc("/api/evals", rt.handleEvals)
 	mux.HandleFunc("/api/telemetry", rt.handleTelemetry)
+	if rt.sessions == nil {
+		rt.sessions = newSessionStore(rt.root, filepath.Join(rt.root, ".harness"), "http://"+rt.cfg.Listen+"/otel", func(e events.Event) {
+			if rt.log != nil {
+				_ = rt.log.Append(e) // the session runs either way
+			}
+		})
+	}
+	mux.HandleFunc("/api/sessions", rt.handleSessions)
+	mux.HandleFunc("/otel/v1/metrics", rt.handleOTLPMetrics)
 	return proxy.Handler(rt.resolve, proxy.SameOrigin(port, mux), rt.themeSnippet)
 }
 

@@ -55,7 +55,7 @@ The reels you shared are good references for layout (a day planner with time blo
 - **Machine sync:** each device gets its own token, stored only as a hash and revocable from the admin view. These replace the single shared `HARNESS_STORE_TOKEN`.
 - **What the admin can do:** create, disable and delete users, and revoke devices. The admin can never read another user's planner. Every admin action goes to an audit log.
 
-**Encryption at rest (Decision):**
+**Encryption at rest (decided 2026-12-25: A, end-to-end):**
 
 | | A. End-to-end (recommended for the planner) | B. Server-side envelope |
 |---|---|---|
@@ -63,7 +63,7 @@ The reels you shared are good references for layout (a day planner with time blo
 | Protects against | A database leak, a compromised server, and the admin | A database leak |
 | Cost | Lose the passkey or passphrase and the data is gone (recovery codes help). Search and charts run in the browser. | Anyone who controls the server can decrypt |
 
-Neon already encrypts its disks, and that counts as neither. Session and token aggregates for the command center can stay server-readable per user, because they hold no personal content. Planner content should use A.
+Neon already encrypts its disks, and that counts as neither. Session and token aggregates for the command center can stay server-readable per user, because they hold no personal content. Planner content uses A: the server stores only ciphertext, and losing both the passkey and the recovery codes loses the data.
 
 **Isolation:** every row carries the user id, and every query filters on the signed-in user. A test tries to read another user's rows and must get nothing.
 
@@ -77,6 +77,8 @@ Neon already encrypts its disks, and that counts as neither. Session and token a
 - **The check before each merge:** WCAG 2.1 AA (the accessibility-review skill), keyboard-only use, and the three widths.
 
 ## 4. Several local sessions in the top bar
+
+**Status: built (step 1).** `internal/harness/sessions.go` and `web/sessions.js`. What differs from the sketch below: a chip opens a details dialog (open in Terminal, copy the attach command, stop, remove); pause and send-message are not built yet; agents other than Claude Code show their state but no tokens. Verified with a real Claude Code run: tokens and cost arrived on the session.
 
 - **Starting sessions:** the harness starts each session as its own process in a terminal multiplexer: tmux, which Agent Manager on this Mac already uses. Each process gets `HARNESS_SESSION=<id>` and the OpenTelemetry settings above, so its hooks, tokens and gate results carry the session id. This follows NOCA's split: the harness keeps only a registry of pointers, and each session keeps its own state.
 - **The top bar:** one chip per session showing name, agent, a live or idle dot, and tokens so far. Clicking a chip opens that session's terminal and its timeline. A **New session** button asks for the task, the agent and the project.
@@ -108,10 +110,10 @@ ARTEX runs only in the harness's `security` profile, after `harness scope --conf
 
 ## Order of work
 
-1. **Sessions and tokens, locally:** the OpenTelemetry receiver, the session registry and top-bar chips. No remote change.
+1. **Sessions and tokens, locally (done):** the OpenTelemetry receiver, the session registry and top-bar chips. No remote change.
 2. **Remote sessions and tokens:** store schema and RPCs, and the command center views. Needs a decision on schema.
 3. **Accounts:** passkeys, invites, admin, per-device tokens, audit log. Needs decisions on auth and secrets.
-4. **Encrypted planner:** day, week, month and year views. Needs a decision on encryption.
+4. **Encrypted planner:** day, week, month and year views, encrypted end to end (decided).
 5. **ARTEX on a preview deployment**, fixes, then production.
 6. **UI and UX pass** on both sites, with before-and-after evidence.
 
