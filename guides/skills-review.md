@@ -36,6 +36,8 @@ env DISABLE_TELEMETRY=1 npx -y skills@1.12.2 add wheresryan22/anatomy@1482e8469b
 - **DISABLE_TELEMETRY=1** turns off the CLI's anonymous usage telemetry and its security-audit requests.
 - **-g -a claude-code** installs user-wide for Claude Code, into ~/.claude/skills/<name>, where the Learn tab looks. Add more agents to -a (for example codex) to install for them too.
 
+To see which pins have moved upstream, run `harness hub updates`; it prints a diff link for each and changes nothing. Move a pin only after reading its diff (see the README, Keeping pinned installs current).
+
 The CLI is code from npm that runs with your permissions; it was chosen over a plain git clone because it pins the same way, supports many agents and keeps the command short. Its own source has not been reviewed here.
 
 ## Not recommended

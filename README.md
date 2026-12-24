@@ -33,6 +33,9 @@ Set **Skill** in the top bar first: *beginner* (you write the code, with hints),
 
 | Tab | Do | Result |
 |---|---|---|
+| **Overview** | See the agent tools on this machine (**Launch ↗**, **Stop ■**, **Rescan ↻**, **Hub**) and the recommended ones (**Install ⤓** after you approve the exact command) | what is installed and running |
+| **Research** | Create a knowledge domain and its topics, pick where the model runs, launch a research tool, **Copy prompt** for the research brief | `~/knowledge/<domain>/topics/<topic>/notes.md`, `sources.json` |
+| **Learn** | Track each topic, copy the explainer prompt for the right skill, build a small project test first, copy the publish steps, **Copy command** to install an explainer skill | `explainer.html` per topic, a site at `/<domain>/` |
 | **Architect** | Describe what you are building, **Generate spec**, edit, chat, **Review with Plannotator** | `docs/*.md` |
 | **Map** | **Generate blueprint**; drag to pan, ⌘/Ctrl+scroll to zoom, click a card | `floorplan/plan.json` |
 | **Explorer** | Edit a file, **▶ Run** (Go, Python, JavaScript), ask *Will this work?* | output and advice |
@@ -41,27 +44,48 @@ Set **Skill** in the top bar first: *beginner* (you write the code, with hints),
 | **Telemetry** | Calls, tokens, time, errors and cost by feature and model | what it cost |
 | **Evals** | Eval runs, proposed improvements, signals from daily use | whether the harness is improving |
 | **Quality** | **Propose tests** from `docs/` before the code, **Run tests** as you build | proposed tests and what each proves; passed, failed and coverage per run |
+| **Settings** | Paste a model API key, **Test key**, **Save & use**; **Re-test all** | keys in `.harness/llm.json` |
+
+Every button names its action with an icon after the text. Every **Copy** button confirms with a small pill in the bottom corner.
 
 Type `@` in the Architect, Map and Explorer boxes to attach a file or folder; the model then answers from those files. Hidden files, `.env`, keys and `node_modules` are never read. Cost: add `usd_per_mtok_in` and `usd_per_mtok_out` to `.harness/llm.json`; the budget is `budgets.per_feature_usd` in `harness.json`.
 
 ## Hub: every tool on this machine
 
-`harness hub` serves one read-only page at http://127.0.0.1:4390 showing the agent tools installed on this machine (state, approximate memory, models, where prompts go) and your harness projects. It starts and stops nothing.
+The Overview tab and the **Hub** page (the Hub button, or `/hub/` on the harness address; `harness hub` serves it alone on :4390) show the same list: the agent tools on this machine (state, approximate memory, models, where prompts go), your harness projects, and recommended tools that are not installed yet.
 
 The harness ships with a list of known agent tools ([catalog.json](internal/hub/catalog.json)) and checks for each one every time the page refreshes, so nothing needs configuring. Each tool shows one of:
 
 - **running** (green): it answers on its address or has processes running.
 - **ready** (green): installed and launchable, not running.
 - **found, can't launch** (orange): it left files behind (for example `~/.gemini`) but there is no command to run.
-- not installed: hidden, with a count in the summary.
+- not installed: hidden with a count, or listed under **Recommended tools** if it helps the learning or software-factory workflows.
+
+**Launch ↗** starts a tool's `start` command or opens its app (editors open on the project folder); **Stop ■** stops only what the hub started, and everything it started stops with the harness. **Install ⤓** shows the exact command first and runs only that command after you approve it (brew, or npm and pipx at a pinned version; macOS and Linux). Requests need the page's per-run token and the same origin.
 
 `harness hub scan` prints the same check in the terminal, including the hidden tools.
 
-To add a tool or change a built-in one, put an entry in `~/.config/harness/hub.json` (optional; see [hub.example.json](hub.example.json)). An entry with a known `id` changes only the fields it sets. A new tool needs an `id`, a `role` and a `detect` block (`bins` are command names, `paths` are fixed executables, `traces` are folders left behind); `health` (a local web address) or `process` (command-line fragments) says how to tell it is running.
+To add a tool or change a built-in one, put an entry in `~/.config/harness/hub.json` (optional; see [hub.example.json](hub.example.json)). An entry with a known `id` changes only the fields it sets. A new tool needs an `id`, a `role` and a `detect` block (`bins` are command names, `paths` are fixed executables, `apps` are macOS app bundles, `dirs` are folders that must exist, `traces` are folders left behind); `health` (a local web address) or `process` (command-line fragments) says how to tell it is running.
+
+### Keeping pinned installs current
+
+Installs never follow upstream on their own: each explainer skill is pinned to the commit that was reviewed, the skills CLI to one release (`skills@1.12.2`), and npm and pipx tools to one version. Homebrew tools are not pinned (`brew upgrade` moves them).
+
+```sh
+harness hub updates          # pinned vs upstream for every skill, npm tool and the skills CLI; changes nothing
+harness hub updates --json
+```
+
+For each one that moved, it prints a link to the diff (the GitHub compare page for a skill, the npm versions page for a package). Read it, then move the pin:
+
+- for yourself, in `~/.config/harness/hub.json`: `{"id": "anatomy", "install": {"manager": "skill", "package": "wheresryan22/anatomy", "version": "<new 40-character commit>"}}`
+- for everyone, in `internal/hub/catalog.json`, in a pull request that says what the diff changed. Update `guides/skills-review.md` with it.
+
+The new pin shows up in the Learn tab's Copy command at once. Re-run the copied command to install the newer commit. A skill moves only when you move its pin.
 
 ## Research and Learn
 
-The **Research** and **Learn** tabs run the learning workflow for one knowledge domain at a time: create a domain, add topics, research with the model route that fits, turn the notes into an offline HTML explainer with an agent skill, build a small project to get intuition, and publish the finished pages. Start with [guides/learning-workflow.md](guides/learning-workflow.md). The explainer skills are reviewed in [guides/skills-review.md](guides/skills-review.md) and installed from the Learn tab, each at a fixed commit and only after you approve the commands.
+The **Research** and **Learn** tabs run the learning workflow for one knowledge domain at a time: create a domain, add topics, research with the model route that fits, turn the notes into an offline HTML explainer with an agent skill, build a small project to get intuition, and publish the finished pages. Start with [guides/learning-workflow.md](guides/learning-workflow.md). Domains live in `~/knowledge/<domain>` (set `HARNESS_KNOWLEDGE` to move them). Paths are shown from your home folder, so prompts and commands read the same on any machine. Each domain is a private GitHub repository published by its own Vercel project. The explainer skills are reviewed in [guides/skills-review.md](guides/skills-review.md): copy a skill's one-line install command from the Learn tab and run it in a terminal.
 
 ## Project standards: scope, rules and gates
 
@@ -167,7 +191,7 @@ Run from the project folder (`init` and `projects` work anywhere).
 | `harness init [folder] [--port N]` | set up a project |
 | `harness setup [--scope --outcomes --gate id=cmd --store URL --project NAME]` | scope, rules, gates, store |
 | `harness up [--profile core\|observe\|security] [--level …] [--goal "…"]` | start it |
-| `harness hub [--config path]` | read-only page of this machine's tools and projects |
+| `harness hub [--config path]` / `hub scan` / `hub updates [--json]` | this machine's tools and projects / the same check in the terminal / pinned installs vs upstream |
 | `harness down` / `status` / `projects` / `doctor` | stop, state, list projects, check tools |
 | `harness level <beginner\|intermediate\|advanced>` | change level (restart to apply) |
 | `harness gate run [--fresh] [id…]` / `list` / `propose` / `approve` | the gates (see above) |
