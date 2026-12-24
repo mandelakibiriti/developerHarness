@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -174,7 +175,7 @@ func TestTelemetryCountsTokensPerSession(t *testing.T) {
 	if strings.Contains(string(b), x.Key) {
 		t.Error("the telemetry key is in the page's view")
 	}
-	if fi, err := os.Stat(s.path); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(s.path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Errorf("sessions.json mode: %v %v", fi.Mode(), err)
 	}
 }
