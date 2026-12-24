@@ -91,6 +91,18 @@ The skills CLI's own pin (`SkillsCLI` in `internal/hub/install.go`) moves with a
 
 A skill's command installs it for every coding agent the hub finds installed: `-a` lists them by the skills CLI's names (`claude-code`, `codex`, `opencode`, `gemini-cli`, `goose`, `cursor`, `hermes-agent`), and Claude Code when none is found. An agent that only left files behind does not count. The skills CLI puts each skill where that agent reads skills (`~/.claude/skills/` for Claude Code, `~/.agents/skills/` for Codex, OpenCode and others). The Learn tab treats a skill as installed if either folder has it. The Homebrew, npm and pipx commands are ordinary shell commands and work the same whichever agent or terminal runs them.
 
+## Agent sessions in the top bar
+
+**New session** in the top bar starts a coding agent on a task, in its own tmux session in the project folder. The dialog asks, in order:
+
+1. **Run with:** Claude Code or OpenCode on their own sign-in (and Codex, Gemini CLI or Goose if installed), an API key saved in **Settings**, or a model server on this machine (Ollama, LM Studio or llama.cpp). An Anthropic key runs in Claude Code; any other key, and local models, run in OpenCode as an OpenAI-compatible provider.
+2. **Model:** the models that choice offers: Claude Code's aliases, `opencode models`, the provider's own list for a key (the model picked in Settings first), or the local server's list.
+3. **Task**, then 4. **Chip label** (optional).
+
+tmux runs `harness session-exec <file>`, which reads a launch file only you can read, deletes it, and starts the agent: keys and the task never appear on a command line. A chosen OpenCode model runs in OpenCode's minimal screen (`opencode mini`), because its full screen starts on the model used last. Each session gets a chip: a green dot while it is working, amber when quiet, grey once it has ended, and its tokens so far. Click a chip to open the session in Terminal, copy its `tmux attach` command, stop it, or remove it once ended. tmux is required (`brew install tmux`).
+
+Claude Code sessions report their tokens and cost to the harness over OpenTelemetry (`/otel/v1/metrics`); each session has its own key, and an export without it is refused. Other agents show their state only. The list is kept in `.harness/sessions.json` (readable by you only), and only pointers live there: each agent keeps its own conversation. An agent that asks something at start, such as Claude Code's folder trust question, waits until you open the session and answer.
+
 ## Research and Learn
 
 The **Research** and **Learn** tabs run the learning workflow for one knowledge domain at a time: create a domain, add topics, research with the model route that fits, turn the notes into an offline HTML explainer with an agent skill, build a small project to get intuition, and publish the finished pages. Start with [guides/learning-workflow.md](guides/learning-workflow.md). Domains live in `~/knowledge/<domain>` (set `HARNESS_KNOWLEDGE` to move them). Paths are shown from your home folder, so prompts and commands read the same on any machine. Each domain is a private GitHub repository published by its own Vercel project. The explainer skills are reviewed in [guides/skills-review.md](guides/skills-review.md): copy a skill's one-line install command from the Learn tab and run it in a terminal.

@@ -12,6 +12,8 @@
     install: ["M12 4v11", "M7 11l5 5 5-5", "M5 20h14"],
     copy: ["M9 9h10v10H9z", "M5 15V5h10"],
     updates: ["M12 3v12", "M7 10l5 5 5-5", "M20 21H4"],
+    newSession: ["M12 5v14", "M5 12h14"],
+    start: ["M7 4l12 8-12 8z"],
     refresh: ["M20 11a8 8 0 0 0-14.9-3", "M4 4v4h4", "M4 13a8 8 0 0 0 14.9 3", "M20 20v-4h-4"],
     reset: ["M3 12a9 9 0 1 0 3-6.7", "M3 4v5h5"],
     run: ["M7 5v14l12-7z"],
@@ -54,6 +56,8 @@
     test: "Test",
     send: "Send",
     updates: "Check for updates",
+    newSession: "New session",
+    start: "Start",
   };
 
   function icon(name) {
