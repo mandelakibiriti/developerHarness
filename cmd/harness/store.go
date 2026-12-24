@@ -90,13 +90,13 @@ func storeDelete(ctx context.Context, cfg *config.Config, project string) {
 	if !isTerminal() {
 		fatal(fmt.Errorf("deleting a project is a human decision: run this yourself in a terminal"))
 	}
-	fmt.Printf("This permanently removes %s's rules, gates, verdicts and runs from %s, and blocks it from publishing until `harness store allow`.\n", project, cfg.Store.URL)
+	fmt.Printf("This permanently removes %s's rules, gates, verdicts, runs and agent sessions from %s, and blocks it from publishing until `harness store allow`.\n", project, cfg.Store.URL)
 	if ask(bufio.NewReader(os.Stdin), "Type the project name to confirm:") != project {
 		fatal(fmt.Errorf("not confirmed"))
 	}
 	r, err := storesync.Delete(ctx, cfg, project)
 	fatal(err)
-	fmt.Printf("deleted %s: %d revisions, %d verdicts, %d runs\n", project, r.Revisions, r.Verdicts, r.Runs)
+	fmt.Printf("deleted %s: %d revisions, %d verdicts, %d runs, %d sessions\n", project, r.Revisions, r.Verdicts, r.Runs, r.Sessions)
 }
 
 func storeStatus(root string, cfg *config.Config) string {

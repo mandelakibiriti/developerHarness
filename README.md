@@ -178,7 +178,7 @@ Results appear in the **Evals** tab.
 
 ## The standards store (optional)
 
-`harness-store` keeps standards, gate history and judged eval runs from all your projects: a protobuf API (gRPC, gRPC-Web or JSON, [proto/store/v1/store.proto](proto/store/v1/store.proto)) and an HTML view. Without a `store` in `harness.json`, nothing leaves your machine. Only approved gates, rule packs, verdict names/results/seconds and judged scores are sent; never source, output, paths or error text. Sync runs in the background and never delays a gate.
+`harness-store` keeps standards, gate history and judged eval runs from all your projects: a protobuf API (gRPC, gRPC-Web or JSON, [proto/store/v1/store.proto](proto/store/v1/store.proto)) and an HTML view. Without a `store` in `harness.json`, nothing leaves your machine. Only approved gates, rule packs, verdict names/results/seconds, judged scores and agent session totals are sent; never source, output, paths or error text. Sync runs in the background and never delays a gate.
 
 **Run it**
 ```sh
@@ -188,7 +188,7 @@ docker run -d -p 127.0.0.1:8080:8080 -v harness-store:/data -e HARNESS_STORE_TOK
 ```
 Set `HARNESS_STORE_DB` (or `POSTGRES_URL` / `DATABASE_URL`) to a `postgres://` URL to use Postgres. The browser login is any user name with the token as the password. One token, no roles. The client refuses plain `http://` except to localhost.
 
-**Vercel** ([api/index.go](api/index.go), [vercel.json](vercel.json)): import the repo, set Deployment Protection to *Disabled* (the store has its own token), add a Neon Postgres from Storage (sets `POSTGRES_URL`), add `HARNESS_STORE_TOKEN` (24+ characters), deploy. To give previews their own database, connect a second Neon database to Preview only and the first to Production only, each with its own prefix (for example `PROD_HARNESS_` and `PREVIEW_HARNESS_`), and add a Preview-only `HARNESS_STORE_TOKEN`: the store uses the one `*_POSTGRES_URL` its environment sees, and refuses to guess if it sees more than one. Check `https://<app>.vercel.app/healthz`. Verified end to end with two projects posting to a Vercel and Neon deployment.
+**Vercel** ([api/index.go](api/index.go), [vercel.json](vercel.json)): import the repo, set Deployment Protection to *Disabled* (the store has its own token), add a Neon Postgres from Storage (sets `POSTGRES_URL`), add `HARNESS_STORE_TOKEN` (24+ characters), deploy. To give previews their own database, connect a second Neon database to Preview only and the first to Production only, each with its own prefix (for example `PROD_HARNESS_` and `PREVIEW_HARNESS_`), and add a Preview-only `HARNESS_STORE_TOKEN`: the store uses the one `*_POSTGRES_URL` its environment sees, and refuses to guess if it sees more than one. Previews behind Vercel's Deployment Protection redirect to a login page; to sync to one, create a *Protection Bypass for Automation* secret in the project's Deployment Protection settings and set it as `HARNESS_STORE_BYPASS` next to `HARNESS_STORE_TOKEN`. The client sends it as `x-vercel-protection-bypass` and, as with the token, never follows a redirect. Check `https://<app>.vercel.app/healthz`. Verified end to end with two projects posting to a Vercel and Neon deployment.
 
 **Use it**
 ```sh
@@ -200,7 +200,9 @@ harness improve report --pooled --base V --cand V  # judged across all projects
 harness store delete --project NAME              # a person at a terminal; type the name to confirm
 harness store allow  --project NAME              # let a deleted project publish again
 ```
-Pooled evidence needs a version in at least 5 runs in at least 2 projects; a candidate is proposable at mean score +1.0, pass rate not lower and no more than 10% slower. A version id hashes the whole compiled context, so only projects with identical context files compare. Delete removes a project's gates, rules, verdicts and runs and leaves a tombstone so a stale copy cannot repost; there is no delete button on the web view. Direct API: `POST /store.v1.StandardsService/{GetStandards,DeleteProject,…}` with `Authorization: Bearer $HARNESS_STORE_TOKEN`. Regenerate the API code with `buf generate`.
+**Agent sessions:** each sync also sends the top-bar sessions in `.harness/sessions.json`: agent, what it ran with, model, start and end, tokens (input, output, cache), cost, and the gate checks that ran in the project while it was open (evals, passed). The task, the chip label and the telemetry key stay on your machine. A session is sent again while it runs, and the store keeps the latest copy. The store's home page opens with the command center: sessions and tokens today, the last 30 days, a row per day and the newest sessions; each project page shows its own. `ListSessions` returns the same as JSON.
+
+Pooled evidence needs a version in at least 5 runs in at least 2 projects; a candidate is proposable at mean score +1.0, pass rate not lower and no more than 10% slower. A version id hashes the whole compiled context, so only projects with identical context files compare. Delete removes a project's gates, rules, verdicts, runs and agent sessions and leaves a tombstone so a stale copy cannot repost; there is no delete button on the web view. Direct API: `POST /store.v1.StandardsService/{GetStandards,DeleteProject,…}` with `Authorization: Bearer $HARNESS_STORE_TOKEN`. Regenerate the API code with `go run github.com/bufbuild/buf/cmd/buf@v1.76.0 generate`.
 
 ## Command reference
 

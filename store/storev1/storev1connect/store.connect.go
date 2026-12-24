@@ -63,6 +63,12 @@ const (
 	// StandardsServiceAllowProjectProcedure is the fully-qualified name of the StandardsService's
 	// AllowProject RPC.
 	StandardsServiceAllowProjectProcedure = "/store.v1.StandardsService/AllowProject"
+	// StandardsServiceRecordSessionsProcedure is the fully-qualified name of the StandardsService's
+	// RecordSessions RPC.
+	StandardsServiceRecordSessionsProcedure = "/store.v1.StandardsService/RecordSessions"
+	// StandardsServiceListSessionsProcedure is the fully-qualified name of the StandardsService's
+	// ListSessions RPC.
+	StandardsServiceListSessionsProcedure = "/store.v1.StandardsService/ListSessions"
 )
 
 // StandardsServiceClient is a client for the store.v1.StandardsService service.
@@ -86,6 +92,9 @@ type StandardsServiceClient interface {
 	// so a client that still syncs cannot quietly bring it back.
 	DeleteProject(context.Context, *connect.Request[storev1.DeleteProjectRequest]) (*connect.Response[storev1.DeleteProjectResponse], error)
 	AllowProject(context.Context, *connect.Request[storev1.AllowProjectRequest]) (*connect.Response[storev1.AllowProjectResponse], error)
+	// Agent sessions the local harness started: tokens and evals, no content.
+	RecordSessions(context.Context, *connect.Request[storev1.RecordSessionsRequest]) (*connect.Response[storev1.RecordSessionsResponse], error)
+	ListSessions(context.Context, *connect.Request[storev1.ListSessionsRequest]) (*connect.Response[storev1.ListSessionsResponse], error)
 }
 
 // NewStandardsServiceClient constructs a client for the store.v1.StandardsService service. By
@@ -153,6 +162,18 @@ func NewStandardsServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(standardsServiceMethods.ByName("AllowProject")),
 			connect.WithClientOptions(opts...),
 		),
+		recordSessions: connect.NewClient[storev1.RecordSessionsRequest, storev1.RecordSessionsResponse](
+			httpClient,
+			baseURL+StandardsServiceRecordSessionsProcedure,
+			connect.WithSchema(standardsServiceMethods.ByName("RecordSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		listSessions: connect.NewClient[storev1.ListSessionsRequest, storev1.ListSessionsResponse](
+			httpClient,
+			baseURL+StandardsServiceListSessionsProcedure,
+			connect.WithSchema(standardsServiceMethods.ByName("ListSessions")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -167,6 +188,8 @@ type standardsServiceClient struct {
 	getInsights    *connect.Client[storev1.GetInsightsRequest, storev1.GetInsightsResponse]
 	deleteProject  *connect.Client[storev1.DeleteProjectRequest, storev1.DeleteProjectResponse]
 	allowProject   *connect.Client[storev1.AllowProjectRequest, storev1.AllowProjectResponse]
+	recordSessions *connect.Client[storev1.RecordSessionsRequest, storev1.RecordSessionsResponse]
+	listSessions   *connect.Client[storev1.ListSessionsRequest, storev1.ListSessionsResponse]
 }
 
 // Publish calls store.v1.StandardsService.Publish.
@@ -214,6 +237,16 @@ func (c *standardsServiceClient) AllowProject(ctx context.Context, req *connect.
 	return c.allowProject.CallUnary(ctx, req)
 }
 
+// RecordSessions calls store.v1.StandardsService.RecordSessions.
+func (c *standardsServiceClient) RecordSessions(ctx context.Context, req *connect.Request[storev1.RecordSessionsRequest]) (*connect.Response[storev1.RecordSessionsResponse], error) {
+	return c.recordSessions.CallUnary(ctx, req)
+}
+
+// ListSessions calls store.v1.StandardsService.ListSessions.
+func (c *standardsServiceClient) ListSessions(ctx context.Context, req *connect.Request[storev1.ListSessionsRequest]) (*connect.Response[storev1.ListSessionsResponse], error) {
+	return c.listSessions.CallUnary(ctx, req)
+}
+
 // StandardsServiceHandler is an implementation of the store.v1.StandardsService service.
 type StandardsServiceHandler interface {
 	// Publish records a project's standards as a new revision, or returns the
@@ -235,6 +268,9 @@ type StandardsServiceHandler interface {
 	// so a client that still syncs cannot quietly bring it back.
 	DeleteProject(context.Context, *connect.Request[storev1.DeleteProjectRequest]) (*connect.Response[storev1.DeleteProjectResponse], error)
 	AllowProject(context.Context, *connect.Request[storev1.AllowProjectRequest]) (*connect.Response[storev1.AllowProjectResponse], error)
+	// Agent sessions the local harness started: tokens and evals, no content.
+	RecordSessions(context.Context, *connect.Request[storev1.RecordSessionsRequest]) (*connect.Response[storev1.RecordSessionsResponse], error)
+	ListSessions(context.Context, *connect.Request[storev1.ListSessionsRequest]) (*connect.Response[storev1.ListSessionsResponse], error)
 }
 
 // NewStandardsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -298,6 +334,18 @@ func NewStandardsServiceHandler(svc StandardsServiceHandler, opts ...connect.Han
 		connect.WithSchema(standardsServiceMethods.ByName("AllowProject")),
 		connect.WithHandlerOptions(opts...),
 	)
+	standardsServiceRecordSessionsHandler := connect.NewUnaryHandler(
+		StandardsServiceRecordSessionsProcedure,
+		svc.RecordSessions,
+		connect.WithSchema(standardsServiceMethods.ByName("RecordSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	standardsServiceListSessionsHandler := connect.NewUnaryHandler(
+		StandardsServiceListSessionsProcedure,
+		svc.ListSessions,
+		connect.WithSchema(standardsServiceMethods.ByName("ListSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/store.v1.StandardsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case StandardsServicePublishProcedure:
@@ -318,6 +366,10 @@ func NewStandardsServiceHandler(svc StandardsServiceHandler, opts ...connect.Han
 			standardsServiceDeleteProjectHandler.ServeHTTP(w, r)
 		case StandardsServiceAllowProjectProcedure:
 			standardsServiceAllowProjectHandler.ServeHTTP(w, r)
+		case StandardsServiceRecordSessionsProcedure:
+			standardsServiceRecordSessionsHandler.ServeHTTP(w, r)
+		case StandardsServiceListSessionsProcedure:
+			standardsServiceListSessionsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -361,4 +413,12 @@ func (UnimplementedStandardsServiceHandler) DeleteProject(context.Context, *conn
 
 func (UnimplementedStandardsServiceHandler) AllowProject(context.Context, *connect.Request[storev1.AllowProjectRequest]) (*connect.Response[storev1.AllowProjectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.AllowProject is not implemented"))
+}
+
+func (UnimplementedStandardsServiceHandler) RecordSessions(context.Context, *connect.Request[storev1.RecordSessionsRequest]) (*connect.Response[storev1.RecordSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.RecordSessions is not implemented"))
+}
+
+func (UnimplementedStandardsServiceHandler) ListSessions(context.Context, *connect.Request[storev1.ListSessionsRequest]) (*connect.Response[storev1.ListSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("store.v1.StandardsService.ListSessions is not implemented"))
 }

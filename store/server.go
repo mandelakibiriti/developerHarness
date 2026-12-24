@@ -40,7 +40,7 @@ func ValidName(s string) bool { return nameRe.MatchString(s) }
 //go:embed view
 var viewFS embed.FS
 
-var page = template.Must(template.New("page.html").ParseFS(viewFS, "view/page.html"))
+var page = template.Must(template.New("page.html").Funcs(viewFuncs).ParseFS(viewFS, "view/page.html"))
 
 // Server is the API and the HTML view.
 type Server struct {
@@ -257,7 +257,7 @@ func (s *Server) DeleteProject(ctx context.Context, r *connect.Request[pb.Delete
 	if err != nil {
 		return nil, rpcErr(err)
 	}
-	log.Printf("store: deleted project %q (%d revisions, %d verdicts, %d runs)", r.Msg.Project, out.Revisions, out.Verdicts, out.Runs)
+	log.Printf("store: deleted project %q (%d revisions, %d verdicts, %d runs, %d sessions)", r.Msg.Project, out.Revisions, out.Verdicts, out.Runs, out.Sessions)
 	return connect.NewResponse(out), nil
 }
 
@@ -287,6 +287,7 @@ type view struct {
 	Gates    []viewGate
 	Rules    []*pb.Item
 	Verdicts []*pb.Verdict
+	Sessions *sessionPage
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -316,7 +317,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	render(w, view{Projects: ps, Insights: ins})
+	sp, err := s.db.sessionPage(r.Context(), "")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	render(w, view{Projects: ps, Insights: ins, Sessions: sp})
 }
 
 func (s *Server) project(w http.ResponseWriter, r *http.Request) {
@@ -345,6 +351,10 @@ func (s *Server) project(w http.ResponseWriter, r *http.Request) {
 		v.Gates = append(v.Gates, viewGate{d, stats[it.Id]})
 	}
 	if v.Verdicts, err = s.db.verdicts(ctx, name, "", 50); err != nil {
+		fail(w, err)
+		return
+	}
+	if v.Sessions, err = s.db.sessionPage(ctx, name); err != nil {
 		fail(w, err)
 		return
 	}

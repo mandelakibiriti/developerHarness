@@ -108,10 +108,21 @@ ARTEX runs only in the harness's `security` profile, after `harness scope --conf
   - that stored planner data is ciphertext.
 - **Results:** findings become tests, so a fix stays fixed.
 
+## Preview deployments share the production database
+
+Checked 2026-12-25 in the Vercel project's environment variables: `POSTGRES_URL`, `DATABASE_URL` and the other Neon variables apply to **Production and Preview**, and `HARNESS_STORE_TOKEN` to Production only. So a preview deployment talks to the production database (the store creates any missing table on its first request), and it has no token, so it cannot start at all. Before any store change is tested on a preview:
+
+1. In Neon, create a branch of the production database for previews (or turn on the Vercel integration's "create a branch for each preview deployment").
+2. In Vercel, change the database variables to Production only, and add Preview-only `POSTGRES_URL` (and `DATABASE_URL`) pointing at the preview branch.
+3. Add a Preview-only `HARNESS_STORE_TOKEN` with a different value from production's (`openssl rand -hex 24`).
+4. Redeploy a preview and check `/healthz`.
+
+Those are account and secret settings, so a person makes them.
+
 ## Order of work
 
 1. **Sessions and tokens, locally (done):** the OpenTelemetry receiver, the session registry and top-bar chips. No remote change.
-2. **Remote sessions and tokens:** store schema and RPCs, and the command center views. Needs a decision on schema.
+2. **Remote sessions and tokens (built, waiting on a preview database):** the `agent_sessions` table, `RecordSessions` and `ListSessions`, sending on `harness store sync`, and the command-center section on the store's pages. Tested on SQLite, on Postgres 19 locally, and end to end with a real Claude Code session synced to a local store. See "Preview deployments share the production database" below.
 3. **Accounts:** passkeys, invites, admin, per-device tokens, audit log. Needs decisions on auth and secrets.
 4. **Encrypted planner:** day, week, month and year views, encrypted end to end (decided).
 5. **ARTEX on a preview deployment**, fixes, then production.

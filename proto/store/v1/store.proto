@@ -27,6 +27,9 @@ service StandardsService {
   // so a client that still syncs cannot quietly bring it back.
   rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
   rpc AllowProject(AllowProjectRequest) returns (AllowProjectResponse);
+  // Agent sessions the local harness started: tokens and evals, no content.
+  rpc RecordSessions(RecordSessionsRequest) returns (RecordSessionsResponse);
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
 }
 
 enum Kind {
@@ -147,9 +150,58 @@ message DeleteProjectResponse {
   int32 revisions = 1;
   int32 verdicts = 2;
   int32 runs = 3;
+  int32 sessions = 4;
 }
 
 message AllowProjectRequest {
   string project = 1;
 }
 message AllowProjectResponse {}
+
+// AgentSession is one agent session started from the local harness's top bar.
+// It carries no task text, chip label or conversation: only what ran, when,
+// what it spent and how its evals went. A session is sent again as it grows;
+// the store keeps the latest copy.
+message AgentSession {
+  string id = 1;         // the harness's session id, unique within a project
+  string agent = 2;      // claude, opencode, codex, gemini or goose
+  string via = 3;        // what it ran with: the agent's own sign-in, a provider key or a local server
+  string model = 4;      // empty: the agent's default
+  string started_at = 5; // RFC 3339
+  string ended_at = 6;   // RFC 3339; empty while it runs
+  int64 tokens_in = 7;
+  int64 tokens_out = 8;
+  int64 cache_read = 9;
+  int64 cache_write = 10;
+  double cost_usd = 11;
+  bool tokens_reported = 12; // false: this agent does not report tokens
+  int32 evals = 13;          // gate checks that ran in the project during the session
+  int32 evals_passed = 14;
+}
+message RecordSessionsRequest {
+  string project = 1;
+  repeated AgentSession sessions = 2;
+}
+message RecordSessionsResponse {
+  int32 saved = 1; // added or updated
+}
+message ListSessionsRequest {
+  string project = 1; // empty = every project
+  int32 days = 2;     // how far back, by start day; default 30, max 366
+}
+message ProjectSession {
+  string project = 1;
+  AgentSession session = 2;
+}
+message SessionDay {
+  string day = 1; // YYYY-MM-DD, UTC
+  int32 sessions = 2;
+  int64 tokens = 3; // input, output and cache
+  double cost_usd = 4;
+  int32 evals = 5;
+  int32 evals_passed = 6;
+}
+message ListSessionsResponse {
+  repeated ProjectSession sessions = 1; // newest first, at most 500
+  repeated SessionDay days = 2;         // newest first
+}
