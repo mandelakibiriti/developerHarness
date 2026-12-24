@@ -154,6 +154,9 @@ func TestUpdateCheckIsStoredAndShownOnEachTool(t *testing.T) {
 	if len(r.Tools) != 1 || r.Tools[0].Update != nil {
 		t.Errorf("a current tool shows an update: %+v", r.Tools)
 	}
+	if len(r.SkillAgents) == 0 {
+		t.Error("the hub does not say which agents a skill command installs for")
+	}
 	if r.UpdateCheck.Available != 1 || r.UpdateCheck.Updates != nil {
 		t.Errorf("summary: %+v", r.UpdateCheck)
 	}

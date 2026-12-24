@@ -37,6 +37,9 @@ type response struct {
 	// UpdateCheck is when updates were last checked and how many were found;
 	// each tool's own update is in its Update field.
 	UpdateCheck UpdateReport `json:"update_check"`
+	// SkillAgents are the coding agents a skill command installs for: the
+	// ones installed on this machine, worked out on every request.
+	SkillAgents []string `json:"skill_agents"`
 	Error       string       `json:"error,omitempty"`
 }
 
@@ -69,6 +72,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 			}
 			sortStatuses(all)
 			agents := skillAgents(c.Tools, sys.dirs)
+			resp.SkillAgents = agents
 			ups := l.upd.byID()
 			for i := range all {
 				if u, ok := ups[all[i].ID]; ok {

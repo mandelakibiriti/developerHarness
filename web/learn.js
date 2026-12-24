@@ -338,7 +338,13 @@
       list.append(row);
     }
     if (!list.children.length) list.append(msg("No skills in the catalog."));
-    return card("Explainer skills", n("p", "hint", "Each makes a page you can open offline. Copy a skill's install command and run it in a terminal. It uses the skills CLI (pinned to 1.12.2, telemetry off) to install the skill at the exact commit that was reviewed, into ~/.claude/skills. Then reopen this tab."), list);
+    const names = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", "gemini-cli": "Gemini CLI",
+      goose: "Goose", cursor: "Cursor", "hermes-agent": "Hermes" };
+    const agents = (S.hub.skill_agents || ["claude-code"]).map((a) => names[a] || a);
+    return card("Explainer skills",
+      n("p", "hint", "Each makes a page you can open offline. Copy a skill's install command and run it in a terminal: the skills CLI (pinned to 1.12.2, telemetry off) installs the skill at the exact commit that was reviewed. Then reopen this tab."),
+      n("p", "hint", "The commands install for the coding agents on this machine: " + agents.join(", ") + ". Install another agent and reopen this tab, and the commands include it."),
+      list);
   }
 
   window.Learn = { showResearch, showLearn };
