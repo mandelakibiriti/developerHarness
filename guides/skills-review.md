@@ -42,6 +42,9 @@ The CLI is code from npm that runs with your permissions; it was chosen over a p
 
 ## Not recommended
 
+These three are no longer listed in the Learn tab. tinycharts and forma were considered for the remote command center; see [command-center-plan.md](command-center-plan.md).
+
+
 - **tinycharts**: the licence forbids commercial use and the README calls it a fan-made clone of another person's design. SeeCode covers state diagrams.
 - **animation-skills**: makes video, not a page, and its audio step spends money.
 - **forma**: a Rust program, not a skill, and GPL-3.0. Only worth it for a geometry craft.
