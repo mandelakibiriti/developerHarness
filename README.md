@@ -188,7 +188,7 @@ docker run -d -p 127.0.0.1:8080:8080 -v harness-store:/data -e HARNESS_STORE_TOK
 ```
 Set `HARNESS_STORE_DB` (or `POSTGRES_URL` / `DATABASE_URL`) to a `postgres://` URL to use Postgres. The browser login is any user name with the token as the password. One token, no roles. The client refuses plain `http://` except to localhost.
 
-**Vercel** ([api/index.go](api/index.go), [vercel.json](vercel.json)): import the repo, set Deployment Protection to *Disabled* (the store has its own token), add a Neon Postgres from Storage (sets `POSTGRES_URL`), add `HARNESS_STORE_TOKEN` (24+ characters), deploy. Check `https://<app>.vercel.app/healthz`. Verified end to end with two projects posting to a Vercel and Neon deployment.
+**Vercel** ([api/index.go](api/index.go), [vercel.json](vercel.json)): import the repo, set Deployment Protection to *Disabled* (the store has its own token), add a Neon Postgres from Storage (sets `POSTGRES_URL`), add `HARNESS_STORE_TOKEN` (24+ characters), deploy. To give previews their own database, connect a second Neon database to Preview only and the first to Production only, each with its own prefix (for example `PROD_HARNESS_` and `PREVIEW_HARNESS_`), and add a Preview-only `HARNESS_STORE_TOKEN`: the store uses the one `*_POSTGRES_URL` its environment sees, and refuses to guess if it sees more than one. Check `https://<app>.vercel.app/healthz`. Verified end to end with two projects posting to a Vercel and Neon deployment.
 
 **Use it**
 ```sh
