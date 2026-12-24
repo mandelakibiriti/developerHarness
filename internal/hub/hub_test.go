@@ -306,7 +306,7 @@ func TestStartAndStopOnlyWhatTheHubStarted(t *testing.T) {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
 	var s ToolStatus
-	for i := 0; i < 50; i++ {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); { // long enough for a loaded -race run
 		if s = state("svc"); s.State == Running {
 			break
 		}
@@ -448,7 +448,7 @@ func TestInstallRunsOnlyTheApprovedCommand(t *testing.T) {
 		t.Fatalf("approved install: %d", c)
 	}
 	var j InstallJob
-	for i := 0; i < 50; i++ {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); { // long enough for a loaded -race run
 		_ = json.Unmarshal(do("GET", "/api/install?id=new", "", "", "").Body.Bytes(), &j)
 		if j.State != "running" {
 			break
@@ -545,7 +545,7 @@ func TestSkillInstallRunsThePinnedCommandAndSkillsAreListedApart(t *testing.T) {
 		t.Fatalf("install: %d %s", rec.Code, rec.Body.String())
 	}
 	var j InstallJob
-	for i := 0; i < 50; i++ {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); { // long enough for a loaded -race run
 		_ = json.Unmarshal(call("GET", "/api/install?id=sk", "").Body.Bytes(), &j)
 		if j.State != "running" {
 			break
