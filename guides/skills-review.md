@@ -25,9 +25,18 @@ These eight third-party skills were reviewed on 2026-12-22 to decide which the h
 
 ## How a skill is installed
 
-The Install button shows four commands and runs them only after you approve: make the folders, clone the repository without checking it out, check out one exact commit, and link the skill folder into ~/.claude/skills/<name>. The commit is fixed in the catalog, so a later change upstream cannot reach you. To update, change the pin after reading the diff.
+Each skill's Copy command in the Learn tab is one line, for example:
 
-Not tested: whether Claude Code follows a symlinked skill folder. If it does not, copy the folder instead.
+```
+env DISABLE_TELEMETRY=1 npx -y skills@1.12.2 add wheresryan22/anatomy@1482e8469b0a9e0d8cc18ea2740a01423d29ae80 --skill anatomy -g -a claude-code -y
+```
+
+- **skills@1.12.2** is the skills CLI from Vercel Labs (MIT), pinned so a new release cannot change what runs. It needs Node 22.20 or newer.
+- **owner/repo@<40-character commit>** installs the exact commit that was reviewed. A later change upstream cannot reach you; to update, change the pin in the catalog after reading the diff.
+- **DISABLE_TELEMETRY=1** turns off the CLI's anonymous usage telemetry and its security-audit requests.
+- **-g -a claude-code** installs user-wide for Claude Code, into ~/.claude/skills/<name>, where the Learn tab looks. Add more agents to -a (for example codex) to install for them too.
+
+The CLI is code from npm that runs with your permissions; it was chosen over a plain git clone because it pins the same way, supports many agents and keeps the command short. Its own source has not been reviewed here.
 
 ## Not recommended
 

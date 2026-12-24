@@ -21,23 +21,21 @@ type Install struct {
 	Manager string `json:"manager"` // brew, npm, pipx or skill
 	Package string `json:"package"` // for skill: owner/repo on GitHub
 	Version string `json:"version,omitempty"`
-	Subdir  string `json:"subdir,omitempty"` // skill only: folder in the repo that holds SKILL.md
 }
 
 var (
-	pkgRE    = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
-	verRE    = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]*$`)
-	repoRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
-	shaRE    = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	subdirRE = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
-	idRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	pkgRE  = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
+	verRE  = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]*$`)
+	repoRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
+	shaRE  = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	idRE   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
 
 // steps is the list of commands the recipe runs, in order. id names the tool
-// (and the skill folder); home is the user's home folder.
-func (i Install) steps(id, home string) ([][]string, error) {
+// (and, for a skill, the skill inside the repository).
+func (i Install) steps(id string) ([][]string, error) {
 	if i.Manager == "skill" {
-		return i.skillSteps(id, home)
+		return i.skillSteps(id)
 	}
 	if !pkgRE.MatchString(i.Package) {
 		return nil, fmt.Errorf("package name %q is not allowed", i.Package)
@@ -62,10 +60,13 @@ func (i Install) steps(id, home string) ([][]string, error) {
 	return nil, fmt.Errorf("package manager %q is not supported", i.Manager)
 }
 
-// skillSteps clones a skill from GitHub at one exact commit into
-// ~/.harness/skills-src/<id> and links it into ~/.claude/skills/<id>. Nothing
-// from the repo is run.
-func (i Install) skillSteps(id, home string) ([][]string, error) {
+// SkillsCLI is the skills installer (github.com/vercel-labs/skills, MIT),
+// pinned so a new release cannot change what runs.
+const SkillsCLI = "skills@1.12.2"
+
+// skillSteps installs a skill with the skills CLI at one exact commit, for
+// Claude Code, user-wide. Telemetry and its security-audit requests are off.
+func (i Install) skillSteps(id string) ([][]string, error) {
 	switch {
 	case !idRE.MatchString(id):
 		return nil, fmt.Errorf("skill name %q is not allowed", id)
@@ -73,23 +74,9 @@ func (i Install) skillSteps(id, home string) ([][]string, error) {
 		return nil, fmt.Errorf("repository %q is not allowed", i.Package)
 	case !shaRE.MatchString(i.Version):
 		return nil, errors.New("a skill must be pinned to a full 40-character commit")
-	case i.Subdir != "" && (!subdirRE.MatchString(i.Subdir) || strings.Contains(i.Subdir, "..")):
-		return nil, fmt.Errorf("folder %q is not allowed", i.Subdir)
-	case home == "":
-		return nil, errors.New("no home folder")
 	}
-	src := filepath.Join(home, ".harness", "skills-src", id)
-	skills := filepath.Join(home, ".claude", "skills")
-	target := src
-	if i.Subdir != "" {
-		target = filepath.Join(src, filepath.FromSlash(i.Subdir))
-	}
-	return [][]string{
-		{"mkdir", "-p", skills, filepath.Dir(src)},
-		{"git", "clone", "--no-checkout", "https://github.com/" + i.Package + ".git", src},
-		{"git", "-C", src, "checkout", "--detach", i.Version},
-		{"ln", "-s", target, filepath.Join(skills, id)},
-	}, nil
+	return [][]string{{"env", "DISABLE_TELEMETRY=1", "npx", "-y", SkillsCLI, "add", i.Package + "@" + i.Version,
+		"--skill", id, "-g", "-a", "claude-code", "-y"}}, nil
 }
 
 // installCommand is the text the user approves (one command per line). The
@@ -101,8 +88,7 @@ func installCommand(t Tool, dirs []string) (text string, steps [][]string, block
 	if runtime.GOOS == "windows" {
 		return "", nil, "installs run on macOS and Linux only"
 	}
-	home, _ := os.UserHomeDir()
-	raw, err := t.Install.steps(t.ID, home)
+	raw, err := t.Install.steps(t.ID)
 	if err != nil {
 		return "", nil, err.Error()
 	}
@@ -115,6 +101,16 @@ func installCommand(t Tool, dirs []string) (text string, steps [][]string, block
 		abs := resolveBin(step[0], dirs) // run the very file that was found, not whatever PATH says
 		if abs == "" {
 			return text, nil, step[0] + " is not installed, so this cannot run here"
+		}
+		if step[0] == "env" { // env VAR=value cmd ...: cmd must be here too
+			for _, a := range step[1:] {
+				if !strings.Contains(a, "=") {
+					if resolveBin(a, dirs) == "" {
+						return text, nil, a + " is not installed, so this cannot run here"
+					}
+					break
+				}
+			}
 		}
 		steps = append(steps, append([]string{abs}, step[1:]...))
 	}
