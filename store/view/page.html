@@ -3,19 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if .Project}}{{.Project}} · {{end}}Standards</title>
+<title>{{if .Project}}{{.Project}} · {{end}}Command center</title>
 <link rel="stylesheet" href="/view.css">
 </head>
 <body>
-<header><a href="/">Standards</a>{{if .Project}} <span>/</span> <strong>{{.Project}}</strong>{{end}}</header>
-<main>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+{{template "nav" "overview"}}
+<main class="main" id="main">
 {{if .Project}}
-<h1>{{.Project}}</h1>
-<p class="meta">Revision <code>{{.Revision}}</code>, published {{.At}}</p>
-
-<section aria-labelledby="gates"><h2 id="gates">Gates</h2>
+<div class="crumbs"><a href="/">Command center</a> / {{.Project}}</div>
+<div class="head"><div><h1>{{.Project}}</h1><p class="meta">Revision <code>{{.Revision}}</code>, published {{hm .At}}</p></div></div>
+{{template "sessions" .}}
+<div class="grid">
+<section class="panel span-8" aria-labelledby="gates"><header><h2 id="gates">Gates</h2><span class="meta small">{{len .Gates}} published</span></header>
 {{range .Gates}}
-<article>
+<article class="gate">
   <h3>{{.ID}} {{if .Stat.Last}}<span class="v {{.Stat.Last}}">{{.Stat.Last}}</span>{{else}}<span class="v">not run yet</span>{{end}}</h3>
   <pre><code>{{.Command}}</code></pre>
   <dl>
@@ -26,77 +29,65 @@
   </dl>
   <div class="md">{{.Why}}</div>
 </article>
-{{else}}<p>No gates published.</p>{{end}}
+{{else}}<p class="empty">No gates published.</p>{{end}}
 </section>
-
-<section aria-labelledby="rules"><h2 id="rules">Rules</h2>
-{{range .Rules}}<details><summary>{{.Id}}</summary><div class="md">{{.Markdown}}</div></details>
-{{else}}<p>No rules published.</p>{{end}}
-</section>
-
-{{with .Sessions}}{{if .List}}
-<section aria-labelledby="sessions"><h2 id="sessions">Agent sessions</h2>
-<div class="cards">
-  <div class="card"><span class="k">Today</span><strong>{{.Today.Sessions}}</strong><span class="meta">{{plural .Today.Sessions "session" "sessions"}}</span></div>
-  <div class="card"><span class="k">Tokens today</span><strong>{{tok .Today.Tokens}}</strong><span class="meta">{{usd .Today.CostUSD}}</span></div>
-  <div class="card"><span class="k">Last {{.Days}} days</span><strong>{{tok .Span.Tokens}}</strong><span class="meta">{{.Span.Sessions}} {{plural .Span.Sessions "session" "sessions"}} · {{usd .Span.CostUSD}}</span></div>
-  <div class="card"><span class="k">Evals, {{.Days}} days</span><strong>{{.Span.EvalsPassed}}/{{.Span.Evals}}</strong><span class="meta">passed</span></div>
-</div>
-<p class="meta">Tokens include cache reads and writes. Only Claude Code sessions report tokens; the others count as sessions with evals.</p>
-<h3>By day</h3>
-<div class="scroll"><table>
-<thead><tr><th>Day (UTC)</th><th>Sessions</th><th>Tokens</th><th>Cost</th><th>Evals passed</th></tr></thead>
-<tbody>{{range .ByDay}}<tr><td>{{.Day}}</td><td>{{.Sessions}}</td><td>{{tok .Tokens}}</td><td>{{usd .CostUsd}}</td><td>{{.EvalsPassed}}/{{.Evals}}</td></tr>{{end}}</tbody>
-</table></div>
-<h3>Sessions</h3>
-<div class="scroll"><table>
-<thead><tr><th>Started (UTC)</th><th>Project</th><th>Agent</th><th>Ran with</th><th>Model</th><th>Length</th><th>Tokens</th><th>Cost</th><th>Evals passed</th></tr></thead>
-<tbody>{{range .List}}<tr><td>{{hm .Session.StartedAt}}</td><td><a href="/p/{{.Project}}">{{.Project}}</a></td><td>{{.Session.Agent}}</td><td>{{.Session.Via}}</td><td>{{if .Session.Model}}<code>{{.Session.Model}}</code>{{else}}default{{end}}</td><td>{{dur .Session.StartedAt .Session.EndedAt}}</td><td>{{if .Session.TokensReported}}{{tok (tokens .Session)}}{{else}}not reported{{end}}</td><td>{{if .Session.TokensReported}}{{usd .Session.CostUsd}}{{end}}</td><td>{{.Session.EvalsPassed}}/{{.Session.Evals}}</td></tr>{{end}}</tbody>
-</table></div>
-</section>
-{{end}}{{end}}
-<section aria-labelledby="runs"><h2 id="runs">Latest runs</h2>
+<div class="span-4 stack">
+<section class="panel" aria-labelledby="runs"><header><h2 id="runs">Latest runs</h2></header>
 {{if .Verdicts}}<div class="scroll"><table>
-<thead><tr><th>When</th><th>Gate</th><th>Verdict</th><th>Seconds</th></tr></thead>
-<tbody>{{range .Verdicts}}<tr><td>{{.At}}</td><td>{{.Gate}}</td><td><span class="v {{.Result}}">{{.Result}}</span></td><td>{{if .Remembered}}reused{{else}}{{printf "%.1f" .Seconds}}{{end}}</td></tr>{{end}}</tbody>
-</table></div>{{else}}<p>No runs yet.</p>{{end}}
+<thead><tr><th>When</th><th>Gate</th><th>Verdict</th><th class="num">Seconds</th></tr></thead>
+<tbody>{{range .Verdicts}}<tr><td>{{hm .At}}</td><td>{{.Gate}}</td><td><span class="v {{.Result}}">{{.Result}}</span></td><td class="num">{{if .Remembered}}reused{{else}}{{printf "%.1f" .Seconds}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>{{else}}<p class="empty">No runs yet.</p>{{end}}
 </section>
-{{else}}
-{{with .Sessions}}{{if .List}}
-<section aria-labelledby="sessions"><h2 id="sessions">Agent sessions</h2>
-<div class="cards">
-  <div class="card"><span class="k">Today</span><strong>{{.Today.Sessions}}</strong><span class="meta">{{plural .Today.Sessions "session" "sessions"}}</span></div>
-  <div class="card"><span class="k">Tokens today</span><strong>{{tok .Today.Tokens}}</strong><span class="meta">{{usd .Today.CostUSD}}</span></div>
-  <div class="card"><span class="k">Last {{.Days}} days</span><strong>{{tok .Span.Tokens}}</strong><span class="meta">{{.Span.Sessions}} {{plural .Span.Sessions "session" "sessions"}} · {{usd .Span.CostUSD}}</span></div>
-  <div class="card"><span class="k">Evals, {{.Days}} days</span><strong>{{.Span.EvalsPassed}}/{{.Span.Evals}}</strong><span class="meta">passed</span></div>
+<section class="panel" aria-labelledby="rules"><header><h2 id="rules">Rules</h2></header>
+{{range .Rules}}<details class="rule"><summary>{{.Id}}</summary><div class="md">{{.Markdown}}</div></details>
+{{else}}<p class="empty">No rules published.</p>{{end}}
+</section>
 </div>
-<p class="meta">Tokens include cache reads and writes. Only Claude Code sessions report tokens; the others count as sessions with evals.</p>
-<h3>By day</h3>
-<div class="scroll"><table>
-<thead><tr><th>Day (UTC)</th><th>Sessions</th><th>Tokens</th><th>Cost</th><th>Evals passed</th></tr></thead>
-<tbody>{{range .ByDay}}<tr><td>{{.Day}}</td><td>{{.Sessions}}</td><td>{{tok .Tokens}}</td><td>{{usd .CostUsd}}</td><td>{{.EvalsPassed}}/{{.Evals}}</td></tr>{{end}}</tbody>
-</table></div>
-<h3>Sessions</h3>
-<div class="scroll"><table>
-<thead><tr><th>Started (UTC)</th><th>Project</th><th>Agent</th><th>Ran with</th><th>Model</th><th>Length</th><th>Tokens</th><th>Cost</th><th>Evals passed</th></tr></thead>
-<tbody>{{range .List}}<tr><td>{{hm .Session.StartedAt}}</td><td><a href="/p/{{.Project}}">{{.Project}}</a></td><td>{{.Session.Agent}}</td><td>{{.Session.Via}}</td><td>{{if .Session.Model}}<code>{{.Session.Model}}</code>{{else}}default{{end}}</td><td>{{dur .Session.StartedAt .Session.EndedAt}}</td><td>{{if .Session.TokensReported}}{{tok (tokens .Session)}}{{else}}not reported{{end}}</td><td>{{if .Session.TokensReported}}{{usd .Session.CostUsd}}{{end}}</td><td>{{.Session.EvalsPassed}}/{{.Session.Evals}}</td></tr>{{end}}</tbody>
-</table></div>
+</div>
+{{else}}
+<div class="head"><div><h1>Command center</h1><p class="meta">Agent sessions, tokens and gates across your projects, last {{if .Sessions}}{{.Sessions.Days}}{{else}}30{{end}} days.</p></div></div>
+{{template "sessions" .}}
+<div class="grid">
+<section class="panel span-6" aria-labelledby="projects"><header><h2 id="projects">Projects</h2><span class="meta small">{{len .Projects}}</span></header>
+{{if .Projects}}<ul class="projects">{{range .Projects}}<li><a href="/p/{{.Name}}">{{.Name}}</a><span class="meta small">updated {{hm .UpdatedAt}}</span></li>{{end}}</ul>
+{{else}}<p class="empty">Nothing published yet. In a project, set <code>store.url</code> in <code>harness.json</code> and run <code>harness store sync</code>.</p>{{end}}
 </section>
-{{end}}{{end}}
-<h1>Projects</h1>
-{{if .Projects}}<ul class="projects">{{range .Projects}}<li><a href="/p/{{.Name}}">{{.Name}}</a><span class="meta">updated {{.UpdatedAt}}</span></li>{{end}}</ul>
-{{else}}<p>Nothing published yet. In a project, set <code>store.url</code> in <code>harness.json</code> and run <code>harness store sync</code>.</p>{{end}}
-{{end}}
-{{with .Insights}}
-{{if .Gates}}<h2>Gates across projects</h2><div class="scroll"><table>
-<thead><tr><th>Gate</th><th>Projects</th><th>Ran</th><th>Failed</th><th>Unknown</th><th>Reused</th><th>Flaky trees</th><th>Mean seconds</th></tr></thead>
-<tbody>{{range .Gates}}<tr><td>{{.Gate}}</td><td>{{.Projects}}</td><td>{{.Ran}}</td><td>{{.Failed}}</td><td>{{.Unknown}}</td><td>{{.Reused}}</td><td>{{.Flaky}}</td><td>{{printf "%.1f" .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>{{end}}
-{{if .Versions}}<h2>Harness versions across projects</h2><div class="scroll"><table>
-<thead><tr><th>Version</th><th>Projects</th><th>Runs</th><th>Passed</th><th>Mean score</th><th>Mean seconds</th></tr></thead>
-<tbody>{{range .Versions}}<tr><td><code>{{.HarnessVersion}}</code></td><td>{{.Projects}}</td><td>{{.Runs}}</td><td>{{.Passed}}</td><td>{{printf "%.1f" .MeanScore}}</td><td>{{printf "%.0f" .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{with .Insights}}{{if .Versions}}
+<section class="panel span-6" aria-labelledby="versions"><header><h2 id="versions">Harness versions</h2></header><div class="scroll"><table>
+<thead><tr><th>Version</th><th class="num">Projects</th><th class="num">Runs</th><th class="num">Passed</th><th class="num">Mean score</th><th class="num">Mean s</th></tr></thead>
+<tbody>{{range .Versions}}<tr><td><code>{{.HarnessVersion}}</code></td><td class="num">{{.Projects}}</td><td class="num">{{.Runs}}</td><td class="num">{{.Passed}}</td><td class="num">{{printf "%.1f" .MeanScore}}</td><td class="num">{{printf "%.0f" .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>
+</section>{{end}}
+{{if .Gates}}
+<section class="panel span-12" aria-labelledby="gates-all"><header><h2 id="gates-all">Gates across projects</h2></header><div class="scroll"><table>
+<thead><tr><th>Gate</th><th class="num">Projects</th><th class="num">Ran</th><th class="num">Failed</th><th class="num">Unknown</th><th class="num">Reused</th><th class="num">Flaky trees</th><th class="num">Mean s</th></tr></thead>
+<tbody>{{range .Gates}}<tr><td>{{.Gate}}</td><td class="num">{{.Projects}}</td><td class="num">{{.Ran}}</td><td class="num">{{.Failed}}</td><td class="num">{{.Unknown}}</td><td class="num">{{.Reused}}</td><td class="num">{{.Flaky}}</td><td class="num">{{printf "%.1f" .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>
+</section>{{end}}{{end}}
+</div>
 {{end}}
 </main>
+</div>
 <script src="/markdown.js"></script>
 <script src="/view.js"></script>
 </body>
 </html>
+{{define "sessions"}}{{with .Sessions}}{{if .List}}
+<div class="kpis" role="list">
+  <div class="kpi lead" role="listitem"><span class="k">Tokens today</span><strong>{{tok .Today.Tokens}}</strong><span class="meta">{{usd .Today.CostUSD}} · {{.Today.Sessions}} {{plural .Today.Sessions "session" "sessions"}}</span></div>
+  <div class="kpi" role="listitem"><span class="k">Tokens, {{.Days}} days</span><strong>{{tok .Span.Tokens}}</strong><span class="meta">{{usd .Span.CostUSD}}</span></div>
+  <div class="kpi" role="listitem"><span class="k">Sessions, {{.Days}} days</span><strong>{{.Span.Sessions}}</strong><span class="meta">{{plural .Span.Sessions "session" "sessions"}} started</span></div>
+  <div class="kpi" role="listitem"><span class="k">Evals passed, {{.Days}} days</span><strong>{{.Span.EvalsPassed}}<span class="meta">/{{.Span.Evals}}</span></strong><span class="meta">gate runs during sessions</span></div>
+</div>
+<section class="panel" aria-labelledby="by-day"><header><h2 id="by-day">Tokens per day</h2><span class="meta small">Includes cache reads and writes. Only Claude Code reports tokens.</span></header>
+{{.Chart}}
+<details class="table-view"><summary>Show as a table</summary><div class="scroll"><table>
+<thead><tr><th>Day</th><th class="num">Sessions</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num">Evals passed</th></tr></thead>
+<tbody>{{range .ByDay}}<tr><td>{{.Day}}</td><td class="num">{{.Sessions}}</td><td class="num">{{tok .Tokens}}</td><td class="num">{{usd .CostUsd}}</td><td class="num">{{.EvalsPassed}}/{{.Evals}}</td></tr>{{end}}</tbody>
+</table></div></details>
+</section>
+<section class="panel" aria-labelledby="sessions"><header><h2 id="sessions">Agent sessions</h2><span class="meta small">Newest first{{if gt (len .List) 99}}, latest 100{{end}}</span></header>
+<div class="scroll tall" tabindex="0" aria-label="Agent sessions, scrollable"><table>
+<thead><tr><th>Started</th><th>Project</th><th>Agent</th><th>Ran with</th><th>Model</th><th>Length</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num">Evals</th></tr></thead>
+<tbody>{{range .List}}<tr><td>{{hm .Session.StartedAt}}</td><td><a href="/p/{{.Project}}">{{.Project}}</a></td><td>{{.Session.Agent}}</td><td>{{.Session.Via}}</td><td>{{if .Session.Model}}<code>{{.Session.Model}}</code>{{else}}<span class="meta">default</span>{{end}}</td><td>{{dur .Session.StartedAt .Session.EndedAt}}</td><td class="num">{{if .Session.TokensReported}}{{tok (tokens .Session)}}{{else}}<span class="meta">not reported</span>{{end}}</td><td class="num">{{if .Session.TokensReported}}{{usd .Session.CostUsd}}{{end}}</td><td class="num">{{.Session.EvalsPassed}}/{{.Session.Evals}}</td></tr>{{end}}</tbody>
+</table></div>
+</section>
+{{end}}{{end}}{{end}}

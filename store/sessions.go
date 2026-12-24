@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"html/template"
 	"regexp"
 	"strconv"
 	"strings"
@@ -201,6 +202,7 @@ type sessionPage struct {
 	Span  sessionTotals
 	ByDay []*pb.SessionDay
 	List  []*pb.ProjectSession
+	Chart template.HTML
 }
 
 func (d *db) sessionPage(ctx context.Context, project string) (*sessionPage, error) {
@@ -221,6 +223,7 @@ func (d *db) sessionPage(ctx context.Context, project string) (*sessionPage, err
 		p.Span.Evals += t.Evals
 		p.Span.EvalsPassed += t.EvalsPassed
 	}
+	p.Chart = tokenChart(r.Days, int(defaultDays), time.Now())
 	if len(p.List) > 100 {
 		p.List = p.List[:100]
 	}

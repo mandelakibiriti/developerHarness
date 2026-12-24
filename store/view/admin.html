@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People · Command center</title>
+<link rel="stylesheet" href="/view.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="/"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Developer harness</span></a>
+  <a class="item" href="/">Command center</a>
+  <a class="item" href="/planner">Planner</a>
+  <a class="item" href="/admin" aria-current="page">People</a>
+  <p class="foot">Times are UTC.</p>
+</nav>
+<main class="main" id="main">
+<div class="head"><div><h1>People</h1><p class="meta">Invite people to their own planner. Each planner is encrypted with its owner's passphrase: you manage accounts, not their contents.</p></div></div>
+<div class="grid">
+<section class="panel span-4" aria-labelledby="inv-h"><header><h2 id="inv-h">Invite someone</h2></header>
+<form id="invite">
+  <div class="field"><label for="name">Name they sign in with</label><input id="name" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" aria-describedby="name-hint"><span class="hint" id="name-hint">2 to 32 lowercase letters, digits, dots, dashes or underscores.</span></div>
+  <p class="field err" id="inv-err" role="alert"></p>
+  <button class="btn primary" type="submit">Create invite link</button>
+</form>
+<div id="link" hidden>
+  <p class="notice small">Send this link to them yourself. It works once, for 24 hours, and is not shown again.</p>
+  <div class="code-box" id="link-text"></div>
+  <p class="row"><button class="btn small" type="button" id="copy">Copy link ⧉</button></p>
+</div>
+</section>
+<section class="panel span-8" aria-labelledby="users-h"><header><h2 id="users-h">Accounts</h2><span class="meta small" id="count"></span></header>
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Status</th><th>Created</th><th>Last sign-in</th><th class="num">Signed-in devices</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody id="users"></tbody></table></div>
+<h3 id="pending-h">Pending invites</h3>
+<div class="scroll"><table aria-labelledby="pending-h"><thead><tr><th>Name</th><th>Created</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="invites"></tbody></table></div>
+</section>
+<section class="panel span-12" aria-labelledby="audit-h"><header><h2 id="audit-h">Activity</h2><span class="meta small">Latest 100 account events</span></header>
+<div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Account</th></tr></thead><tbody id="audit"></tbody></table></div>
+</section>
+</div>
+</main>
+</div>
+<dialog id="del" aria-labelledby="del-h"><form id="del-form">
+<h2 id="del-h">Delete account</h2>
+<p>This deletes <strong id="del-name"></strong>'s account and their encrypted planner. It cannot be undone, and nobody can recover the planner afterwards.</p>
+<div class="field"><label for="del-confirm">Type the name to confirm</label><input id="del-confirm" autocomplete="off" required></div>
+<div class="actions"><button class="btn" type="button" id="del-cancel">Cancel</button><button class="btn primary" type="submit">Delete account</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/admin.js"></script>
+</body>
+</html>
