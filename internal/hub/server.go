@@ -40,7 +40,7 @@ type response struct {
 	// SkillAgents are the coding agents a skill command installs for: the
 	// ones installed on this machine, worked out on every request.
 	SkillAgents []string `json:"skill_agents"`
-	Error       string       `json:"error,omitempty"`
+	Error       string   `json:"error,omitempty"`
 }
 
 // Handler serves the page and /api/hub. It only answers reads, and only when

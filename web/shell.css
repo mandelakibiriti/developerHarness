@@ -1135,3 +1135,29 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .learn-table td.ok { color: var(--ok); }
 .update-tag { max-width: 100%; overflow-wrap: anywhere; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; border: 1px solid var(--warn, #d97706); color: var(--warn, #d97706); }
 .app-update { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 18px; }
+
+/* Agent sessions in the top bar */
+.sessions { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin: 0 16px; }
+.session-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 2px; }
+.session-chips[hidden] { display: none; }
+.session-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 30px; max-width: 240px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--secondary); color: var(--fg); font: 12px/1 inherit; cursor: pointer; }
+.session-chip:hover { border-color: var(--muted); }
+.session-chip:focus-visible { outline: 2px solid var(--ring, currentColor); outline-offset: 2px; }
+.session-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.session-chip.live .session-dot { background: var(--ok, #16a34a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok, #16a34a) 25%, transparent); }
+.session-chip.idle .session-dot { background: var(--warn); }
+.session-chip.ended { opacity: .6; }
+.session-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.session-agent { color: var(--muted); white-space: nowrap; }
+.session-tokens { font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 6px; border-left: 1px solid var(--border); }
+#session-new { flex: none; }
+#session-dialog, #session-detail { width: min(560px, calc(100vw - 32px)); padding: 20px; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); }
+#session-dialog::backdrop, #session-detail::backdrop { background: rgba(0, 0, 0, .5); }
+#session-dialog label.field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+#session-dialog label.field select, #session-dialog label.field input, #session-dialog label.field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; font: 14px/1.4 inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); resize: vertical; }
+.session-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .topbar { flex-wrap: wrap; row-gap: 8px; }
+  .sessions { order: 3; flex-basis: 100%; margin: 0; }
+}
+@media (max-width: 600px) { .session-agent { display: none; } }
