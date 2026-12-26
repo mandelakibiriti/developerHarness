@@ -10,6 +10,7 @@
 package llm
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -137,6 +138,25 @@ type chatRequest struct {
 	Messages    []Message `json:"messages"`
 	MaxTokens   int       `json:"max_tokens,omitempty"`
 	Temperature float64   `json:"temperature,omitempty"`
+	// Stream keeps bytes flowing on long generations: without it a gateway
+	// can drop a reply that takes minutes (NVIDIA's does after about 5).
+	Stream        bool           `json:"stream"`
+	StreamOptions *streamOptions `json:"stream_options,omitempty"`
+}
+
+type streamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
+}
+
+// streamChunk is one server-sent event of a streamed reply.
+type streamChunk struct {
+	Choices []struct {
+		Delta struct {
+			Content          string `json:"content"`
+			ReasoningContent string `json:"reasoning_content"`
+		} `json:"delta"`
+	} `json:"choices"`
+	Usage *Usage `json:"usage"`
 }
 
 type chatResponse struct {
@@ -164,7 +184,8 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 	if maxTokens <= 0 {
 		maxTokens = DefaultMaxTokens
 	}
-	body := chatRequest{Model: c.cfg.Model, Messages: messages, MaxTokens: maxTokens, Temperature: 0.7}
+	body := chatRequest{Model: c.cfg.Model, Messages: messages, MaxTokens: maxTokens, Temperature: 0.7,
+		Stream: true, StreamOptions: &streamOptions{IncludeUsage: true}}
 	b, err := json.Marshal(body)
 	if err != nil {
 		return "", Usage{}, err
@@ -181,6 +202,10 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 		return "", Usage{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		return readStream(resp.Body, maxTokens)
+	}
+	// A provider that ignores stream, and every error, answers with plain JSON.
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", Usage{}, err
@@ -207,6 +232,52 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 		return "", Usage{}, fmt.Errorf("provider returned an empty message")
 	}
 	return content, out.Usage, nil
+}
+
+// readStream joins a streamed reply's deltas. A cut connection mid-reply is
+// an error, never a partial answer.
+func readStream(r io.Reader, maxTokens int) (string, Usage, error) {
+	var content, reasoning strings.Builder
+	var usage Usage
+	done := false
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" {
+			done = true
+			break
+		}
+		var ch streamChunk
+		if json.Unmarshal([]byte(data), &ch) != nil {
+			continue
+		}
+		for _, c := range ch.Choices {
+			content.WriteString(c.Delta.Content)
+			reasoning.WriteString(c.Delta.ReasoningContent)
+		}
+		if ch.Usage != nil {
+			usage = *ch.Usage
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return "", Usage{}, fmt.Errorf("the reply was cut off: %w", err)
+	}
+	if !done {
+		return "", Usage{}, fmt.Errorf("the reply was cut off before it finished")
+	}
+	out := stripThink(content.String())
+	if strings.TrimSpace(out) == "" {
+		if reasoning.Len() > 0 {
+			return "", Usage{}, fmt.Errorf("model used its whole %d-token budget reasoning and returned no answer; try again or pick a non-reasoning model", maxTokens)
+		}
+		return "", Usage{}, fmt.Errorf("provider returned an empty message")
+	}
+	return out, usage, nil
 }
 
 // stripThink drops an inline <think>…</think> block that some reasoning models

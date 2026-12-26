@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +24,48 @@ import (
 // that cannot reach the harness API, and load nothing from the network.
 const explainerCSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; " +
 	"style-src 'unsafe-inline'; img-src data:; font-src data:"
+
+// explainerRE names a topic's explainer pages: explainer.html, the one that
+// is published, and explainer-2.html, explainer-3.html ... written after it.
+var explainerRE = regexp.MustCompile(`^explainer(-[0-9]{1,4})?\.html$`)
+
+// explainerVersions lists a topic's pages, the published one first, then newest first.
+func explainerVersions(dir string) []string {
+	entries, _ := os.ReadDir(dir)
+	var nums []int
+	out := []string{}
+	for _, e := range entries {
+		m := explainerRE.FindStringSubmatch(e.Name())
+		switch {
+		case m == nil || e.IsDir():
+		case m[1] == "":
+			out = append(out, e.Name())
+		default:
+			n, _ := strconv.Atoi(m[1][1:])
+			nums = append(nums, n)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(nums)))
+	for _, n := range nums {
+		out = append(out, "explainer-"+strconv.Itoa(n)+".html")
+	}
+	return out
+}
+
+// nextExplainer is the first free name: explainer.html, then explainer-2.html ...
+// A page once written is never replaced (append only).
+func nextExplainer(dir string) string {
+	for n := 1; n < 10000; n++ {
+		name := "explainer.html"
+		if n > 1 {
+			name = "explainer-" + strconv.Itoa(n) + ".html"
+		}
+		if _, err := os.Stat(filepath.Join(dir, name)); os.IsNotExist(err) {
+			return name
+		}
+	}
+	return ""
+}
 
 // topicDir is the topic's folder, built from names only.
 func topicDir(domain, topic string) (string, bool) {
@@ -99,17 +144,27 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the model did not reply with an HTML page; nothing was written", http.StatusBadGateway)
 		return
 	}
-	dst := filepath.Join(dir, "explainer.html")
-	if _, err := os.Stat(dst); err == nil {
-		_ = os.Rename(dst, filepath.Join(dir, "explainer.prev.html")) // one step back, never more
+	name := nextExplainer(dir)
+	if name == "" {
+		http.Error(w, "too many explainer versions", http.StatusConflict)
+		return
 	}
-	if err := os.WriteFile(dst, []byte(page), 0o644); err != nil {
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // never over an existing page
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	_, err = f.Write([]byte(page))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rt.log.Append(events.Event{Ev: "explainer-written", Tool: "learn", Data: map[string]any{"domain": req.Domain, "topic": req.Topic, "bytes": len(page)}})
+	rt.log.Append(events.Event{Ev: "explainer-written", Tool: "learn", Data: map[string]any{"domain": req.Domain, "topic": req.Topic, "file": name, "bytes": len(page)}})
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"bytes": len(page)})
+	_ = json.NewEncoder(w).Encode(map[string]any{"file": name, "bytes": len(page)})
 }
 
 // handleCraftPage serves a topic's explainer.html for the Learn tab's preview.
@@ -123,9 +178,17 @@ func (rt *Runtime) handleCraftPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad domain or topic", http.StatusBadRequest)
 		return
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "explainer.html"))
+	name := r.URL.Query().Get("file")
+	if name == "" {
+		name = "explainer.html"
+	}
+	if !explainerRE.MatchString(name) {
+		http.Error(w, "bad file name", http.StatusBadRequest)
+		return
+	}
+	b, err := os.ReadFile(filepath.Join(dir, name))
 	if err != nil {
-		http.Error(w, "no explainer.html yet", http.StatusNotFound)
+		http.Error(w, "no "+name+" yet", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -183,11 +183,12 @@
   function explainerPrompt(d, t, sk) {
     return [
       "Use the " + sk.id + " skill to make a single-file HTML explainer for \"" + t.title + "\" (domain: " + d.domain + ").",
-      "Base it only on topics/" + t.id + "/notes.md and topics/" + t.id + "/sources.json. Save it as topics/" + t.id + "/explainer.html.",
+      "Base it only on topics/" + t.id + "/notes.md and topics/" + t.id + "/sources.json. Save it as topics/" + t.id + "/explainer.html or, if that exists, as the next free explainer-2.html, explainer-3.html ...: never overwrite a page.",
       "",
       "Page rules:",
       "- Works offline, opened from a file or from /" + d.domain + "/topics/" + t.id + "/. Relative paths only, no network requests at runtime.",
       "- A meta tag in the head with domain, topic, level, the skill and model used, and today's date, and the same in a small footer.",
+      "- Light and dark: colours as CSS custom properties, the dark ones under @media (prefers-color-scheme: dark), and a small toggle button. Also follow #theme=dark or #theme=light in the URL, and a postMessage {harnessTheme: \"dark\" | \"light\"} from a page that embeds it, by setting data-theme on <html>. Wrap localStorage in try/catch: a sandboxed preview has none. Check contrast in both.",
       "- Ends with the five check-yourself questions and the list of sources with links.",
       "- Keep every number on the page traceable to a source. Nothing from private notes that should not be public.",
       sk.id === "anima" ? "- This is a health topic: add a clear line that it is for education and is not medical advice." : "",
@@ -306,7 +307,7 @@
       const [label, why] = ROUTES[tool.route];
       const steps = n("ol", "learn-steps");
       for (const line of [tool.how, "Save what it writes as notes.md and sources.json in the topic folder.", "Come back here: the step turns done when notes.md is there."]) steps.append(n("li", "", line));
-      return [tabs, toolRow(tool.id), n("p", "hint", label + ": " + why), steps, ...(tool.cli ? [folderLine(tool.cli)] : []), promptBox(researchPrompt(d, t, tool.route))];
+      return [tabs, toolRow(tool.id), n("p", "hint", label + ": " + why), steps, ...(tool.cli ? [folderLine(tool.cli)] : []), promptBox(researchPrompt(d, t, tool.route)), skillGuide("research", t.title)];
     }
 
     function learnStep(t) {
@@ -389,28 +390,38 @@
         kindSel.onchange = () => { S.kind = kindSel.value; draw(); };
         const k = KINDS.find((x) => x.id === S.kind), sk = skill(k.skill) || { id: k.skill, name: k.skill, state: "missing" };
         const preview = n("div");
-        const show = () => {
-          if (!t.explainer) return preview.replaceChildren();
-          const url = "/api/craft/page?domain=" + encodeURIComponent(d.domain) + "&topic=" + encodeURIComponent(t.id);
+        const show = (file) => {
+          const files = t.explainers || [];
+          if (!files.length) return preview.replaceChildren();
+          file = files.includes(file) ? file : files[0];
+          const url = "/api/craft/page?domain=" + encodeURIComponent(d.domain) + "&topic=" + encodeURIComponent(t.id) + "&file=" + encodeURIComponent(file);
+          const pick = n("select", "hif-select");
+          pick.setAttribute("aria-label", "Explainer version");
+          for (const f of files) { const o = n("option", "", f + (f === "explainer.html" ? " · published" : "")); o.value = f; pick.append(o); }
+          pick.value = file;
+          pick.onchange = () => show(pick.value);
           const frame = n("iframe", "explainer-frame");
           frame.title = "Explainer for " + t.title;
           frame.setAttribute("sandbox", "allow-scripts"); // its own scripts only, no access to the harness
-          frame.src = url + "&v=" + Date.now();
-          const open = Kit.link("launch", "explainer", url, "Open in a new tab");
-          preview.replaceChildren(n("div", "pc-foot", "explainer.html"), frame, open);
+          frame.src = url + "#theme=" + (document.documentElement.dataset.theme || "light");
+          const foot = n("div", "pc-foot");
+          foot.append(pick, n("span", "spacer"), Kit.link("launch", "explainer", url, "Open in a new tab"));
+          preview.replaceChildren(foot, frame,
+            n("p", "hint", "Each run adds a page and never replaces one. explainer.html is the one the site publishes: to publish a newer version, rename it to explainer.html yourself after keeping the old one."));
         };
-        const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run again" : "Run", async (text) => {
+        const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run a new version" : "Run", async (text) => {
           const r = await fetchJSON("/api/craft/explain", { method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ domain: d.domain, topic: t.id, prompt: text, ...H.currentModel() }) });
           t.explainer = true;
-          show();
-          return "✓ Wrote explainer.html (" + Math.round(r.bytes / 1024) + " KB)" + " · the one before is kept as explainer.prev.html";
+          t.explainers = [...new Set([...(t.explainers || []), r.file])];
+          show(r.file);
+          return "✓ Wrote " + r.file + " (" + Math.round(r.bytes / 1024) + " KB). Earlier pages are untouched.";
         });
         show();
         const skillNote = sk.state === "missing"
           ? [msg("Run sends the notes to the model in the top bar and saves the page it returns. For the " + sk.name + " skill's richer page, install it and paste the prompt into your agent in the folder:"), skillRow(sk)]
           : [msg("Run sends the notes to the model in the top bar and saves the page it returns. For the " + sk.name + " skill's richer page, paste the prompt into your agent in the folder:"), folderLine()];
-        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), kindSel, box, status, preview, ...skillNote];
+        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), kindSel, box, status, preview, ...skillNote, skillGuide("writing", t.title)];
       }
       if (i === 2) {
         const build = d.path + "/topics/" + t.id + "/build";
@@ -420,7 +431,7 @@
           return "✓ Moved to Architect, working in " + build;
         });
         return [lead("Run switches the working folder to " + build + " and hands this goal to Architect, which writes the brief. Then Map lays out the components, Explorer shows the files and Graph the relationships."),
-          box, status, n("p", "hint", "Or build it with your agent, test first:"), folderLine(), promptBox(buildPrompt(d, t))];
+          box, status, n("p", "hint", "Or build it with your agent, test first:"), folderLine(), promptBox(buildPrompt(d, t)), skillGuide("coding", t.title)];
       }
       return [publishBody(d)];
     }
@@ -517,6 +528,50 @@
     return box;
   }
 
+  // ---- skills for the step: a short reviewed list, and where to find more ----
+  // From agenticskills.io detail pages (repo, licence, install read there) and
+  // SkillNet's CLI. Install commands use the same pinned skills CLI as the hub,
+  // without telemetry; none is pinned to a reviewed commit, so read SKILL.md first.
+  const CURATED = {
+    research: [
+      { name: "Deep Research", repo: "sanjay3290/ai-skills", skill: "deep-research", why: "multi-step web research that returns a cited report", note: "Apache-2.0. Runs Gemini Deep Research: needs a paid GEMINI_API_KEY (about $2 to $5 a run). Public material only." },
+      { name: "Last 30 Days", repo: "mvanhorn/last30days-skill", plugin: "/plugin marketplace add mvanhorn/last30days-skill\n/plugin install last30days@last30days-skill", why: "what changed lately on a topic, across Reddit, X, YouTube, HN and the web, with sources", note: "MIT. A Claude Code plugin: paste both lines into Claude Code." },
+    ],
+    writing: [
+      { name: "Doc Co-Authoring", repo: "anthropics/skills", skill: "doc-coauthoring", why: "specs, design docs and RFCs: gather context, refine, then test it on a reader", note: "Apache-2.0, by Anthropic." },
+      { name: "Answer Me with HTML", repo: "QingYunA/answer-me-with-html", skill: "answer-me-with-html", why: "a one-page HTML explainer with diagrams, from a short Markdown draft", note: "No licence shown. Needs Node 20+; its CLI checks GitHub for updates once a day." },
+    ],
+    coding: [
+      { name: "Test-Driven Development", repo: "obra/superpowers", skill: "test-driven-development", why: "red, green, refactor, and the anti-patterns to avoid", note: "MIT. Already there if the Superpowers plugin is installed." },
+      { name: "Agent Skills (Addy Osmani)", repo: "addyosmani/agent-skills", plugin: "/plugin marketplace add addyosmani/agent-skills\n/plugin install agent-skills@addy-agent-skills", why: "25 engineering skills: spec, TDD, code review, debugging, security, performance", note: "MIT. A Claude Code plugin: paste both lines into Claude Code." },
+    ],
+  };
+  const PURPOSE = { research: "research", writing: "writing and explaining", coding: "coding and testing" };
+
+  function skillGuide(purpose, query) {
+    const box = n("details", "skill-guide");
+    box.append(n("summary", "", "Skills for " + PURPOSE[purpose]));
+    for (const s of CURATED[purpose]) {
+      const row = n("div", "app-row");
+      const text = n("div", "app-text");
+      const a = n("a", "tool-name", s.name);
+      a.href = "https://github.com/" + s.repo; a.target = "_blank"; a.rel = "noopener noreferrer";
+      text.append(a, n("span", "hint", s.why), n("span", "hint", s.note));
+      const cmd = s.plugin || "env DISABLE_TELEMETRY=1 npx -y skills@1.12.2 add " + s.repo + " --skill " + s.skill + " -g -a " + (S.hub.skill_agents || ["claude-code"]).join(" ");
+      const act = n("div", "app-actions");
+      act.append(Kit.button("copy", "command", () => copy(cmd, "Command")));
+      row.append(n("span", "status-dot idle"), text, act);
+      box.append(row);
+    }
+    const more = n("p", "hint");
+    const link = (href, text) => { const x = n("a", "", text); x.href = href; x.target = "_blank"; x.rel = "noopener noreferrer"; return x; };
+    more.append("Find more: browse ", link("https://agenticskills.io/skills", "AgenticSkills"), " (curated, ranked by editors) or search ", link("https://skillnet.openkg.cn/", "SkillNet"), " (OpenKG) from a terminal, then check a skill before you use it:");
+    box.append(more,
+      promptBox("pip install skillnet-ai\nskillnet search \"" + query.replace(/"/g, "") + " " + PURPOSE[purpose] + "\"\nskillnet download <the GitHub folder URL it lists>\nskillnet evaluate <the downloaded folder>", true),
+      n("p", "hint", "A skill is instructions your agent follows. Neither catalogue audits each skill line by line: read its SKILL.md and scripts before installing, and pick one made for this step."));
+    return box;
+  }
+
   // openStage opens the Learn tab on one topic's stage, e.g. Publish after a build.
   function openStage(domain, topic, stage) {
     S.domain = domain; S.topic = topic; S.stage = stage;
@@ -524,5 +579,9 @@
     document.querySelector('.tab[data-tab="learn"]')?.click();
   }
 
-  window.Learn = { showResearch, showLearn, openStage };
+  // keep previews in step with the harness theme
+  new MutationObserver(() => document.querySelectorAll(".explainer-frame").forEach((f) => f.contentWindow?.postMessage({ harnessTheme: document.documentElement.dataset.theme }, "*")))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  window.Learn = { showResearch, showLearn, openStage, skillGuide };
 })();

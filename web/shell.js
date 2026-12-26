@@ -657,6 +657,7 @@ async function renderArchitect() {
   grid.appendChild(docCard);
   grid.appendChild(chatCard);
   pane.appendChild(grid);
+  if (window.Learn) pane.appendChild(window.Learn.skillGuide("coding", "software architecture"));
 
   // ---- footer ----
   const reviewBtn = el("button", "btn secondary", "Review with Plannotator");
@@ -1587,6 +1588,16 @@ function showWorkdir(d) {
   input.value = "";
   input.placeholder = d.dir;
   input.title = "Working folder: " + d.dir;
+  // the path as buttons, so any parent folder is one click away
+  const crumbs = document.getElementById("workdir-path");
+  const parts = d.dir.split("/");
+  crumbs.replaceChildren(...parts.flatMap((name, i) => {
+    const b = el("button", "crumb", name);
+    b.type = "button";
+    if (i === 0 || i === parts.length - 1) b.disabled = true; // ~ itself is not allowed; the last one is where you are
+    b.onclick = () => setWorkdir(parts.slice(0, i + 1).join("/")).catch((e) => (msg.textContent = e.message));
+    return i ? [el("span", "crumb-sep", "/"), b] : [b];
+  }));
   const msg = document.getElementById("workdir-msg");
   msg.textContent = d.is_project ? "" : "Build tabs work here. Project: " + d.project;
   if (d.learn && window.Learn) { // a topic's build: lead back to Learn to publish it
