@@ -1,6 +1,7 @@
 "use strict";
-// Overview: agent activity. Sessions per day over a year (from the session
-// registry), with live, total and token counts. Text only, no innerHTML.
+// Overview: agent activity per day over a year. It counts both agent sessions
+// (the session registry) and the harness's own model calls (chat, Architect,
+// Quality and the rest, from the Trail's call log). Text only, no innerHTML.
 (function () {
   const WEEKS = 52, DAY = 864e5;
   const $ = (id) => document.getElementById(id);
@@ -13,14 +14,16 @@
     return d;
   }
 
-  function render(sessions) {
+  function render(sessions, calls) {
     const perDay = {};
+    const add = (t) => { const k = key(new Date(t)); perDay[k] = (perDay[k] || 0) + 1; };
     let tokens = 0;
     for (const s of sessions) {
-      perDay[key(new Date(s.started))] = (perDay[key(new Date(s.started))] || 0) + 1;
+      add(s.started);
       const t = s.tokens || {};
       if (t.reported) tokens += t.in + t.out + t.cache_read + t.cache_write;
     }
+    for (const c of calls) { add(c.t); tokens += (c.prompt_tokens || 0) + (c.completion_tokens || 0); }
     // Columns are weeks starting Monday; the last column ends with today.
     const today = new Date(); today.setHours(12, 0, 0, 0);
     const start = new Date(today - ((today.getDay() + 6) % 7 + (WEEKS - 1) * 7) * DAY);
@@ -32,23 +35,24 @@
       total += n; active += n > 0;
       const i = document.createElement("i");
       if (n) i.className = "l" + Math.ceil((n / max) * 4);
-      i.title = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ": " + n + (n === 1 ? " session" : " sessions");
+      i.title = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ": " + n + (n === 1 ? " run" : " runs");
       cells.push(i);
     }
     $("heatmap").replaceChildren(...cells);
-    $("heatmap").setAttribute("aria-label", total + " agent sessions on " + active + " days in the last " + WEEKS + " weeks");
-    $("act-sum").textContent = total ? "last 12 months · hover a day" : "No sessions yet: start one with New session, and each day you run agents fills in here.";
+    $("heatmap").setAttribute("aria-label", total + " agent sessions and model calls on " + active + " days in the last " + WEEKS + " weeks");
+    $("act-sum").textContent = total ? "sessions and model calls, last 12 months · hover a day" : "Nothing yet: start a session with New session or ask the model, and each day you do fills in here.";
     $("act-stats").replaceChildren(
       stat(sessions.filter((s) => s.state !== "ended").length, "running now"),
-      stat(total, "sessions"),
+      stat(sessions.length, "agent sessions"),
+      stat(calls.length, "model calls"),
       stat(active, "active days"),
-      stat(short(tokens), "tokens reported"));
+      stat(short(tokens), "tokens"));
   }
 
   async function load() {
     try {
-      const r = await fetch("/api/sessions");
-      if (r.ok) render((await r.json()).sessions || []);
+      const [s, c] = await Promise.all(["/api/sessions", "/api/llm/calls?limit=2000"].map((u) => fetch(u).then((r) => (r.ok ? r.json() : {}))));
+      render(s.sessions || [], c.calls || []);
     } catch (e) { /* keep the last view */ }
   }
 

@@ -118,6 +118,12 @@
           <span>Explorer</span>
           <button id="terminal-btn" class="btn secondary" type="button" title="Open a terminal at the project root">Terminal</button>
         </summary>
+        <form id="workdir" class="workdir" autocomplete="off">
+          <label class="sr-only" for="workdir-input">Working folder: pick a recent one or type cd and a path</label>
+          <input id="workdir-input" class="mono" list="workdir-list" spellcheck="false" placeholder="cd ~/path/to/folder">
+          <datalist id="workdir-list"></datalist>
+          <p id="workdir-msg" class="hint" role="status"></p>
+        </form>
         <div id="filetree" class="filetree"></div>
       </details>
       <details class="side-section" data-key="tokens" open>
