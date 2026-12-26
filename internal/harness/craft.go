@@ -92,7 +92,6 @@ func createDomain(root, domain, title string) error {
 		"curriculum.json": string(cur) + "\n",
 		"README.md":       fmt.Sprintf(craftReadme, title, domain, domain),
 		"AGENTS.md":       strings.ReplaceAll(craftAgents, "{{domain}}", domain),
-		"index.html":      strings.ReplaceAll(craftIndex, "{{title}}", htmlEscape(title)),
 		".gitignore":      ".DS_Store\nnode_modules/\n_site/\n.vercel/\n",
 		"publish.sh":      craftPublish,
 		"vercel.json":     craftVercel,
@@ -107,7 +106,7 @@ func createDomain(root, domain, title string) error {
 			return err
 		}
 	}
-	return nil
+	return writeKit(dir, title)
 }
 
 func htmlEscape(s string) string {
@@ -167,7 +166,7 @@ type topicState struct {
 	Sources   int    `json:"sources"` // entries in sources.json
 	Explainer bool   `json:"explainer"`
 	Build     bool   `json:"build"` // build/ has something besides .gitkeep
-	// Explainers lists the pages: explainer.html (published) first, then newer versions.
+	// Explainers lists every version, oldest first: explainer.html, explainer-2.html, ...
 	Explainers []string `json:"explainers"`
 }
 
@@ -176,7 +175,26 @@ type domainState struct {
 	Title  string       `json:"title"`
 	Path   string       `json:"path"`
 	Git    bool         `json:"git"`
+	Remote string       `json:"remote,omitempty"` // e.g. github.com/you/machine-learning
+	Reader bool         `json:"reader"`           // index.html is the reader kit
 	Topics []topicState `json:"topics"`
+}
+
+var remoteRE = regexp.MustCompile(`(?m)^\[remote "origin"\][^\[]*?url\s*=\s*(\S+)`)
+
+// gitRemote reads origin's address from .git/config without running git.
+func gitRemote(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, ".git", "config"))
+	if err != nil {
+		return ""
+	}
+	m := remoteRE.FindSubmatch(b)
+	if m == nil {
+		return ""
+	}
+	u := strings.TrimSuffix(string(m[1]), ".git")
+	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "git@")
+	return strings.Replace(u, ":", "/", 1)
 }
 
 func listDomains(root string) []domainState {
@@ -199,7 +217,9 @@ func listDomains(root string) []domainState {
 			continue
 		}
 		_, gitErr := os.Stat(filepath.Join(dir, ".git"))
-		d := domainState{Domain: e.Name(), Title: c.Title, Path: homeRel(dir), Git: gitErr == nil, Topics: []topicState{}}
+		idx, _ := os.ReadFile(filepath.Join(dir, "index.html"))
+		d := domainState{Domain: e.Name(), Title: c.Title, Path: homeRel(dir), Git: gitErr == nil, Remote: gitRemote(dir),
+			Reader: strings.Contains(string(idx), "kit/reader.js"), Topics: []topicState{}}
 		for _, t := range c.Topics {
 			if !slugRE.MatchString(t.ID) {
 				continue

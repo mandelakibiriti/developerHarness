@@ -410,11 +410,11 @@
         const show = (file) => {
           const files = t.explainers || [];
           if (!files.length) return preview.replaceChildren();
-          file = files.includes(file) ? file : files[0];
+          file = files.includes(file) ? file : files[files.length - 1];
           const url = "/api/craft/page?domain=" + encodeURIComponent(d.domain) + "&topic=" + encodeURIComponent(t.id) + "&file=" + encodeURIComponent(file);
           const pick = n("select", "hif-select");
           pick.setAttribute("aria-label", "Explainer version");
-          for (const f of files) { const o = n("option", "", f + (f === "explainer.html" ? " · published" : "")); o.value = f; pick.append(o); }
+          files.forEach((f, i) => { const o = n("option", "", "Version " + (i + 1) + " · " + f + (i === files.length - 1 ? " · newest" : "")); o.value = f; pick.append(o); });
           pick.value = file;
           pick.onchange = () => show(pick.value);
           const frame = n("iframe", "explainer-frame");
@@ -424,13 +424,14 @@
           const foot = n("div", "pc-foot");
           foot.append(pick, n("span", "spacer"), Kit.link("launch", "explainer", url, "Open in a new tab"));
           preview.replaceChildren(foot, frame,
-            n("p", "hint", "Each run adds a page and never replaces one. explainer.html is the one the site publishes: to publish a newer version, rename it to explainer.html yourself after keeping the old one."));
+            n("p", "hint", "Each run adds a version and never replaces one. Publishing ships every version; the reader opens the newest and lists the others."));
         };
         const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run a new version" : "Run", async (text) => {
           const r = await fetchJSON("/api/craft/explain", { method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ domain: d.domain, topic: t.id, prompt: text, ...H.currentModel() }) });
           t.explainer = true;
-          t.explainers = [...new Set([...(t.explainers || []), r.file])];
+          const v = (f) => +((f.match(/-(\d+)\./) || [0, 1])[1]);
+          t.explainers = [...new Set([...(t.explainers || []), r.file])].sort((a, b) => v(a) - v(b));
           show(r.file);
           return "✓ Wrote " + r.file + " (" + Math.round(r.bytes / 1024) + " KB). Earlier pages are untouched.";
         });
@@ -496,41 +497,96 @@
     draw();
   }
 
+  // Publish: four steps from the domain folder to /<domain>/ on your site,
+  // drawn as one small flow, each step with its one command.
   function publishBody(d) {
     const dn = d ? d.domain : "<domain>";
     const key = "vercel-host:" + dn;
-    const host = n("input", "hif-input");
-    host.placeholder = dn + ".vercel.app";
-    host.value = localStorage.getItem(key) || "";
-    host.setAttribute("aria-label", "Vercel production address for this domain");
-    const out = n("div");
-    const render = () => {
-      const first = !(d && d.git);
-      localStorage.setItem(key, host.value);
-      const h = (host.value.trim() || host.placeholder).replace(/^https?:\/\//, "").replace(/\/+$/, "");
-      const redirect = '{ "source": "/' + dn + '", "destination": "/' + dn + '/", "permanent": false }';
-      const rewrites = [
-        '{ "source": "/' + dn + '/", "destination": "https://' + h + '/" }',
-        '{ "source": "/' + dn + '/:path*", "destination": "https://' + h + '/:path*" }',
-      ].join(",\n");
-      const cd = "cd " + (d ? d.path : "~/knowledge/" + dn) + "\n";
-      if (!first) return out.replaceChildren(
-        n("p", "hint", "The " + dn + " folder is already a repository. Commit the topic's notes, explainer and build, and push: Vercel redeploys /" + dn + "/ on its own."),
-        promptBox(cd + "git add -A && git commit -m \"" + (currentTopic() ? currentTopic().id : dn) + ": notes, explainer and build\" && git push", true),
-        n("p", "hint", "The site shows the landing page and every finished explainer.html. The build code and its test evidence go to the private repository only. Run sh publish.sh in the folder to see exactly what will be public. First time on Vercel? Set the production address above and add the rewrites:"),
-        promptBox(redirect + "\n" + rewrites, true));
-      out.replaceChildren(
-        n("p", "hint", "1. Make the domain folder a private repository. It holds every topic: notes, sources, explainers and builds."),
-        promptBox(cd + "git init -b main && git add -A && git commit -m \"start\"\ngh repo create " + dn + " --private --source . --push", true),
-        n("p", "hint", "2. On vercel.com: Add New, Project, import the " + dn + " repository, Deploy. Its vercel.json runs publish.sh and serves only the landing page and finished explainers. Paste the production address Vercel shows into the box above."),
-        n("p", "hint", "3. In the vercel.json of the project that serves your main domain, add the first line to redirects and the other two to rewrites, then push it:"),
-        promptBox(redirect + "\n" + rewrites, true),
-        n("p", "hint", "Every push to the " + dn + " repository redeploys it. Run sh publish.sh in the folder to see exactly what will be public."));
+    const cd = "cd " + (d ? d.path : "~/knowledge/" + dn) + "\n";
+    const topicId = currentTopic() ? currentTopic().id : dn;
+    const hostIn = n("input", "hif-input");
+    hostIn.placeholder = dn + ".vercel.app";
+    hostIn.value = localStorage.getItem(key) || "";
+    hostIn.setAttribute("aria-label", "Vercel address of the " + dn + " project");
+    const host = () => (hostIn.value.trim() || hostIn.placeholder).replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const hasHost = () => !!hostIn.value.trim();
+    const mapping = () => [
+      '{ "source": "/' + dn + '", "destination": "/' + dn + '/", "permanent": false }',
+      '{ "source": "/' + dn + '/", "destination": "https://' + host() + '/" }',
+      '{ "source": "/' + dn + '/:path*", "destination": "https://' + host() + '/:path*" }',
+    ].join("\n");
+
+    const steps = [
+      { title: "Private repo", where: "GitHub", done: !!(d && d.remote),
+        text: d && d.remote ? "The folder is a private repository: " + d.remote + "." : "Make the folder a private repository. It holds everything: notes, sources, explainers and builds.",
+        cmd: d && d.git ? (d.remote ? "" : cd + "gh repo create " + dn + " --private --source . --push") : cd + "git init -b main && git add -A && git commit -m \"start\"\ngh repo create " + dn + " --private --source . --push" },
+      { title: "Push", where: "git", done: false,
+        text: "Commit the topic and push. Only the explainer pages and the reader are public; notes, sources and builds stay in the private repo.",
+        cmd: cd + "git add -A && git commit -m \"" + topicId + ": explainer\" && git push" },
+      { title: "Host", where: "Vercel", done: hasHost(),
+        text: hasHost() ? "Vercel builds the repo on every push to main." : "On vercel.com: Add New, Project, import the " + dn + " repository, Deploy. Its vercel.json runs publish.sh. Paste the address it shows:",
+        input: true },
+      { title: "Your site", where: "/" + dn + "/", done: false,
+        text: "In the vercel.json of your main site, add the first line to redirects and the other two to rewrites, then push it. Do this once per domain.",
+        cmd: () => mapping() },
+    ];
+    const box = n("div", "pub");
+    const flow = n("ol", "pub-flow");
+    flow.setAttribute("aria-label", "Publishing steps");
+    const detail = n("div", "pub-steps");
+    // Built once; draw() only updates marks, texts and the mapping, so the
+    // address box keeps its focus while you type.
+    const parts = steps.map((x, i) => {
+      const sec = n("section", "pub-step");
+      const h = n("h4", "");
+      const p = n("p", "hint", "");
+      sec.append(h, p);
+      if (x.input) sec.append(hostIn);
+      let cmd = null;
+      if (typeof x.cmd === "string" && x.cmd) sec.append(promptBox(x.cmd, true));
+      if (typeof x.cmd === "function") { cmd = n("div"); sec.append(cmd); }
+      detail.append(sec);
+      return { sec, h, p, cmd };
+    });
+    const draw = () => {
+      localStorage.setItem(key, hostIn.value);
+      steps[2].done = hasHost();
+      steps[2].text = hasHost() ? "Vercel builds the repo on every push to main, at " + host() + "." : "On vercel.com: Add New, Project, import the " + dn + " repository, Deploy. Its vercel.json runs publish.sh. Paste the address it shows:";
+      const next = steps.findIndex((x) => !x.done);
+      flow.replaceChildren(...steps.map((x, i) => {
+        const li = n("li", "pub-node" + (x.done ? " done" : i === next ? " next" : ""));
+        li.append(n("span", "pub-dot", x.done ? "✓" : String(i + 1)), n("b", "", x.title), n("small", "", x.where));
+        return li;
+      }));
+      steps.forEach((x, i) => {
+        const el = parts[i];
+        el.sec.className = "pub-step" + (x.done ? " done" : "");
+        el.h.textContent = (i + 1) + ". " + x.title + (x.done ? " ✓" : "");
+        el.p.textContent = x.text;
+        if (el.cmd) el.cmd.replaceChildren(promptBox(x.cmd(), true));
+      });
     };
-    host.oninput = render;
-    render();
-    const box = n("div");
-    box.append(n("p", "hint", "The whole domain goes live at /" + dn + "/ on your main site. First the Vercel production address:"), host, out);
+    hostIn.oninput = draw;
+    draw();
+
+    // The reader: the same layout in every domain.
+    const kitMsg = msg("");
+    const kitBtn = Kit.decorate(n("button", "btn secondary"), "rescan", undefined, d && d.reader ? "Update the reader" : "Install the reader");
+    kitBtn.type = "button";
+    kitBtn.disabled = !d;
+    kitBtn.onclick = async () => {
+      kitBtn.disabled = true;
+      try {
+        const r = await fetchJSON("/api/craft/kit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: dn }) });
+        kitMsg.textContent = "✓ Wrote " + r.files.join(", ") + ". Commit and push to publish it.";
+      } catch (e) { kitMsg.textContent = "✗ " + e.message; }
+      kitBtn.disabled = false;
+    };
+    const kit = n("div", "pub-kit");
+    kit.append(n("h4", "", "The reader"),
+      n("p", "hint", "Every domain is read through the same page: its contents in a collapsible left sidebar, the explainer in the middle, and a tutor chat on the right that knows the page being read. The contents come from this domain; the chat code is the same everywhere and shares its settings with the other books on your site."),
+      kitBtn, kitMsg);
+    box.append(n("p", "hint", "Publishing puts the domain at /" + dn + "/ on your main site: a private repo on GitHub, pushed, hosted by Vercel, and mapped to a path on your site."), flow, detail, kit);
     return box;
   }
 

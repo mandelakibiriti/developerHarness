@@ -37,7 +37,7 @@ func TestCreateDomainAndTopic(t *testing.T) {
 	if err := createDomain(root, "math", "Mathematics"); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"curriculum.json", "README.md", "AGENTS.md", "index.html", "publish.sh", "vercel.json", "topics/.gitkeep"} {
+	for _, f := range []string{"curriculum.json", "README.md", "AGENTS.md", "index.html", "publish.sh", "vercel.json", "topics/.gitkeep", "kit/reader.js", "kit/reader.css", "api/nvidia.js"} {
 		if _, err := os.Stat(filepath.Join(root, "math", f)); err != nil {
 			t.Errorf("missing %s", f)
 		}
@@ -190,7 +190,7 @@ func TestPublishStagesOnlyPublicFiles(t *testing.T) {
 		}
 		return nil
 	})
-	want := "curriculum.json index.html published.json topics/done/assets/fig.svg topics/done/explainer.html"
+	want := "curriculum.json index.html kit/reader.css kit/reader.js published.json topics/done/assets/fig.svg topics/done/explainer.html"
 	if strings.Join(got, " ") != want {
 		t.Errorf("_site holds %v, want %s", got, want)
 	}
@@ -242,5 +242,54 @@ func TestPublishShipsEveryExplainerVersion(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "_site", "topics", "a", "notes.md")); err == nil {
 		t.Error("notes were published")
+	}
+}
+
+func TestGitRemoteIsReadFromConfig(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
+	for cfg, want := range map[string]string{
+		"[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://github.com/you/machine-learning.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n": "github.com/you/machine-learning",
+		"[remote \"origin\"]\n\turl = git@github.com:you/ml.git\n": "github.com/you/ml",
+		"[remote \"upstream\"]\n\turl = https://github.com/x/y\n":  "",
+	} {
+		os.WriteFile(filepath.Join(dir, ".git", "config"), []byte(cfg), 0o644)
+		if got := gitRemote(dir); got != want {
+			t.Errorf("%q: got %q want %q", cfg, got, want)
+		}
+	}
+}
+
+func TestReaderKitUpdatesOnlyItsOwnFiles(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HARNESS_KNOWLEDGE", root)
+	if err := createDomain(root, "ml", "Machine <Learning>"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "ml")
+	os.WriteFile(filepath.Join(dir, "index.html"), []byte("old landing page"), 0o644)
+	os.WriteFile(filepath.Join(dir, "topics", "notes.md"), []byte("mine"), 0o644)
+	log, err := events.Open(filepath.Join(t.TempDir(), "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	rt := &Runtime{log: log}
+	for body, want := range map[string]int{`{"domain":"ml"}`: 200, `{"domain":"nope"}`: 404, `{"domain":"../x"}`: 400} {
+		w := httptest.NewRecorder()
+		rt.handleCraftKit(w, httptest.NewRequest("POST", "/api/craft/kit", strings.NewReader(body)))
+		if w.Code != want {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	idx, _ := os.ReadFile(filepath.Join(dir, "index.html"))
+	if !strings.Contains(string(idx), "kit/reader.js") || !strings.Contains(string(idx), "<title>Machine &lt;Learning&gt;</title>") {
+		t.Errorf("index.html is not the reader:\n%.300s", idx)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "topics", "notes.md")); string(b) != "mine" {
+		t.Error("the update touched the domain's own files")
+	}
+	if d := listDomains(root); len(d) != 1 || !d[0].Reader {
+		t.Errorf("domain not marked as using the reader: %+v", d)
 	}
 }

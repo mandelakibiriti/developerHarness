@@ -1345,3 +1345,21 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .tr-convo-msg b { font-size: 11px; color: var(--muted); font-weight: 600; }
 .tr-convo-msg pre { margin: 0; padding: 8px 10px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--background); border: 1px solid var(--border); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .tr-log-row { grid-template-columns: 22px 1fr; } .tr-log-n { display: none; } .tr-log-row > time { grid-column: 2; margin: 0; } .tr-line { grid-template-columns: 1fr; gap: 0; } }
+/* Learn > Publish: the four steps as one flow */
+.pub { display: grid; gap: 14px; }
+.pub-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+.pub-node { position: relative; display: grid; justify-items: center; gap: 2px; text-align: center; padding: 0 6px; }
+.pub-node:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: calc(50% + 20px); right: calc(-50% + 20px); height: 2px; background: var(--border); }
+.pub-node.done:not(:last-child)::after { background: var(--ok); }
+.pub-dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; border: 2px solid var(--border); background: var(--card); color: var(--muted); }
+.pub-node.done .pub-dot { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); color: var(--ok); }
+.pub-node.next .pub-dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+.pub-node b { font-size: 13px; }
+.pub-node small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pub-steps { display: grid; gap: 10px; }
+.pub-step, .pub-kit { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.pub-step.done { opacity: .75; }
+.pub-step h4, .pub-kit h4 { margin: 0; font-size: 13.5px; }
+.pub-step p, .pub-kit p { margin: 0; }
+.pub-kit .btn { justify-self: start; }
+@media (max-width: 560px) { .pub-node small { display: none; } }

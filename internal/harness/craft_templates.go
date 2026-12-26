@@ -14,6 +14,7 @@ A knowledge domain for the Knowledge Harness. This folder is meant to be one **p
 - topics/<topic>/notes.md and sources.json are the research (private, never published).
 - topics/<topic>/explainer.html, explainer-2.html … are the pages you learn from (all published; the site links the newest).
 - topics/<topic>/build/ holds the project you build to get intuition (private).
+- index.html, kit/ and api/nvidia.js are the reader: contents on the left, the page in the middle, a tutor chat on the right. The harness writes them (Learn > Publish > Update the reader); don't edit them here.
 
 ## Publish, once
 
@@ -40,77 +41,18 @@ Read this before you write anything here.
 5. **Health and medicine.** Any page on a health topic says it is for education and is not medical advice.
 `
 
-const craftIndex = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{title}}</title>
-<style>
-  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
-  body { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
-  li { margin: .35rem 0; }
-  .soon { opacity: .6; }
-  .older { font-size: .85em; opacity: .75; margin-left: .4em; }
-  .older a { margin-left: .3em; }
-</style>
-</head>
-<body>
-<h1>{{title}}</h1>
-<p id="status">Loading…</p>
-<ol id="topics"></ol>
-<script>
-// Relative paths only, so the page works under any folder (for example /math/).
-Promise.all([fetch("curriculum.json").then((r) => r.json()), fetch("published.json").then((r) => r.json())])
-  .then(([cur, published]) => {
-    const list = document.getElementById("topics");
-    for (const t of cur.topics) {
-      const li = document.createElement("li");
-      // published.json maps each topic to its pages, oldest first: link the newest.
-      const pages = Array.isArray(published) ? (published.includes(t.id) ? ["explainer.html"] : []) : published[t.id] || [];
-      const href = (f) => "topics/" + encodeURIComponent(t.id) + "/" + f;
-      if (pages.length) {
-        const a = document.createElement("a");
-        a.href = href(pages[pages.length - 1]);
-        a.textContent = t.title;
-        li.append(a);
-        if (pages.length > 1) {
-          const older = document.createElement("span");
-          older.className = "older";
-          older.textContent = "versions:";
-          pages.forEach((f, i) => {
-            const v = document.createElement("a");
-            v.href = href(f);
-            v.textContent = String(i + 1);
-            older.append(v);
-          });
-          li.append(older);
-        }
-      } else {
-        li.className = "soon";
-        li.textContent = t.title + " (in progress)";
-      }
-      list.append(li);
-    }
-    const n = Array.isArray(published) ? published.length : Object.keys(published).length;
-    document.getElementById("status").textContent = n + " of " + cur.topics.length + " topics published";
-  })
-  .catch(() => { document.getElementById("status").textContent = "Could not load the topic list."; });
-</script>
-</body>
-</html>
-`
-
 // craftPublish stages the public files into _site. Vercel runs it on every push
 // and serves only _site, so notes, sources and build folders never reach the site.
 const craftPublish = `#!/bin/sh
-# Copies the landing page, the curriculum and every explainer version into _site.
-# published.json maps each topic to its pages, oldest first; the landing page
-# links the newest.
+# Copies the reader (index.html and kit/), the curriculum and every explainer
+# version into _site. published.json maps each topic to its pages, oldest
+# first; the reader opens the newest. api/ stays at the repo root, where
+# Vercel serves it as functions.
 set -eu
 rm -rf _site
 mkdir -p _site/topics
 cp index.html curriculum.json _site/
+if [ -d kit ]; then cp -R kit _site/kit; fi # the reader: contents, page and tutor
 json=""
 for d in topics/*/; do
   [ -d "$d" ] || continue

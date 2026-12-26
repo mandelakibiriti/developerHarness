@@ -30,7 +30,8 @@ const explainerCSP = "sandbox allow-scripts; default-src 'none'; script-src 'uns
 // is published, and explainer-2.html, explainer-3.html ... written after it.
 var explainerRE = regexp.MustCompile(`^explainer(-[0-9]{1,4})?\.html$`)
 
-// explainerVersions lists a topic's pages, the published one first, then newest first.
+// explainerVersions lists a topic's pages oldest first: explainer.html, explainer-2.html, ...
+// publish.sh orders them the same way, so "version N" means the same page everywhere.
 func explainerVersions(dir string) []string {
 	entries, _ := os.ReadDir(dir)
 	var nums []int
@@ -46,7 +47,7 @@ func explainerVersions(dir string) []string {
 			nums = append(nums, n)
 		}
 	}
-	sort.Sort(sort.Reverse(sort.IntSlice(nums)))
+	sort.Ints(nums)
 	for _, n := range nums {
 		out = append(out, "explainer-"+strconv.Itoa(n)+".html")
 	}

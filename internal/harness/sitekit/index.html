@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The domain reader. Written by the harness (Learn > Publish > Update the reader); edit the kit in the harness, not here. -->
+<title>{{title}}</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+<link rel="stylesheet" href="kit/reader.css">
+</head>
+<body>
+<header class="bar">
+  <button id="navToggle" class="icon" aria-label="Show or hide the contents" aria-expanded="true" aria-controls="nav">☰</button>
+  <a class="brand" href="#/">{{title}}</a>
+  <span class="where" id="where"></span>
+  <span class="grow"></span>
+  <button id="themeToggle" class="icon" aria-label="Switch light and dark">◐</button>
+  <button id="chatToggle" class="pill" aria-expanded="true" aria-controls="chat">Ask the tutor</button>
+</header>
+<div class="shell" id="shell">
+  <aside class="nav" id="nav" aria-label="Contents">
+    <input id="navFilter" type="search" placeholder="Filter topics and sections…" aria-label="Filter the contents">
+    <nav id="toc"><p class="muted">Loading…</p></nav>
+  </aside>
+  <main class="page" id="page">
+    <section class="home" id="home" hidden>
+      <h1>{{title}}</h1>
+      <p class="muted" id="status">Loading…</p>
+      <div class="cards" id="cards"></div>
+    </section>
+    <iframe id="frame" title="Explainer" hidden></iframe>
+  </main>
+  <aside class="chat" id="chat" aria-label="Tutor chat">
+    <div class="chat-head">
+      <strong>Ask the tutor</strong>
+      <span class="muted small" id="chatCtx"></span>
+      <span class="grow"></span>
+      <button id="clearChat" class="link" type="button">Clear</button>
+      <button id="settingsBtn" class="link" type="button">Settings</button>
+    </div>
+    <div class="messages" id="messages" aria-live="polite">
+      <p class="muted small hello">Ask about the page you are reading. The tutor sees its text. Your key stays in this browser and is shared with the other books on this site.</p>
+    </div>
+    <form class="composer" id="chatForm">
+      <textarea id="chatInput" rows="2" placeholder="Ask about this page… (Enter sends, Shift+Enter for a new line)" aria-label="Your question"></textarea>
+      <button id="sendBtn" type="submit">Send</button>
+    </form>
+  </aside>
+</div>
+<dialog id="settings">
+  <form method="dialog" class="settings">
+    <h2>Tutor settings</h2>
+    <label>Provider
+      <select id="provider">
+        <option value="openai">OpenAI-compatible (/chat/completions)</option>
+        <option value="nvidia">NVIDIA (build.nvidia.com)</option>
+        <option value="anthropic">Anthropic</option>
+      </select>
+    </label>
+    <label>Base URL <input id="baseUrl" autocomplete="off"></label>
+    <label>API key <input id="apiKey" type="password" autocomplete="off"></label>
+    <label>Model <input id="model" autocomplete="off" list="modelList"></label>
+    <datalist id="modelList"></datalist>
+    <p class="muted small" id="testStatus">Saved only in this browser.</p>
+    <div class="row">
+      <button id="testKey" type="button">Test key</button>
+      <span class="grow"></span>
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button value="save" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<script src="kit/reader.js"></script>
+</body>
+</html>
