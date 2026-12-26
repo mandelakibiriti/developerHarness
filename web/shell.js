@@ -419,9 +419,6 @@ async function followInstall(t, log, close) {
 }
 
 function initOverview() {
-  const about = document.getElementById("ov-about");
-  if (localStorage.getItem("ov-about") === "closed") about.open = false;
-  about.addEventListener("toggle", () => localStorage.setItem("ov-about", about.open ? "open" : "closed"));
   const refresh = document.getElementById("apps-refresh");
   Kit.decorate(refresh, "rescan");
   refresh.onclick = loadApps;

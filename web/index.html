@@ -62,17 +62,31 @@
     </aside>
     <main id="main" class="main">
       <section id="pane-overview" class="pane">
-        <details class="ov-card ov-about" id="ov-about" open>
-          <summary><h2 class="ov-title">How the harness works</h2></summary>
-          <p>DevEx Harness is a dashboard that runs on your own machine. It helps you take an idea from a written spec to working code with an AI agent, while keeping you in charge and showing what the AI did.</p>
-          <ol class="ov-steps">
-            <li><strong>Connect a model</strong><span>Add a provider API key in Settings.</span></li>
-            <li><strong>Design</strong><span>Architect writes the spec to docs/. Map turns it into a blueprint with a build order.</span></li>
-            <li><strong>Trail</strong><span>Allows you to review the agent's sessions</span></li>
-            <li><strong>Check</strong><span>Review the spec in Plannotator. Telemetry and Trail show every AI call.</span></li>
+        <section class="ov-hero" aria-labelledby="hero-h">
+          <p class="ov-kicker">Software factory · on this machine</p>
+          <h1 id="hero-h">Take an idea from spec to working code, with you in charge.</h1>
+          <p>The harness runs an AI agent through gated stages and shows you everything it did. Your files, keys and logs stay here; prompts go only to the model provider you choose.</p>
+          <ol class="ov-flow">
+            <li><b>Connect</b>a provider key or local model</li>
+            <li><b>Design</b>Architect writes the spec, Map the build order</li>
+            <li><b>Build</b>agent sessions, each one on the Trail</li>
+            <li><b>Check</b>gates, evals and Plannotator review</li>
+            <li><b>Ship</b>docs and code you approved</li>
           </ol>
-          <p class="hint">The <strong>Skill</strong> selector sets how much the agent does for you: beginner means you write the code with hints, advanced lets it do more, behind gates (checks it must pass). Your files, keys and logs stay on this machine; what you send to the agent goes to the model provider you chose.</p>
-        </details>
+          <div class="ov-actions">
+            <button class="btn" type="button" data-click="#session-new">New session ＋</button>
+            <button class="btn secondary" type="button" data-click='.tab[data-tab="settings"]'>Settings</button>
+          </div>
+        </section>
+        <section class="ov-card" aria-labelledby="act-h">
+          <div class="ov-head">
+            <h2 class="ov-title" id="act-h">Agent activity</h2>
+            <span class="hint act-sum" id="act-sum"></span>
+          </div>
+          <div id="act-stats" class="act-stats"></div>
+          <div id="heatmap" class="heatmap" role="img"></div>
+          <p class="hint heat-legend" aria-hidden="true">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</p>
+        </section>
         <div id="overview"></div>
         <section class="ov-card" aria-labelledby="apps-h">
           <div class="ov-head">
@@ -170,5 +184,6 @@
   <script src="qe.js"></script>
   <script src="learn.js"></script>
 <script src="sessions.js"></script>
+<script src="activity.js"></script>
 </body>
 </html>
