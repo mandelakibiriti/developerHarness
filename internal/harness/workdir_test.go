@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestResolveWorkdirStaysInHomeAndOutOfHiddenFolders(t *testing.T) {
@@ -125,5 +126,17 @@ func TestExplainersAreAppendOnly(t *testing.T) {
 func TestTextOnlyExplainersAreRefused(t *testing.T) {
 	if hasFigure("<html><body><p>words</p></body></html>") || !hasFigure("<html><SVG viewBox='0 0 1 1'></svg></html>") || !hasFigure("<canvas id=c>") {
 		t.Error("hasFigure")
+	}
+}
+
+func TestExplainersSayWhichModelWroteThem(t *testing.T) {
+	at := time.Date(2026, 12, 26, 16, 40, 31, 0, time.UTC)
+	got := stampPage("<!DOCTYPE html><html><HEAD lang=x><title>t</title></head></html>", callMeta{"c1", "nvidia", "nemotron"}, at)
+	want := `<HEAD lang=x>` + "\n" + `<meta name="harness-generated-by" content="nvidia/nemotron · harness Explain · call c1 · 2026-12-26T16:40:31Z">`
+	if !strings.Contains(got, want) {
+		t.Fatal(got)
+	}
+	if !strings.HasPrefix(stampPage("<svg></svg>", callMeta{}, at), `<meta name="harness-generated-by"`) {
+		t.Error("no head: stamp first")
 	}
 }

@@ -364,6 +364,8 @@ func (s *sessionStore) plan(x *Session) (launchSpec, sessionAgent, string, error
 		env = append(env,
 			"CLAUDE_CODE_ENABLE_TELEMETRY=1",
 			"OTEL_METRICS_EXPORTER=otlp",
+			"OTEL_LOGS_EXPORTER=otlp", // one record per prompt, API request, tool result and error
+			"OTEL_LOGS_EXPORT_INTERVAL=5000",
 			"OTEL_EXPORTER_OTLP_PROTOCOL=http/json",
 			"OTEL_EXPORTER_OTLP_ENDPOINT="+s.endpoint,
 			"OTEL_EXPORTER_OTLP_HEADERS=x-harness-key="+x.Key,

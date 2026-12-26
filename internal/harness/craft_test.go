@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -193,7 +194,7 @@ func TestPublishStagesOnlyPublicFiles(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Errorf("_site holds %v, want %s", got, want)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "_site", "published.json")); strings.TrimSpace(string(b)) != `["done"]` {
+	if b, _ := os.ReadFile(filepath.Join(dir, "_site", "published.json")); strings.TrimSpace(string(b)) != `{"done":["explainer.html"]}` {
 		t.Errorf("published.json = %s", b)
 	}
 }
@@ -215,5 +216,31 @@ func TestPathsUnderHomeAreShownFromHome(t *testing.T) {
 	outside := filepath.Join(filepath.Dir(home), "elsewhere")
 	if got := homeRel(outside); got != outside {
 		t.Errorf("outside home: %q", got)
+	}
+}
+
+func TestPublishShipsEveryExplainerVersion(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("no sh")
+	}
+	dir := t.TempDir()
+	for _, f := range []string{"index.html", "curriculum.json", "topics/a/explainer.html", "topics/a/explainer-2.html", "topics/a/explainer-10.html",
+		"topics/a/explainer-x.html", "topics/a/notes.md", "topics/b/explainer-3.html", "topics/c/notes.md"} {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755)
+		os.WriteFile(filepath.Join(dir, f), nil, 0o644)
+	}
+	os.WriteFile(filepath.Join(dir, "publish.sh"), []byte(craftPublish), 0o755)
+	cmd := exec.Command(sh, "publish.sh")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "_site", "published.json"))
+	if got := string(bytes.TrimSpace(b)); got != `{"a":["explainer.html","explainer-2.html","explainer-10.html"],"b":["explainer-3.html"]}` {
+		t.Errorf("published.json = %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "_site", "topics", "a", "notes.md")); err == nil {
+		t.Error("notes were published")
 	}
 }

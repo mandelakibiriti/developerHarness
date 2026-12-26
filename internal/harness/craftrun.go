@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -140,7 +141,7 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		"=== notes.md ===\n" + notes + "\n\n=== sources.json ===\n" + readCapped(filepath.Join(dir, "sources.json"), 32<<10)
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
-	reply, err := rt.chat(ctx, "explainer", req.Provider, req.Model, compiler.Request{}, []llm.Message{{Role: "user", Content: msg}})
+	reply, meta, err := rt.chatCall(ctx, "explainer", req.Provider, req.Model, compiler.Request{}, []llm.Message{{Role: "user", Content: msg}})
 	if err != nil {
 		http.Error(w, "the model call failed: "+err.Error(), http.StatusBadGateway)
 		return
@@ -154,6 +155,7 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the model wrote a text-only page (no SVG or canvas figure); nothing was written. Try Run with Claude Code, which uses the skill, or a larger model", http.StatusBadGateway)
 		return
 	}
+	page = stampPage(page, meta, time.Now())
 	name := nextExplainer(dir)
 	if name == "" {
 		http.Error(w, "too many explainer versions", http.StatusConflict)
@@ -172,9 +174,10 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rt.log.Append(events.Event{Ev: "explainer-written", Tool: "learn", Data: map[string]any{"domain": req.Domain, "topic": req.Topic, "file": name, "bytes": len(page)}})
+	rt.log.Append(events.Event{Ev: "explainer-written", Tool: "learn", Data: map[string]any{"domain": req.Domain, "topic": req.Topic, "file": name, "bytes": len(page),
+		"call": meta.Call, "provider": meta.Provider, "model": meta.Model}})
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"file": name, "bytes": len(page)})
+	_ = json.NewEncoder(w).Encode(map[string]any{"file": name, "bytes": len(page), "model": meta.Model})
 }
 
 // handleCraftPage serves a topic's explainer.html for the Learn tab's preview.
@@ -206,4 +209,16 @@ func (rt *Runtime) handleCraftPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(b)
+}
+
+var headRE = regexp.MustCompile(`(?i)<head[^>]*>`)
+
+// stampPage records in the page which model wrote it and in which call,
+// because a model's own "model:" line is whatever it chose to write.
+func stampPage(page string, m callMeta, at time.Time) string {
+	tag := `<meta name="harness-generated-by" content="` + html.EscapeString(m.Provider+"/"+m.Model+" · harness Explain · call "+m.Call+" · "+at.UTC().Format(time.RFC3339)) + `">`
+	if loc := headRE.FindStringIndex(page); loc != nil {
+		return page[:loc[1]] + "\n" + tag + page[loc[1]:]
+	}
+	return tag + "\n" + page
 }

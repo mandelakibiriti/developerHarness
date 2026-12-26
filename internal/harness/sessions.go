@@ -272,7 +272,8 @@ func (s *sessionStore) startIn(ctx context.Context, source, model, name, task, d
 	s.list = append(s.list, x)
 	s.saveLocked()
 	s.mu.Unlock()
-	s.log(events.Event{Ev: "session-start", Data: map[string]any{"session": x.ID, "agent": x.Agent, "via": x.Via, "model": x.Model, "name": x.Name}})
+	s.log(events.Event{Ev: "session-start", Data: map[string]any{"session": x.ID, "agent": x.Agent, "via": x.Via, "model": x.Model, "name": x.Name,
+		"task": clip(task, 300), "dir": dir}})
 	return x, nil
 }
 
