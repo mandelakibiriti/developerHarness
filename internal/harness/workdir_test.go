@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -40,9 +41,22 @@ func TestResolveWorkdirStaysInHomeAndOutOfHiddenFolders(t *testing.T) {
 			t.Errorf("%q: got %s, want %s", in, got, want)
 		}
 	}
-	for _, in := range []string{"", "~", "cd ~/.ssh", "~/code/.git", "/etc", "../..", "~/missing", home} {
+	for _, in := range []string{"", "cd ~/.ssh", "~/code/.git", "~/missing"} {
 		if got, err := resolveWorkdir(in, filepath.Join(real, "code"), proj); err == nil {
 			t.Errorf("%q: allowed as %s", in, got)
+		}
+	}
+	// outside the home folder is fine when this user can read it
+	other := t.TempDir()
+	if _, err := resolveWorkdir(other, real, proj); err != nil {
+		t.Errorf("readable folder outside home: %v", err)
+	}
+	if runtime.GOOS != "windows" && os.Getuid() != 0 {
+		locked := filepath.Join(real, "locked")
+		os.Mkdir(locked, 0o000)
+		defer os.Chmod(locked, 0o755)
+		if _, err := resolveWorkdir(locked, real, proj); err == nil {
+			t.Error("a folder this user cannot read was allowed")
 		}
 	}
 }

@@ -3,6 +3,7 @@ package harness
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,8 +29,9 @@ func (rt *Runtime) workDir() string {
 
 // resolveWorkdir turns what the user typed ("cd ~/code/app", "../app", an
 // absolute path) into a clean absolute folder. Relative paths are taken from
-// the current folder, like cd. Only the project root or a folder inside the
-// home folder with no hidden part (no ~/.ssh, no .git) is allowed.
+// the current folder, like cd. Any folder this user can read is allowed, so
+// nothing needs root, except hidden ones (~/.ssh, .git): those hold secrets
+// and tool state, not work.
 func resolveWorkdir(input, from, project string) (string, error) {
 	p := strings.TrimSpace(input)
 	if f := strings.Fields(p); len(f) > 1 && f[0] == "cd" {
@@ -41,8 +43,10 @@ func resolveWorkdir(input, from, project string) (string, error) {
 		return "", err
 	}
 	switch {
-	case p == "" || p == "~":
+	case p == "":
 		return "", errors.New("name a folder")
+	case p == "~":
+		p = home
 	case strings.HasPrefix(p, "~/"):
 		p = filepath.Join(home, p[2:])
 	case !filepath.IsAbs(p):
@@ -52,23 +56,24 @@ func resolveWorkdir(input, from, project string) (string, error) {
 	if err != nil {
 		return "", errors.New("no such folder")
 	}
-	if fi, err := os.Stat(p); err != nil || !fi.IsDir() {
-		return "", errors.New("not a folder")
-	}
 	if proj, err := filepath.EvalSymlinks(project); err == nil && p == proj {
 		return p, nil
 	}
-	if h, err := filepath.EvalSymlinks(home); err == nil {
-		home = h
-	}
-	rel, err := filepath.Rel(home, p)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", errors.New("choose a folder inside your home folder")
-	}
-	for _, seg := range strings.Split(rel, string(filepath.Separator)) {
+	for _, seg := range strings.Split(filepath.ToSlash(p), "/") {
 		if strings.HasPrefix(seg, ".") {
 			return "", errors.New("hidden folders are not allowed")
 		}
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return "", errors.New("you cannot open that folder (it may need root)")
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.IsDir() {
+		return "", errors.New("not a folder")
+	}
+	if _, err := f.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) {
+		return "", errors.New("you cannot list that folder (it may need root)")
 	}
 	return p, nil
 }

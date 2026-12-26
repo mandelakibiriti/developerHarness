@@ -96,6 +96,9 @@ type sessionStore struct {
 	endpoint string // OTLP base URL of this harness, e.g. http://127.0.0.1:4400/otel
 	list     []*Session
 	tmux     func(ctx context.Context, args ...string) error
+	// paneDead reports an agent that exited: its window is kept (remain-on-exit)
+	// so the reason stays readable on attach. nil: never dead.
+	paneDead func(ctx context.Context, name string) bool
 	lookPath func(string) string
 	open     func(attach string) error
 	keys     func() []providerKey // keys saved in Settings
@@ -110,7 +113,7 @@ type sessionStore struct {
 
 func newSessionStore(root, stateDir, endpoint string, log func(events.Event)) *sessionStore {
 	s := &sessionStore{path: filepath.Join(stateDir, "sessions.json"), root: root, endpoint: endpoint,
-		tmux: runTmux, lookPath: lookAgent, open: openTerminal, now: time.Now, log: log,
+		tmux: runTmux, paneDead: tmuxPaneDead, lookPath: lookAgent, open: openTerminal, now: time.Now, log: log,
 		keys: func() []providerKey { return nil }, locals: localServers, httpc: &http.Client{Timeout: 10 * time.Second}}
 	oc := &ocCache{}
 	s.ocModels = func(ctx context.Context) ([]string, error) { return oc.get(ctx, s.lookPath("opencode")) }
@@ -125,6 +128,31 @@ func newSessionStore(root, stateDir, endpoint string, log func(events.Event)) *s
 }
 
 func tmuxName(id string) string { return "harness-" + id }
+
+// attachCmd is the command to attach to a session. The target is quoted:
+// zsh expands a word starting with = to a program's path ("not found").
+func attachCmd(id string) string { return "tmux attach -t '=" + tmuxName(id) + "'" }
+
+func tmuxPaneDead(ctx context.Context, name string) bool {
+	tmux := tmuxPath()
+	if tmux == "" {
+		return false
+	}
+	out, err := exec.CommandContext(ctx, tmux, "list-panes", "-t", "="+name, "-F", "#{pane_dead}").Output()
+	return err == nil && strings.TrimSpace(string(out)) == "1"
+}
+
+func tmuxPath() string {
+	if p, err := exec.LookPath("tmux"); err == nil {
+		return p
+	}
+	for _, d := range []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"} {
+		if p := filepath.Join(d, "tmux"); executableFile(p) {
+			return p
+		}
+	}
+	return ""
+}
 
 func runTmux(ctx context.Context, args ...string) error {
 	tmux, err := exec.LookPath("tmux")
@@ -230,6 +258,7 @@ func (s *sessionStore) start(ctx context.Context, source, model, name, task stri
 		_ = os.Remove(file)
 		return nil, err
 	}
+	_ = s.tmux(ctx, "set-option", "-t", "="+tmuxName(x.ID), "remain-on-exit", "on") // best effort: keep why it exited
 	s.mu.Lock()
 	s.list = append(s.list, x)
 	s.saveLocked()
@@ -267,7 +296,7 @@ func (s *sessionStore) views(ctx context.Context) []sessionView {
 	alive := map[string]bool{}
 	for _, x := range list {
 		if x.Ended.IsZero() {
-			alive[x.ID] = s.tmux(ctx, "has-session", "-t", "="+tmuxName(x.ID)) == nil
+			alive[x.ID] = s.running(ctx, x.ID)
 		}
 	}
 	now := s.now()
@@ -289,13 +318,21 @@ func (s *sessionStore) views(ctx context.Context) []sessionView {
 		}
 		a, _ := agentByID(x.Agent)
 		out = append(out, sessionView{ID: x.ID, Name: x.Name, Agent: x.Agent, AgentName: a.Name, Via: x.Via, Model: x.Model, Task: x.Task,
-			Started: x.Started, Ended: x.Ended, State: state, Tokens: x.Tokens, Attach: "tmux attach -t =" + tmuxName(x.ID)})
+			Started: x.Started, Ended: x.Ended, State: state, Tokens: x.Tokens, Attach: attachCmd(x.ID)})
 	}
 	if s.dirty {
 		s.saveLocked()
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Started.After(out[j].Started) })
 	return out
+}
+
+// running: the tmux session is there and its agent has not exited.
+func (s *sessionStore) running(ctx context.Context, id string) bool {
+	if s.tmux(ctx, "has-session", "-t", "="+tmuxName(id)) != nil {
+		return false
+	}
+	return s.paneDead == nil || !s.paneDead(ctx, tmuxName(id))
 }
 
 func (s *sessionStore) stop(ctx context.Context, id string) error {
@@ -314,7 +351,10 @@ func (s *sessionStore) stop(ctx context.Context, id string) error {
 // forget removes an ended session from the list. A session whose tmux
 // session is gone has ended, even if no list has noticed yet.
 func (s *sessionStore) forget(ctx context.Context, id string) error {
-	running := s.tmux(ctx, "has-session", "-t", "="+tmuxName(id)) == nil
+	running := s.running(ctx, id)
+	if !running {
+		_ = s.tmux(ctx, "kill-session", "-t", "="+tmuxName(id)) // the window kept after the agent exited
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, x := range s.list {
@@ -337,10 +377,10 @@ func (s *sessionStore) attach(id string) error {
 	if !ok {
 		return errUnknownSession
 	}
-	if !x.Ended.IsZero() {
+	if !x.Ended.IsZero() && s.tmux(context.Background(), "has-session", "-t", "="+tmuxName(x.ID)) != nil {
 		return errors.New("the session has ended")
 	}
-	return s.open("tmux attach -t =" + tmuxName(x.ID))
+	return s.open(attachCmd(x.ID)) // an ended one still shows the agent's last output
 }
 
 func (s *sessionStore) saveLocked() {
@@ -509,7 +549,7 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 	s := rt.sessions
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == http.MethodGet {
-		_ = json.NewEncoder(w).Encode(map[string]any{"sessions": s.views(r.Context())})
+		_ = json.NewEncoder(w).Encode(map[string]any{"sessions": s.views(r.Context()), "history": rt.sessionHistory()})
 		return
 	}
 	if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -597,4 +637,37 @@ func (rt *Runtime) handleOTLPMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte("{}"))
+}
+
+type sessionRun struct {
+	ID      string `json:"id"`
+	Started string `json:"started"`
+	Tokens  int    `json:"tokens"`
+}
+
+// sessionHistory is every session the event log saw start, forgotten ones
+// too, so Overview's activity does not lose them.
+func (rt *Runtime) sessionHistory() []sessionRun {
+	out := []sessionRun{}
+	if rt.log == nil {
+		return out
+	}
+	evs, err := events.ReadAll(rt.log.Path())
+	if err != nil {
+		return out
+	}
+	at := map[string]int{}
+	for _, ev := range evs {
+		id := str(ev.Data["session"])
+		switch ev.Ev {
+		case "session-start":
+			at[id] = len(out)
+			out = append(out, sessionRun{ID: id, Started: ev.T})
+		case "session-end":
+			if i, ok := at[id]; ok {
+				out[i].Tokens = int(num(ev.Data["tokens_in"]) + num(ev.Data["tokens_out"]))
+			}
+		}
+	}
+	return out
 }
