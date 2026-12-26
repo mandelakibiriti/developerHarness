@@ -109,3 +109,35 @@ func TestChatMaxTokensAndThinkStripping(t *testing.T) {
 		}
 	}
 }
+
+func TestChatStreamsAndJoinsTheReply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		json.NewDecoder(r.Body).Decode(&req)
+		if req["stream"] != true {
+			t.Errorf("stream not asked for: %v", req["stream"])
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hm\"}}]}\n\n" +
+			"data: {\"choices\":[{\"delta\":{\"content\":\"<html>\"}}]}\n\n" +
+			"data: {\"choices\":[{\"delta\":{\"content\":\"</html>\"}}]}\n\n" +
+			"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\n\n" +
+			"data: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+	got, u, err := New(Config{BaseURL: srv.URL, APIKey: "k", Model: "m"}).Chat(context.Background(), []Message{{Role: "user", Content: "x"}})
+	if err != nil || got != "<html></html>" || u.PromptTokens != 7 || u.CompletionTokens != 3 {
+		t.Fatalf("%q %+v %v", got, u, err)
+	}
+}
+
+func TestChatStreamCutOffIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"<html>half\"}}]}\n\n")) // no [DONE]
+	}))
+	defer srv.Close()
+	if _, _, err := New(Config{BaseURL: srv.URL, APIKey: "k", Model: "m"}).Chat(context.Background(), []Message{{Role: "user", Content: "x"}}); err == nil {
+		t.Fatal("a cut-off stream gave an answer")
+	}
+}

@@ -167,6 +167,8 @@ type topicState struct {
 	Sources   int    `json:"sources"` // entries in sources.json
 	Explainer bool   `json:"explainer"`
 	Build     bool   `json:"build"` // build/ has something besides .gitkeep
+	// Explainers lists the pages: explainer.html (published) first, then newer versions.
+	Explainers []string `json:"explainers"`
 }
 
 type domainState struct {
@@ -213,8 +215,8 @@ func listDomains(root string) []domainState {
 					st.Sources = len(list)
 				}
 			}
-			_, err := os.Stat(filepath.Join(td, "explainer.html"))
-			st.Explainer = err == nil
+			st.Explainers = explainerVersions(td)
+			st.Explainer = len(st.Explainers) > 0
 			if bs, err := os.ReadDir(filepath.Join(td, "build")); err == nil {
 				for _, f := range bs {
 					if f.Name() != ".gitkeep" {

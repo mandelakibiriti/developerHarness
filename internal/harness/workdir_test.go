@@ -90,3 +90,20 @@ func TestLearnTopicFindsTheTopicAFolderIsIn(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainersAreAppendOnly(t *testing.T) {
+	dir := t.TempDir()
+	if n := nextExplainer(dir); n != "explainer.html" {
+		t.Fatalf("first: %s", n)
+	}
+	for _, f := range []string{"explainer.html", "explainer-2.html", "explainer-10.html", "notes.md", "explainer.prev.html"} {
+		os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644)
+	}
+	if n := nextExplainer(dir); n != "explainer-3.html" {
+		t.Errorf("next: %s", n)
+	}
+	got := strings.Join(explainerVersions(dir), ",")
+	if got != "explainer.html,explainer-10.html,explainer-2.html" {
+		t.Errorf("versions: %s", got)
+	}
+}
