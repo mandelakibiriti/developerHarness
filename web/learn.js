@@ -111,18 +111,26 @@
     return box;
   }
 
-  function startSteps() {
-    const dn = S.domain || "<domain>";
-    const li = (t) => n("li", "", t);
-    const ol = n("ol", "learn-steps");
-    ol.append(
-      li("Create the domain below. It makes " + (S.craft.root || "~/knowledge") + "/" + dn + " with a curriculum, agent rules and a publish script for Vercel."),
-      li("Add a topic. Each topic is a folder for notes, sources and a build project."),
-      li("Research (Research tab): pick a route, launch the tool, paste the brief. Save the result as notes.md and sources.json."),
-      li("Explain (Learn tab): pick the kind of topic, install the skill if asked, paste the prompt. The result is one HTML page, explainer.html."),
-      li("Build intuition: write a small program test first, so the idea has to work. Keep the raw test output."),
-      li("Publish: make a private repo, import it as a Vercel project, add three lines to your main site. It goes live at /" + dn + "/."));
+  // A row of numbered steps; done(i) ticks one, open(i) lets you click it.
+  function steps(names, cur, done, open, value, pick) {
+    const ol = n("ol", "stepper");
+    names.forEach((name, i) => {
+      const b = n("button", "step" + (i === cur ? " current" : done(i) ? " done" : ""));
+      b.type = "button";
+      b.disabled = !open(i);
+      if (i === cur) b.setAttribute("aria-current", "step");
+      b.append(n("span", "step-n", done(i) ? "✓" : String(i + 1)), n("span", "step-name", name), n("span", "hint", value(i) || ""));
+      b.onclick = () => pick(i);
+      const li = n("li"); li.append(b); ol.append(li);
+    });
     return ol;
+  }
+
+  function stepNav(cur, last, go) {
+    const row = n("div", "step-nav");
+    if (cur > 0) { const b = n("button", "btn secondary", "← Back"); b.type = "button"; b.onclick = () => go(cur - 1); row.append(b); }
+    if (cur < last) { const b = n("button", "btn", "Next →"); b.type = "button"; b.onclick = () => go(cur + 1); row.append(b); }
+    return row;
   }
 
   // ---- prompts ----
@@ -207,17 +215,7 @@
     function stepper() {
       const d = current(), t = currentTopic();
       const value = [d && d.domain, t && t.title, t && (t.notes ? "notes ready" : S.tool), t && t.explainer ? "explainer ready" : ""];
-      const ol = n("ol", "stepper");
-      STEPS.forEach((name, i) => {
-        const done = i < firstStep(), b = n("button", "step" + (i === S.step ? " current" : done ? " done" : ""));
-        b.type = "button";
-        b.disabled = i > firstStep() && i > S.step;
-        if (i === S.step) b.setAttribute("aria-current", "step");
-        b.append(n("span", "step-n", done ? "✓" : String(i + 1)), n("span", "step-name", name), n("span", "hint", value[i] || ""));
-        b.onclick = () => { S.step = i; draw(); };
-        const li = n("li"); li.append(b); ol.append(li);
-      });
-      return ol;
+      return steps(STEPS, S.step, (i) => i < firstStep(), (i) => i <= firstStep() || i <= S.step, (i) => value[i], (i) => { S.step = i; draw(); });
     }
 
     function nav(canNext) {
@@ -305,58 +303,86 @@
 
   // ---- Learn tab ----
 
+  // A topic moves Research -> Explain -> Build -> Publish; each stage is one panel.
+  const STAGES = [["Research", "notes · sources"], ["Explain", "explainer.html"], ["Build", "test first"], ["Publish", "vercel"]];
+  const stageDone = (t) => [!!t.notes, !!t.explainer, !!t.build, false];
+  const nextStage = (t) => Math.max(0, stageDone(t).indexOf(false));
+
   async function showLearn(pane) {
     pane.replaceChildren(msg("Loading…"));
     try { await load(); } catch (e) { pane.replaceChildren(msg("Could not load: " + e.message)); return; }
-    const redraw = async (reload) => { if (reload) await load(); draw(); };
-    function draw() {
-      const d = current();
-      const parts = [];
-      parts.push(card("How to turn research into learning", startSteps(), folderLine()));
-      const [bar, barMsg] = domainBar(redraw);
+    const redraw = async (reload) => { if (reload) await load(); S.stage = undefined; draw(); };
 
+    function curriculum(d) {
+      const [bar, barMsg] = domainBar(redraw);
+      if (!d) return card("Your curriculum", bar, barMsg, msg("Create a domain first, here or on the Research tab."));
+      if (!d.topics.length) return card("Your curriculum", bar, barMsg, msg("No topics yet. Add one on the Research tab."));
       const table = n("table", "learn-table");
       const head = n("tr");
-      for (const h of ["Topic", "Notes", "Sources", "Explainer", "Build"]) head.append(n("th", "", h));
+      for (const h of ["Topic", "Notes", "Sources", "Explainer", "Build", "Progress"]) head.append(n("th", "", h));
       table.append(head);
-      const mark = (ok) => n("td", ok ? "ok" : "", ok ? "yes" : "–");
-      for (const t of d ? d.topics : []) {
+      const mark = (ok) => n("td", ok ? "ok" : "", ok ? "✓" : "–");
+      for (const t of d.topics) {
         const tr = n("tr", t.id === S.topic ? "sel" : "");
-        const c = n("td");
-        const b = n("button", "graph-link", t.title);
+        const c = n("td"), b = n("button", "graph-link", t.title);
         b.type = "button";
-        b.onclick = () => { S.topic = t.id; draw(); };
+        b.onclick = () => { S.topic = t.id; S.stage = undefined; draw(); };
+        if (t.id === S.topic) b.setAttribute("aria-current", "true");
         c.append(b);
-        tr.append(c, mark(t.notes), n("td", "", String(t.sources)), mark(t.explainer), mark(t.build));
+        tr.append(c, mark(t.notes), n("td", "", String(t.sources)), mark(t.explainer), mark(t.build), n("td", "num", stageDone(t).filter(Boolean).length + " / 3"));
         table.append(tr);
       }
-      const empty = !d ? msg("Create a domain first.") : !d.topics.length ? msg("No topics yet. Add one on the Research tab.") : table;
-      parts.push(card("Your curriculum", bar, barMsg, empty));
+      return card("Your curriculum", bar, barMsg, table);
+    }
 
-      const t = currentTopic();
-      if (d && t) {
+    function stage(d, t, i) {
+      const lead = (text) => n("p", "hint", text);
+      if (i === 0) {
+        const go = n("button", "btn", "Open the Research tab →");
+        go.type = "button";
+        go.onclick = () => document.querySelector('.tab[data-tab="research"]')?.click();
+        return t.notes ? [lead(t.sources + " sources and notes.md are in topics/" + t.id + "/. The explainer is built only from these.")]
+          : [lead("No notes.md yet. Research the topic first: the Research tab gives you the brief for the tool you pick."), go];
+      }
+      if (i === 1) {
         const kindSel = n("select", "hif-select");
         kindSel.setAttribute("aria-label", "Kind of topic");
         for (const k of KINDS) { const o = n("option", "", k.label + " → " + k.skill); o.value = k.id; kindSel.append(o); }
         kindSel.value = S.kind;
         kindSel.onchange = () => { S.kind = kindSel.value; draw(); };
         const sk = skill(KINDS.find((k) => k.id === S.kind).skill);
-        const body = [n("p", "hint", "Topic: " + t.title), kindSel];
-        if (!sk) body.push(msg("This skill is not in the catalog."));
-        else if (sk.state === "missing") body.push(msg(sk.name + " is not installed yet. Copy its install command below, run it in a terminal, then reopen this tab."));
-        else body.push(promptBox(explainerPrompt(d, t, sk)));
-        parts.push(card("Explain it: make the HTML page", ...body));
-        parts.push(card("Build intuition: a small project, test first", promptBox(buildPrompt(d, t))));
+        const out = [lead("Pick the kind of topic. It chooses the skill that turns the notes into one offline HTML page."), kindSel];
+        if (!sk) out.push(msg("This skill is not in the catalog."));
+        else if (sk.state === "missing") out.push(msg(sk.name + " is not installed yet. Copy its install command, run it in a terminal, then reopen this tab."), skillRow(sk));
+        else out.push(folderLine(), promptBox(explainerPrompt(d, t, sk)));
+        return out;
       }
+      if (i === 2) return [lead("Make the idea obvious by making it run: a tiny project, the failing test first, the least code that passes."), folderLine(), promptBox(buildPrompt(d, t))];
+      return [publishBody(d)];
+    }
 
-      parts.push(publishCard(d));
-      parts.push(skillsCard());
+    function draw() {
+      const d = current(), t = currentTopic();
+      const parts = [n("p", "hint", "Turn research into a page and real intuition: explain it, build it test first, then publish. Copy each prompt into your agent in the domain folder.")];
+      if (d && t) {
+        if (S.stage === undefined) S.stage = nextStage(t);
+        const done = stageDone(t);
+        const panel = n("section", "ov-card step-panel");
+        panel.setAttribute("aria-live", "polite");
+        panel.append(n("h2", "ov-title", (S.stage + 1) + ". " + STAGES[S.stage][0] + " · " + t.title), ...stage(d, t, S.stage),
+          stepNav(S.stage, 3, (i) => { S.stage = i; draw(); }));
+        parts.push(steps(STAGES.map((x) => x[0]), S.stage, (i) => done[i], () => true, (i) => STAGES[i][1], (i) => { S.stage = i; draw(); }), panel);
+      }
+      parts.push(curriculum(d));
+      const more = n("details", "ov-card");
+      more.append(n("summary", "ov-title", "Explainer skills"), skillsList());
+      parts.push(more);
       pane.replaceChildren(...parts);
     }
     draw();
   }
 
-  function publishCard(d) {
+  function publishBody(d) {
     const dn = d ? d.domain : "<domain>";
     const key = "vercel-host:" + dn;
     const host = n("input", "hif-input");
@@ -382,40 +408,42 @@
     };
     host.oninput = render;
     render();
-    return card("Publish at /" + dn + "/", host, out);
+    const box = n("div");
+    box.append(n("p", "hint", "The whole domain goes live at /" + dn + "/ on your main site. First the Vercel production address:"), host, out);
+    return box;
   }
 
-  function skillsCard() {
-    const list = n("div", "apps");
-    for (const s of S.hub.skills || []) {
-      const row = n("div", "app-row");
-      row.append(n("span", "status-dot " + (s.state === "missing" ? "idle" : "ok")));
-      const text = n("div", "app-text");
-      const name = n("span", "tool-name", s.name);
-      text.append(name, n("span", "hint", s.role), n("span", "hint", s.caveat || ""));
-      row.append(text);
-      const act = n("div", "app-actions");
-      if (s.source) {
-        const a = n("a", "hint", "source");
-        a.href = s.source; a.target = "_blank"; a.rel = "noopener noreferrer";
-        act.append(a);
-      }
-      if (s.state === "missing" && s.install_cmd) act.append(copyCommand(s));
-      else if (s.state === "missing") act.append(n("span", "hint", s.install_blocked || "not installable here"));
-      else act.append(n("span", "hint", "installed"));
-      row.append(act);
-      const upd = updateLine(s, s.state === "missing"); // installed: the update command; not yet: just the tag
-      if (upd) row.append(upd);
-      list.append(row);
+  function skillRow(s) {
+    const row = n("div", "app-row");
+    row.append(n("span", "status-dot " + (s.state === "missing" ? "idle" : "ok")));
+    const text = n("div", "app-text");
+    text.append(n("span", "tool-name", s.name), n("span", "hint", s.role), n("span", "hint", s.caveat || ""));
+    row.append(text);
+    const act = n("div", "app-actions");
+    if (s.source) {
+      const a = n("a", "hint", "source");
+      a.href = s.source; a.target = "_blank"; a.rel = "noopener noreferrer";
+      act.append(a);
     }
-    if (!list.children.length) list.append(msg("No skills in the catalog."));
+    if (s.state === "missing" && s.install_cmd) act.append(copyCommand(s));
+    else if (s.state === "missing") act.append(n("span", "hint", s.install_blocked || "not installable here"));
+    else act.append(n("span", "hint", "installed"));
+    row.append(act);
+    const upd = updateLine(s, s.state === "missing"); // installed: the update command; not yet: just the tag
+    if (upd) row.append(upd);
+    return row;
+  }
+
+  function skillsList() {
     const names = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", "gemini-cli": "Gemini CLI",
       goose: "Goose", cursor: "Cursor", "hermes-agent": "Hermes" };
     const agents = (S.hub.skill_agents || ["claude-code"]).map((a) => names[a] || a);
-    return card("Explainer skills",
-      n("p", "hint", "Each makes a page you can open offline. Copy a skill's install command and run it in a terminal: the skills CLI (pinned to 1.12.2, telemetry off) installs the skill at the exact commit that was reviewed. Then reopen this tab."),
-      n("p", "hint", "The commands install for the coding agents on this machine: " + agents.join(", ") + ". Install another agent and reopen this tab, and the commands include it."),
-      list);
+    const list = n("div", "apps");
+    list.append(...(S.hub.skills || []).map(skillRow));
+    if (!list.children.length) list.append(msg("No skills in the catalog."));
+    const box = n("div");
+    box.append(n("p", "hint", "Each makes a page you can open offline. The skills CLI (pinned to 1.12.2, telemetry off) installs a skill at the commit that was reviewed, for the coding agents on this machine: " + agents.join(", ") + ". Then reopen this tab."), list);
+    return box;
   }
 
   window.Learn = { showResearch, showLearn };
