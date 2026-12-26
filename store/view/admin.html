@@ -12,12 +12,12 @@
 <nav class="nav" aria-label="Main">
   <a class="brand" href="/"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Developer harness</span></a>
   <a class="item" href="/">Command center</a>
-  <a class="item" href="/planner">Planner</a>
+  <a class="item" href="/planner/">Planner</a>
   <a class="item" href="/admin" aria-current="page">People</a>
   <p class="foot">Times are UTC.</p>
 </nav>
 <main class="main" id="main">
-<div class="head"><div><h1>People</h1><p class="meta">Invite people to their own planner. Each planner is encrypted with its owner's passphrase: you manage accounts, not their contents.</p></div></div>
+<div class="head"><div><h1>People</h1><p class="meta">Invite people to their own planner. Each planner is encrypted with its owner's passphrase: you manage accounts, not their contents. Each person's agent sessions are theirs too: they reach them with their own sync tokens, and they do not appear here.</p></div></div>
 <div class="grid">
 <section class="panel span-4" aria-labelledby="inv-h"><header><h2 id="inv-h">Invite someone</h2></header>
 <form id="invite">
@@ -33,7 +33,7 @@
 </section>
 <section class="panel span-8" aria-labelledby="users-h"><header><h2 id="users-h">Accounts</h2><span class="meta small" id="count"></span></header>
 <div class="scroll"><table>
-<thead><tr><th>Name</th><th>Status</th><th>Created</th><th>Last sign-in</th><th class="num">Signed-in devices</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<thead><tr><th>Name</th><th>Status</th><th>Created</th><th>Last sign-in</th><th class="num">Signed-in devices</th><th class="num">Sync tokens</th><th><span class="sr-only">Actions</span></th></tr></thead>
 <tbody id="users"></tbody></table></div>
 <h3 id="pending-h">Pending invites</h3>
 <div class="scroll"><table aria-labelledby="pending-h"><thead><tr><th>Name</th><th>Created</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="invites"></tbody></table></div>

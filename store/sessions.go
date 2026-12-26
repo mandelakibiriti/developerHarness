@@ -22,7 +22,27 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
   started_at TEXT NOT NULL, ended_at TEXT NOT NULL, tokens_in BIGINT NOT NULL, tokens_out BIGINT NOT NULL,
   cache_read BIGINT NOT NULL, cache_write BIGINT NOT NULL, cost_usd DOUBLE PRECISION NOT NULL, tokens_reported {BOOL} NOT NULL,
   evals INTEGER NOT NULL, evals_passed INTEGER NOT NULL, updated_at TEXT NOT NULL, UNIQUE(project, id));
-CREATE INDEX IF NOT EXISTS agent_sessions_by_start ON agent_sessions(started_at)`
+CREATE INDEX IF NOT EXISTS agent_sessions_by_start ON agent_sessions(started_at);
+CREATE TABLE IF NOT EXISTS app_agent_sessions (
+  seq {SEQ}, user_id TEXT NOT NULL, project TEXT NOT NULL, id TEXT NOT NULL, agent TEXT NOT NULL, via TEXT NOT NULL, model TEXT NOT NULL,
+  started_at TEXT NOT NULL, ended_at TEXT NOT NULL, tokens_in BIGINT NOT NULL, tokens_out BIGINT NOT NULL,
+  cache_read BIGINT NOT NULL, cache_write BIGINT NOT NULL, cost_usd DOUBLE PRECISION NOT NULL, tokens_reported {BOOL} NOT NULL,
+  evals INTEGER NOT NULL, evals_passed INTEGER NOT NULL, updated_at TEXT NOT NULL, UNIQUE(user_id, project, id));
+CREATE INDEX IF NOT EXISTS app_agent_sessions_by_user ON app_agent_sessions(user_id, started_at)`
+
+// Sessions have an owner. The store token's sessions (owner "") are the
+// admin's own and live in agent_sessions; each account's, sent with its sync
+// token, live in app_agent_sessions under its user id. Nobody sees another
+// owner's sessions: not the admin, not another account.
+type owner string
+
+// scope returns the table and the condition that select one owner's rows.
+func (o owner) scope() (table, cond string, args []any) {
+	if o == "" {
+		return "agent_sessions", "", nil
+	}
+	return "app_agent_sessions", " AND user_id = ?", []any{string(o)}
+}
 
 const (
 	maxSessions     = 500 // per request, and per list
@@ -80,10 +100,13 @@ func (s *Server) RecordSessions(ctx context.Context, r *connect.Request[pb.Recor
 			return nil, bad("bad session %q", x.Id)
 		}
 	}
-	if err := s.db.deleted(ctx, r.Msg.Project); err != nil {
-		return nil, rpcErr(err)
+	o := ownerFrom(ctx)
+	if o == "" { // project deletion and its block list belong to the admin's own projects
+		if err := s.db.deleted(ctx, r.Msg.Project); err != nil {
+			return nil, rpcErr(err)
+		}
 	}
-	n, err := s.db.recordSessions(ctx, r.Msg.Project, r.Msg.Sessions)
+	n, err := s.db.recordSessions(ctx, o, r.Msg.Project, r.Msg.Sessions)
 	if err != nil {
 		return nil, rpcErr(err)
 	}
@@ -94,7 +117,7 @@ func (s *Server) ListSessions(ctx context.Context, r *connect.Request[pb.ListSes
 	if r.Msg.Project != "" && !ValidName(r.Msg.Project) {
 		return nil, bad("bad project name")
 	}
-	out, err := s.db.sessions(ctx, r.Msg.Project, r.Msg.Days)
+	out, err := s.db.sessions(ctx, ownerFrom(ctx), r.Msg.Project, r.Msg.Days)
 	if err != nil {
 		return nil, rpcErr(err)
 	}
@@ -103,7 +126,12 @@ func (s *Server) ListSessions(ctx context.Context, r *connect.Request[pb.ListSes
 
 // recordSessions adds sessions or replaces the stored copy: a session is sent
 // again while it runs, and the latest copy is the truth.
-func (d *db) recordSessions(ctx context.Context, project string, xs []*pb.AgentSession) (int32, error) {
+func (d *db) recordSessions(ctx context.Context, o owner, project string, xs []*pb.AgentSession) (int32, error) {
+	table, _, _ := o.scope()
+	cols, vals, key := "", "", "project, id"
+	if o != "" {
+		cols, vals, key = "user_id,", "?,", "user_id, project, id"
+	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -117,14 +145,18 @@ func (d *db) recordSessions(ctx context.Context, project string, xs []*pb.AgentS
 		if x.EndedAt != "" {
 			end, _ = utc(x.EndedAt)
 		}
-		res, err := tx.ExecContext(ctx, d.q(`INSERT INTO agent_sessions(project,id,agent,via,model,started_at,ended_at,tokens_in,tokens_out,
-			cache_read,cache_write,cost_usd,tokens_reported,evals,evals_passed,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-			ON CONFLICT(project, id) DO UPDATE SET agent=excluded.agent, via=excluded.via, model=excluded.model,
+		args := []any{project, x.Id, x.Agent, x.Via, x.Model, start, end, x.TokensIn, x.TokensOut, x.CacheRead, x.CacheWrite, x.CostUsd,
+			x.TokensReported, x.Evals, x.EvalsPassed, now}
+		if o != "" {
+			args = append([]any{string(o)}, args...)
+		}
+		res, err := tx.ExecContext(ctx, d.q(`INSERT INTO `+table+`(`+cols+`project,id,agent,via,model,started_at,ended_at,tokens_in,tokens_out,
+			cache_read,cache_write,cost_usd,tokens_reported,evals,evals_passed,updated_at) VALUES(`+vals+`?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			ON CONFLICT(`+key+`) DO UPDATE SET agent=excluded.agent, via=excluded.via, model=excluded.model,
 			started_at=excluded.started_at, ended_at=excluded.ended_at, tokens_in=excluded.tokens_in, tokens_out=excluded.tokens_out,
 			cache_read=excluded.cache_read, cache_write=excluded.cache_write, cost_usd=excluded.cost_usd,
 			tokens_reported=excluded.tokens_reported, evals=excluded.evals, evals_passed=excluded.evals_passed, updated_at=excluded.updated_at`),
-			project, x.Id, x.Agent, x.Via, x.Model, start, end, x.TokensIn, x.TokensOut, x.CacheRead, x.CacheWrite, x.CostUsd,
-			x.TokensReported, x.Evals, x.EvalsPassed, now)
+			args...)
 		if err != nil {
 			return 0, err
 		}
@@ -137,19 +169,20 @@ func (d *db) recordSessions(ctx context.Context, project string, xs []*pb.AgentS
 
 // sessions lists the newest sessions and adds up each UTC day, over the last
 // `days` days by start.
-func (d *db) sessions(ctx context.Context, project string, days int32) (*pb.ListSessionsResponse, error) {
+func (d *db) sessions(ctx context.Context, o owner, project string, days int32) (*pb.ListSessionsResponse, error) {
 	if days <= 0 {
 		days = defaultDays
 	}
 	days = min(days, maxDays)
 	since := time.Now().UTC().AddDate(0, 0, -int(days)+1).Format("2006-01-02")
-	where, args := "started_at >= ?", []any{since}
+	table, cond, oargs := o.scope()
+	where, args := "started_at >= ?"+cond, append([]any{since}, oargs...)
 	if project != "" {
 		where, args = where+" AND project = ?", append(args, project)
 	}
 	out := &pb.ListSessionsResponse{}
 	rows, err := d.QueryContext(ctx, d.q(`SELECT project,id,agent,via,model,started_at,ended_at,tokens_in,tokens_out,cache_read,cache_write,
-		cost_usd,tokens_reported,evals,evals_passed FROM agent_sessions WHERE `+where+` ORDER BY started_at DESC, seq DESC LIMIT `+strconv.Itoa(maxSessions)), args...)
+		cost_usd,tokens_reported,evals,evals_passed FROM `+table+` WHERE `+where+` ORDER BY started_at DESC, seq DESC LIMIT `+strconv.Itoa(maxSessions)), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +201,7 @@ func (d *db) sessions(ctx context.Context, project string, days int32) (*pb.List
 	}
 	rows.Close()
 	drows, err := d.QueryContext(ctx, d.q(`SELECT substr(started_at,1,10) AS day, COUNT(*), SUM(tokens_in+tokens_out+cache_read+cache_write),
-		SUM(cost_usd), SUM(evals), SUM(evals_passed) FROM agent_sessions WHERE `+where+` GROUP BY substr(started_at,1,10) ORDER BY day DESC`), args...)
+		SUM(cost_usd), SUM(evals), SUM(evals_passed) FROM `+table+` WHERE `+where+` GROUP BY substr(started_at,1,10) ORDER BY day DESC`), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +239,7 @@ type sessionPage struct {
 }
 
 func (d *db) sessionPage(ctx context.Context, project string) (*sessionPage, error) {
-	r, err := d.sessions(ctx, project, defaultDays)
+	r, err := d.sessions(ctx, "", project, defaultDays) // the command center pages are the admin's own
 	if err != nil {
 		return nil, err
 	}

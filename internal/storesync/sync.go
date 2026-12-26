@@ -95,6 +95,12 @@ func client(s *config.Store) (storev1connect.StandardsServiceClient, error) {
 	return storev1connect.NewStandardsServiceClient(hc, strings.TrimRight(s.URL, "/")), nil
 }
 
+// AccountToken reports whether the token is a planner account's sync token
+// (made in the planner's Settings) rather than the store's own token. It
+// sends only that account's agent sessions: standards, verdicts and runs
+// belong to the store's owner.
+func AccountToken() bool { return strings.HasPrefix(os.Getenv(TokenEnv), "hsu_") }
+
 // Sync sends what the store does not have yet and records the outcome.
 func Sync(ctx context.Context, root string, cfg *config.Config) (State, error) {
 	st := ReadState(root)
@@ -117,6 +123,13 @@ func sync(ctx context.Context, root string, cfg *config.Config, st *State) error
 	}
 	if target := cfg.Store.URL + " " + cfg.Store.Project; st.Target != target {
 		*st = State{Target: target}
+	}
+	if AccountToken() {
+		evs, err := events.ReadAll(filepath.Join(root, ".harness", "events.jsonl"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return sendSessions(ctx, c, root, cfg, evs)
 	}
 	items, err := items(root, cfg)
 	if err != nil {

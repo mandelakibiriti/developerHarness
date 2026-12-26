@@ -88,7 +88,7 @@ func New(dsn, token string) (*Server, error) {
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
-	root.Handle("/", authed(token, mux))
+	root.Handle("/", authed(token, app, mux))
 	// The planner signs people in with their own accounts, not the store token.
 	pub := http.NewServeMux()
 	static := func(route, ctype, file string) {
@@ -102,10 +102,13 @@ func New(dsn, token string) (*Server, error) {
 			w.Write(b)
 		})
 	}
-	static("/planner", "text/html; charset=utf-8", "view/planner.html")
-	static("/planner.js", "text/javascript", "view/planner.js")
-	static("/vault.js", "text/javascript", "view/vault.js")
 	static("/app.css", "text/css", "view/view.css")
+	planner, err := plannerHandler()
+	if err != nil {
+		return nil, err
+	}
+	pub.Handle("/planner/", planner)
+	pub.Handle("GET /planner", http.RedirectHandler("/planner/", http.StatusMovedPermanently))
 	pub.HandleFunc("POST /api/app/prelogin", jsonAPI(app.prelogin))
 	pub.HandleFunc("POST /api/app/login", jsonAPI(app.login))
 	pub.HandleFunc("POST /api/app/logout", jsonAPI(app.logout))
@@ -116,9 +119,17 @@ func New(dsn, token string) (*Server, error) {
 	pub.HandleFunc("POST /api/app/recover/key", jsonAPI(app.recoverKey))
 	pub.HandleFunc("POST /api/app/recover/finish", jsonAPI(app.recoverFinish))
 	pub.HandleFunc("POST /api/app/passphrase", jsonAPI(app.changePassphrase))
+	pub.HandleFunc("POST /api/app/login/code", jsonAPI(app.loginCode))
+	pub.HandleFunc("GET /api/app/agents", jsonAPI(app.agents))
+	pub.HandleFunc("GET /api/app/tokens", jsonAPI(app.tokens))
+	pub.HandleFunc("POST /api/app/tokens", jsonAPI(app.newToken))
+	pub.HandleFunc("POST /api/app/tokens/revoke", jsonAPI(app.revokeToken))
+	pub.HandleFunc("POST /api/app/2fa/setup", jsonAPI(app.totpSetup))
+	pub.HandleFunc("POST /api/app/2fa/enable", jsonAPI(app.totpEnable))
+	pub.HandleFunc("POST /api/app/2fa/disable", jsonAPI(app.totpDisable))
 	pub.HandleFunc("GET /api/app/vault", jsonAPI(app.vault))
 	pub.HandleFunc("PUT /api/app/vault", jsonAPI(app.vault))
-	for _, p := range []string{"/planner", "/planner.js", "/vault.js", "/app.css", "/api/app/"} {
+	for _, p := range []string{"/planner", "/planner/", "/app.css", "/api/app/"} {
 		root.Handle(p, headers(pub))
 	}
 	s.Handler = root
@@ -145,10 +156,29 @@ func headers(next http.Handler) http.Handler {
 	})
 }
 
-func authed(token string, next http.Handler) http.Handler {
+func authed(token string, app *appAPI, next http.Handler) http.Handler {
 	want := sha256.Sum256([]byte(token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if ok && strings.HasPrefix(got, SyncTokenPrefix) {
+			// An account's sync token reaches only that account's sessions.
+			o, err := app.db.syncUser(r.Context(), got)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if o == "" {
+				http.Error(w, "unknown or revoked sync token", http.StatusUnauthorized)
+				return
+			}
+			if !syncAllowed[r.URL.Path] {
+				http.Error(w, "a sync token can only send and list its account's agent sessions", http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(withOwner(r.Context(), o)))
+			return
+		}
 		if !ok {
 			_, got, _ = r.BasicAuth()
 			// A browser resends the password by itself, so another site could make it post.

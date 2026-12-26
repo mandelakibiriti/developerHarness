@@ -37,3 +37,14 @@ Before: the remote store is one long page (sessions, projects, gate tables) behi
 - Lockout is per account, with no per-address limit, so anyone who knows a name can lock it for 15 minutes.
 - The data key lives in memory only: reloading the page asks for the passphrase again.
 - Headless Chrome renders at least 500 px wide; the 390 px check relies on the fluid CSS (single-column KPI cards below about 420 px).
+
+## Branch feat/account-sessions-2fa (stacked on #27)
+
+| Item | State |
+|---|---|
+| D1 per-account sync tokens, isolated sessions, Agents page | built, tested (SQLite and Postgres) |
+| D2 TOTP with QR: sign-in step, recovery needs code, admin reset | built, tested (RFC 6238 vectors, replay refused) |
+| D3 planner in Next.js, embedded static export, hashed inline scripts in CSP | built, walked through locally in Chrome |
+| Configurable knowledge base (Settings, `NEXT_PUBLIC_KNOWLEDGE_BASE`) | built |
+
+Needs your review before merge: new tables (`app_sync_tokens`, `app_totp`, `app_challenges`, `app_agent_sessions`; additive, created on start), auth changes (second factor, sync-token auth path). Kibo UI Gantt and drag and drop, and EvilCharts, are not added yet: the views use the same tokens so they can drop in.
