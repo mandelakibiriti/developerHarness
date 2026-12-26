@@ -16,7 +16,7 @@ a { color: inherit; }
 a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .state { white-space: nowrap; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: currentColor; }
-.state.running, .state.ready { color: var(--ok); }
+.state.running, .state.ready, .state.starting { color: var(--ok); }
 .state.unlaunchable { color: var(--off); }
 .state.running { font-weight: 600; }
 #error { color: var(--err); }

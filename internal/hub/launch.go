@@ -78,12 +78,23 @@ func (l *launcher) canStart(t Tool, state string) bool {
 func (l *launcher) canStop(t Tool, state string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return state == Running && l.started[t.ID]
+	return (state == Running || state == Starting) && l.started[t.ID]
+}
+
+// starting: the hub started the tool, its process is alive, and it is not
+// answering yet. A slow service (DeerFlow takes up to a minute) shows as
+// starting instead of offering Launch again.
+func (l *launcher) starting(t Tool, state string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := l.procs[t.ID]
+	return state == Ready && p != nil && p.Running()
 }
 
 var (
 	errCannotStart = errors.New("this tool cannot be started from the hub")
 	errNotMine     = errors.New("the hub did not start this tool, so it will not stop it")
+	errStarting    = errors.New("it is still starting: give it a minute")
 )
 
 func (l *launcher) start(t Tool) error {
@@ -92,6 +103,9 @@ func (l *launcher) start(t Tool) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if p := l.procs[t.ID]; p != nil && p.Running() {
+		return errStarting // a second copy would fight over its ports
+	}
 	if len(t.Start) > 0 {
 		p, err := supervisor.Start(config.Tool{ID: t.ID, Command: t.Start, Cwd: t.Cwd, Stop: t.Stop}, l.logDir)
 		if err != nil {

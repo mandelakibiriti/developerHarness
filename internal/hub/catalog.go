@@ -237,7 +237,7 @@ func find(t Tool, dirs []string) (found, launchable bool) {
 // rank orders states for display: what works first.
 func rank(state string) int {
 	switch state {
-	case Running:
+	case Running, Starting:
 		return 0
 	case Ready:
 		return 1
