@@ -16,11 +16,16 @@ import (
 )
 
 type fakeTmux struct {
+	opts  []string
 	calls [][]string
 	alive map[string]bool
 }
 
 func (f *fakeTmux) run(_ context.Context, args ...string) error {
+	if args[0] == "set-option" { // remain-on-exit, checked in its own test
+		f.opts = append(f.opts, strings.Join(args, " "))
+		return nil
+	}
 	f.calls = append(f.calls, args)
 	switch args[0] {
 	case "new-session":
@@ -248,7 +253,7 @@ func TestSessionExecReadsTheLaunchFileOnce(t *testing.T) {
 func TestSessionStatesStopAndForget(t *testing.T) {
 	s, _, now := testSessions(t)
 	x, _ := s.start(context.Background(), "claude", "", "A", "")
-	if v := s.views(context.Background()); len(v) != 1 || v[0].State != "live" || v[0].Attach != "tmux attach -t =harness-"+x.ID {
+	if v := s.views(context.Background()); len(v) != 1 || v[0].State != "live" || v[0].Attach != "tmux attach -t '=harness-"+x.ID+"'" {
 		t.Fatalf("new session: %+v", v)
 	}
 	*now = now.Add(5 * time.Minute)
@@ -364,5 +369,27 @@ func TestSessionsEndpoint(t *testing.T) {
 	}
 	if rec := call("POST", `{"action":"run","id":"x"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("unknown action: %d", rec.Code)
+	}
+}
+
+func TestAnExitedAgentEndsButKeepsItsWindow(t *testing.T) {
+	s, ft, _ := testSessions(t)
+	dead := map[string]bool{}
+	s.paneDead = func(_ context.Context, name string) bool { return dead[name] }
+	x, _ := s.start(context.Background(), "claude", "", "A", "")
+	if len(ft.opts) != 1 || ft.opts[0] != "set-option -t =harness-"+x.ID+" remain-on-exit on" {
+		t.Fatalf("options %q", ft.opts)
+	}
+	dead[tmuxName(x.ID)] = true
+	if v := s.views(context.Background()); v[0].State != "ended" {
+		t.Fatalf("exited agent: %s", v[0].State)
+	}
+	opened := ""
+	s.open = func(a string) error { opened = a; return nil }
+	if err := s.attach(x.ID); err != nil || opened != attachCmd(x.ID) {
+		t.Errorf("attach to read why it exited: %v %q", err, opened)
+	}
+	if err := s.forget(context.Background(), x.ID); err != nil || ft.alive["="+tmuxName(x.ID)] {
+		t.Errorf("forget: %v, window still there: %v", err, ft.alive)
 	}
 }
