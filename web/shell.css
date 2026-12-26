@@ -950,15 +950,30 @@ button.btn.destructive { background: var(--err); color: #fff; }
    ========================================== */
 .ov-card { min-width: 0; margin-bottom: 12px; padding: 16px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: var(--shadow-sm); }
 .ov-title { margin: 0; font-size: 14px; font-weight: 600; }
-.ov-about summary { cursor: pointer; }
-.ov-about summary .ov-title { display: inline; }
-.ov-about p { max-width: 900px; margin: 10px 0 0; }
-.ov-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: step; }
-.ov-steps li { counter-increment: step; display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
-@media (max-width: 900px) { .ov-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .ov-steps { grid-template-columns: minmax(0, 1fr); } }
-.ov-steps strong::before { content: counter(step) ". "; }
-.ov-steps span { font-size: 12px; color: var(--muted); }
+.ov-hero { margin-bottom: 12px; padding: 24px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px);
+  background: radial-gradient(120% 140% at 0 0, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), var(--card); }
+.ov-kicker { margin: 0; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.ov-hero h1 { max-width: 30ch; margin: 6px 0 8px; font-size: clamp(20px, 2.4vw, 28px); line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+.ov-hero > p:not(.ov-kicker) { max-width: 70ch; margin: 0; color: var(--muted); }
+.ov-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 18px 0; padding: 0; list-style: none; counter-reset: step; }
+.ov-flow li { counter-increment: step; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--muted); font-size: 12px; }
+.ov-flow b { display: block; color: var(--fg); font-size: 13px; }
+.ov-flow b::before { content: counter(step) "  "; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ov-hero .ov-actions { margin: 0; }
+@media (max-width: 900px) { .ov-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.act-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.act-stats div { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.act-stats b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.act-stats span { color: var(--muted); font-size: 12px; }
+.heatmap { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-auto-columns: minmax(0, 1fr); gap: 3px; max-width: 1100px; }
+.act-sum { text-align: right; }
+.heatmap i, .heat-legend i { aspect-ratio: 1; border-radius: 2px; background: var(--secondary); }
+.heat-legend { display: flex; align-items: center; max-width: 1100px; justify-content: flex-end; gap: 4px; margin: 8px 0 0; }
+.heat-legend i { display: inline-block; width: 11px; }
+.l1 { background: color-mix(in srgb, var(--accent) 30%, var(--secondary)) !important; }
+.l2 { background: color-mix(in srgb, var(--accent) 55%, var(--secondary)) !important; }
+.l3 { background: color-mix(in srgb, var(--accent) 80%, var(--secondary)) !important; }
+.l4 { background: var(--accent) !important; }
 .ov-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 32px; margin-bottom: 10px; }
 .ov-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); column-gap: 20px; }
