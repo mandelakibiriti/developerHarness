@@ -16,7 +16,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <button id="sidebar-toggle" class="btn secondary icon" type="button" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar">
+      <button id="sidebar-toggle" class="btn secondary icon" type="button" aria-label="Toggle navigation" aria-controls="tabs" aria-expanded="true" title="Toggle navigation">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
       </button>
       <div class="brand">DevEx <span>Harness</span></div>
@@ -43,23 +43,13 @@
         <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
       </button>
+      <button id="inspector-toggle" class="btn secondary icon" type="button" aria-label="Toggle explorer and tokens" aria-controls="sidebar" aria-expanded="true" title="Toggle explorer and tokens">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </button>
     </div>
   </header>
-  <nav id="tabs" class="tabs"></nav>
   <div class="workspace">
-    <aside class="sidebar" id="sidebar">
-      <details class="side-section" data-key="explorer" open>
-        <summary class="sidebar-head">
-          <span>Explorer</span>
-          <button id="terminal-btn" class="btn secondary" type="button" title="Open a terminal at the project root">Terminal</button>
-        </summary>
-        <div id="filetree" class="filetree"></div>
-      </details>
-      <details class="side-section" data-key="tokens" open>
-        <summary class="sidebar-head"><span>Cost & Tokens</span></summary>
-        <div id="tokens-panel" class="tokens"></div>
-      </details>
-    </aside>
+    <nav id="tabs" class="rail" aria-label="Harness"></nav>
     <main id="main" class="main">
       <section id="pane-overview" class="pane">
         <section class="ov-hero" aria-labelledby="hero-h">
@@ -120,7 +110,21 @@
       <section id="pane-settings" class="pane" hidden></section>
       <section id="pane-evals" class="pane" hidden></section>
       <section id="pane-qe" class="pane" hidden></section>
+      <section id="pane-security" class="pane" hidden></section>
     </main>
+    <aside class="sidebar" id="sidebar">
+      <details class="side-section" data-key="explorer" open>
+        <summary class="sidebar-head">
+          <span>Explorer</span>
+          <button id="terminal-btn" class="btn secondary" type="button" title="Open a terminal at the project root">Terminal</button>
+        </summary>
+        <div id="filetree" class="filetree"></div>
+      </details>
+      <details class="side-section" data-key="tokens" open>
+        <summary class="sidebar-head"><span>Cost & Tokens</span></summary>
+        <div id="tokens-panel" class="tokens"></div>
+      </details>
+    </aside>
   </div>
   <script src="vendor/codemirror/lib/codemirror.min.js"></script>
   <script src="vendor/codemirror/addon/selection/active-line.min.js"></script>

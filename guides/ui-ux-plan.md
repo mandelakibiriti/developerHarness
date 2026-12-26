@@ -132,14 +132,17 @@ Sidebar (collapses to a top bar under 860 px, bottom tabs under 560 px)
 ```
 Top bar (one row at every width ≥ 390 px)
   [☰] Harness · project ▾      ⌘K search            ● status   sessions ▾   New session +
-Sidebar, grouped by the factory's flow
+Left rail (folds from ☰; each group folds too, remembered)
   Overview
-  Research   Research · Learn
-  Design     Architect · Map · Graph
-  Build      Explorer · Trail
-  Verify     Evals · Quality · Telemetry
-  Settings
+  Research & learning   Research · Learn · Telemetry · Trail
+  Build                 Architect · Map · Explorer · Graph
+  Assurance             Evals · Quality · Cybersecurity
+  Settings              (pinned at the bottom)
+Right sidebar (folds from its own top-bar button)
+  Explorer file tree · Cost & Tokens
 ```
+
+Built in this grouping (the user's choice, not the earlier proposal above it). Cybersecurity is new: the agent guard and ARTEX against your own apps after `harness scope --confirm`.
 
 - **Skill and model** leave the top bar and move into the New session dialog (where they're chosen anyway) and Settings. The top bar keeps project, search, status and sessions.
 - **Session chips** move into a "sessions" popover once there are more than two. The popover shows label, agent, live state and tokens on one line each, with Open ↗ and Stop ■.

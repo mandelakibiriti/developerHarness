@@ -79,40 +79,72 @@ function renderScopeMetric(container) {
   container.appendChild(card);
 }
 
+// ---- Cybersecurity: the guard that watches the agent, and ARTEX for your own apps ----
+
+async function renderSecurity() {
+  const pane = document.getElementById("pane-security");
+  const card = (title, ...kids) => { const c = el("section", "ov-card"); c.append(el("h2", "ov-title", title), ...kids); return c; };
+  const cmd = (text) => { const b = el("div", "learn-prompt"); b.append(el("code", "install-cmd", text), Kit.button("copy", "command", () => Kit.copy(text, "Command"))); return b; };
+  const steps = (...xs) => { const ol = el("ol", "learn-steps"); ol.append(...xs.map((x) => el("li", "", x))); return ol; };
+  let artex = el("p", "hint", "Looking for ARTEX…");
+  pane.replaceChildren(
+    el("p", "hint", "Two kinds of protection: a guard on what the agent may do on this machine, and penetration tests you run against your own apps."),
+    card("Agent guard",
+      el("p", "hint", "harness guard runs before every agent tool call. It refuses edits to gates and evals, reading secrets, and dangerous commands. Score its rules on the test cases:"),
+      cmd("harness guard eval")),
+    card("Penetration testing with ARTEX", artex,
+      steps("Point ARTEX only at apps you own, like a Vercel preview of your project. Never production, never someone else's site.",
+        "Set the allowed hosts and ports in harness.json (the scoped tool), then review and confirm them:",
+        "Start the security profile, open ARTEX and run the scan. Fix what it finds and add each finding as a test."),
+      cmd("harness scope"), cmd("harness scope --confirm"), cmd("harness down && harness up --profile security")));
+  try {
+    const d = await fetchJSON("/hub/api/hub");
+    const have = (d.tools || []).find((x) => x.id === "artex"), rec = (d.recommended || []).find((x) => x.id === "artex");
+    artex.replaceWith(have ? appRow(have) : rec ? recommendedRow(rec, true) : el("p", "hint", "ARTEX is not on this machine."));
+  } catch (e) { artex.textContent = "Could not read the hub: " + e.message; }
+}
+
 // ---- tabs ----
 
+// The left rail: Overview, three groups that fold, and Settings on its own.
 const TABS = [
   { id: "overview", label: "Overview" },
-  { id: "research", label: "Research" },
-  { id: "learn", label: "Learn" },
-  { id: "telemetry", label: "Telemetry" },
-  { id: "trail", label: "Trail" },
-  { id: "architect", label: "Architect" },
-  { id: "map", label: "Map" },
-  { id: "graph", label: "Graph" },
-  { id: "explorer", label: "Explorer" },
+  { group: "Research & learning", tabs: [["research", "Research"], ["learn", "Learn"], ["telemetry", "Telemetry"], ["trail", "Trail"]] },
+  { group: "Build", tabs: [["architect", "Architect"], ["map", "Map"], ["explorer", "Explorer"], ["graph", "Graph"]] },
+  { group: "Assurance", tabs: [["evals", "Evals"], ["qe", "Quality"], ["security", "Cybersecurity"]] },
   { id: "settings", label: "Settings" },
-  { id: "evals", label: "Evals" },
-  { id: "qe", label: "Quality" },
 ];
 
 function renderTabs() {
-  const bar = document.getElementById("tabs");
-  bar.innerHTML = "";
-  TABS.forEach((t, i) => {
-    const b = el("button", "tab" + (i === 0 ? " active" : ""), t.label);
-    b.dataset.tab = t.id;
-    b.onclick = () => showPane(t.id, b);
-    bar.appendChild(b);
-  });
+  const tab = (id, label) => {
+    const b = el("button", "tab" + (id === "overview" ? " active" : ""), label);
+    b.type = "button";
+    b.dataset.tab = id;
+    b.onclick = () => showPane(id, b);
+    return b;
+  };
+  document.getElementById("tabs").replaceChildren(...TABS.map((t) => {
+    if (!t.group) return tab(t.id, t.label);
+    const d = el("details", "rail-group");
+    const key = "rail-" + t.group;
+    d.open = localStorage.getItem(key) !== "closed";
+    d.ontoggle = () => localStorage.setItem(key, d.open ? "open" : "closed");
+    d.append(el("summary", "", t.group), ...t.tabs.map(([id, label]) => tab(id, label)));
+    return d;
+  }));
 }
 
 function showPane(id, btn) {
   btn = btn || document.querySelector('.tab[data-tab="' + id + '"]');
   document.querySelectorAll(".pane").forEach((p) => (p.hidden = true));
   document.getElementById("pane-" + id).hidden = false;
-  document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-  if (btn) btn.classList.add("active");
+  document.querySelectorAll(".tab").forEach((b) => { b.classList.remove("active"); b.removeAttribute("aria-current"); });
+  if (btn) {
+    btn.classList.add("active");
+    btn.setAttribute("aria-current", "page");
+    const g = btn.closest("details");
+    if (g) g.open = true; // a link into a folded group opens it
+  }
   if (id === "research" && window.Learn) window.Learn.showResearch(document.getElementById("pane-research"));
   if (id === "learn" && window.Learn) window.Learn.showLearn(document.getElementById("pane-learn"));
   if (id === "telemetry" && window.Telemetry) window.Telemetry.show(document.getElementById("pane-telemetry"));
@@ -124,6 +156,7 @@ function showPane(id, btn) {
   if (id === "settings") renderSettings();
   if (id === "evals" && window.Evals) window.Evals.show(document.getElementById("pane-evals"));
   if (id === "qe" && window.QE) window.QE.show(document.getElementById("pane-qe"));
+  if (id === "security") renderSecurity();
 }
 
 // ---- status ----
@@ -250,6 +283,7 @@ async function loadApps() {
     updatesMessage(d.update_check);
     const tools = d.tools || [];
     box.replaceChildren(...tools.map(appRow));
+    if (tools.some((t) => t.state === "starting")) setTimeout(loadApps, 3000); // until it answers
     if (!tools.length) box.replaceChildren(el("p", "hint", "No supported tools found on this machine."));
     const recs = d.recommended || [];
     rec.replaceChildren(...recs.map((t) => recommendedRow(t)));
@@ -322,6 +356,8 @@ function appRow(t) {
   row.append(dot, rowText(t.name, t.role + (t.state === "running" ? " · running" + mem : "")));
 
   const actions = el("div", "app-actions");
+  if (t.state === "running" && t.url) actions.append(Kit.link("launch", t.name, t.url)); // open it, also when the hub started it
+  if (t.state === "starting") actions.append(el("span", "hint", "starting…"));
   if (t.can_stop) {
     actions.append(Kit.button("stop", t.name, async (ev) => {
       ev.currentTarget.disabled = true;
@@ -336,8 +372,6 @@ function appRow(t) {
       try { await hubPost("start", { id: t.id }); } catch (e) { appsMessage("Could not launch " + t.name + ": " + e.message); }
       setTimeout(loadApps, 1500);
     }));
-  } else if (t.state === "running" && t.url) {
-    actions.append(Kit.link("launch", t.name, t.url));
   } else if (t.hint && t.state === "ready") {
     actions.append(el("code", "app-hint", t.hint));
     actions.append(Kit.button("copy", t.name, () => Kit.copy(t.hint, "Command")));
@@ -1523,14 +1557,17 @@ function field(label, input) {
 // Sidebar: whole panel collapses from the top bar; each section is a <details>. Both remembered.
 function initSidebarCollapse() {
   const ws = document.querySelector(".workspace");
-  const toggle = document.getElementById("sidebar-toggle");
-  const setCollapsed = (c) => {
-    ws.classList.toggle("sidebar-collapsed", c);
-    toggle.setAttribute("aria-expanded", String(!c));
-    localStorage.setItem("sidebar-collapsed", c ? "1" : "");
-  };
-  setCollapsed(localStorage.getItem("sidebar-collapsed") === "1");
-  toggle.onclick = () => setCollapsed(!ws.classList.contains("sidebar-collapsed"));
+  // the left rail and the right sidebar each fold from their top-bar button
+  for (const [btn, cls] of [["sidebar-toggle", "rail-collapsed"], ["inspector-toggle", "sidebar-collapsed"]]) {
+    const toggle = document.getElementById(btn);
+    const set = (c) => {
+      ws.classList.toggle(cls, c);
+      toggle.setAttribute("aria-expanded", String(!c));
+      localStorage.setItem(cls, c ? "1" : "");
+    };
+    set(localStorage.getItem(cls) === "1");
+    toggle.onclick = () => set(!ws.classList.contains(cls));
+  }
   document.querySelectorAll(".side-section").forEach((d) => {
     const key = "sidebar-" + d.dataset.key;
     if (localStorage.getItem(key) === "closed") d.open = false;

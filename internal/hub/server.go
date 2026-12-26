@@ -67,6 +67,9 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 		if c != nil {
 			all := statuses(r.Context(), sys, c.Tools)
 			for i := range all {
+				if l.starting(c.Tools[i], all[i].State) {
+					all[i].State = Starting
+				}
 				all[i].CanStart = l.canStart(c.Tools[i], all[i].State)
 				all[i].CanStop = l.canStop(c.Tools[i], all[i].State)
 			}
@@ -197,7 +200,7 @@ func act(w http.ResponseWriter, r *http.Request, path string, sys system, l *lau
 		}
 		if err != nil {
 			code := http.StatusInternalServerError
-			if errors.Is(err, errNotMine) || errors.Is(err, errCannotStart) {
+			if errors.Is(err, errNotMine) || errors.Is(err, errCannotStart) || errors.Is(err, errStarting) {
 				code = http.StatusConflict
 			}
 			http.Error(w, err.Error(), code)

@@ -229,11 +229,12 @@ func TestHandlerIsReadOnlyLoopbackAndHidesCommands(t *testing.T) {
 func TestStartAndStopOnlyWhatTheHubStarted(t *testing.T) {
 	posixOnly(t)
 	// built at run time so this file's own text never appears in a command line
-	a, b := fmt.Sprint(30000+os.Getpid()%1000), fmt.Sprint(31000+os.Getpid()%1000)
+	a, b, c := fmt.Sprint(30000+os.Getpid()%1000), fmt.Sprint(31000+os.Getpid()%1000), fmt.Sprint(32000+os.Getpid()%1000)
 	path := write(t, `{"$schema":"hub@1","tools":[
 	  {"id":"svc","role":"r","detect":{"bins":["sleep"]},"start":["sleep","`+a+`"],"process":["sleep `+a+`"]},
 	  {"id":"cli","role":"r","detect":{"bins":["sleep"]}},
-	  {"id":"other","role":"r","detect":{"bins":["sleep"]},"start":["sleep","`+b+`"],"process":["sleep `+b+`"]}]}`)
+	  {"id":"other","role":"r","detect":{"bins":["sleep"]},"start":["sleep","`+b+`"],"process":["sleep `+b+`"]},
+	  {"id":"slow","role":"r","detect":{"bins":["sleep"]},"start":["sleep","`+c+`"],"health":"http://127.0.0.1:1"}]}`)
 	l := newLauncher(t.TempDir())
 	defer l.stopAll()
 	sys := localSystem()
@@ -329,6 +330,20 @@ func TestStartAndStopOnlyWhatTheHubStarted(t *testing.T) {
 	}
 	if s := state("svc"); s.State != Ready || s.CanStop {
 		t.Errorf("after stop: %+v", s)
+	}
+
+	// A service that is slow to answer shows as starting, not as Launch again.
+	if rec := post("/api/start", "slow"); rec.Code != 200 {
+		t.Fatalf("start slow: %d %s", rec.Code, rec.Body.String())
+	}
+	if s := state("slow"); s.State != Starting || s.CanStart || !s.CanStop {
+		t.Fatalf("while starting: %+v", s)
+	}
+	if c := post("/api/start", "slow").Code; c != 409 {
+		t.Errorf("second start while starting: %d", c)
+	}
+	if rec := post("/api/stop", "slow"); rec.Code != 200 {
+		t.Fatalf("stop slow: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

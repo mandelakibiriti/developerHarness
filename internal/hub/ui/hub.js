@@ -60,9 +60,10 @@ async function act(kind, t, button) {
 
 function actions(t) {
   const box = el("div", undefined, "actions");
+  if (t.state === "running" && t.url) box.append(Kit.link("launch", t.name, t.url)); // open it, also when the hub started it
+  if (t.state === "starting") box.append(el("span", "starting…", "hint"));
   if (t.can_stop) box.append(Kit.button("stop", t.name, (ev) => act("stop", t, ev.currentTarget)));
   else if (t.can_start) box.append(Kit.button("launch", t.name, (ev) => act("start", t, ev.currentTarget)));
-  else if (t.state === "running" && t.url) box.append(Kit.link("launch", t.name, t.url));
   return box;
 }
 

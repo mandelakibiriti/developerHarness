@@ -16,6 +16,7 @@ import (
 const (
 	Running      = "running"
 	Ready        = "ready"        // installed and launchable, not running now
+	Starting     = "starting"     // the hub started it and it is not answering yet
 	Unlaunchable = "unlaunchable" // left traces here, but there is nothing to run
 	Missing      = "missing"      // not installed; the page hides it
 )
