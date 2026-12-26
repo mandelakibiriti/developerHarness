@@ -17,6 +17,7 @@ func TestAgentLogRecordsBecomeTrailEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { log.Close() }) // Windows cannot remove an open file
 	rt := &Runtime{sessions: s, log: log}
 	x, _ := s.start(context.Background(), "claude", "", "A", "")
 	body := `{"resourceLogs":[{"resource":{"attributes":[{"key":"harness.session","value":{"stringValue":"` + x.ID + `"}}]},
