@@ -64,9 +64,18 @@ func (rt *Runtime) compile(req compiler.Request) (compiler.Bundle, error) {
 // the shared log stamped with the context version, so Spend and the judge see
 // this agent too.
 func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, creq compiler.Request, msgs []llm.Message) (string, error) {
+	reply, _, err := rt.chatCall(ctx, purpose, provider, model, creq, msgs)
+	return reply, err
+}
+
+// callMeta names the model call that produced a reply, so what it wrote
+// can say which model wrote it.
+type callMeta struct{ Call, Provider, Model string }
+
+func (rt *Runtime) chatCall(ctx context.Context, purpose, provider, model string, creq compiler.Request, msgs []llm.Message) (string, callMeta, error) {
 	b, err := rt.compile(creq)
 	if err != nil {
-		return "", fmt.Errorf("compile context: %w", err)
+		return "", callMeta{}, fmt.Errorf("compile context: %w", err)
 	}
 	eff := rt.effectiveLLM(provider, model)
 	eff.MaxTokens = maxTokensFor[purpose]
@@ -98,7 +107,7 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 			"cancelled": errors.Is(ctx.Err(), context.Canceled), "error": err.Error(),
 			"call": call,
 		}})
-		return "", err
+		return "", callMeta{call, eff.Provider, eff.Model}, err
 	}
 	rt.log.Append(events.Event{Ev: "llm-usage", Tool: "llm", Data: map[string]any{
 		"purpose": purpose, "provider": eff.Provider, "model": eff.Model,
@@ -119,7 +128,7 @@ func (rt *Runtime) chat(ctx context.Context, purpose, provider, model string, cr
 		Purpose: purpose, Provider: eff.Provider, Model: eff.Model, Mode: creq.Mode,
 		Messages: msgs, Reply: reply,
 	})
-	return reply, nil
+	return reply, callMeta{call, eff.Provider, eff.Model}, nil
 }
 
 func promptChars(msgs []llm.Message) int {

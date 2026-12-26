@@ -359,6 +359,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/graph/query", rt.handleGraphQuery)
 	mux.HandleFunc("/api/graph/search", rt.handleGraphSearch)
 	mux.HandleFunc("/api/llm/calls", rt.handleLLMCalls)
+	mux.HandleFunc("/api/trail", rt.handleTrail)
 	mux.HandleFunc("/api/llm/calls/", rt.handleLLMCall)
 	mux.HandleFunc("/api/review", rt.handleReview)
 	mux.HandleFunc("/api/llm/test", rt.handleLLMTest)
@@ -389,6 +390,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/sessions", rt.handleSessions)
 	mux.HandleFunc("/api/sessions/options", rt.handleSessionOptions)
 	mux.HandleFunc("/otel/v1/metrics", rt.handleOTLPMetrics)
+	mux.HandleFunc("/otel/v1/logs", rt.handleOTLPLogs)
 	return proxy.Handler(rt.resolve, proxy.SameOrigin(port, mux), rt.themeSnippet)
 }
 
