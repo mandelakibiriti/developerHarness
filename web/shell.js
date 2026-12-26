@@ -57,7 +57,7 @@ function currentModel() {
   return { provider: state.llm && state.llm.provider, model: state.llm && state.llm.model };
 }
 
-window.H = { el, fetchJSON, state, setLevel, sendChat };
+window.H = { el, fetchJSON, state, setLevel, sendChat, currentModel, setWorkdir: (p) => setWorkdir(p), startBuild: (g) => startBuild(g) };
 
 function renderScopeMetric(container) {
   if (!state.scope) return;
@@ -586,7 +586,7 @@ async function renderArchitect() {
   const gen = el("section", "gen-card");
   const genHead = el("div", "gen-head");
   genHead.appendChild(el("span", "gen-title", "Generate architecture spec"));
-  genHead.appendChild(el("span", "hint", "Writes architecture.md, functional-requirements.md and api-contract.md to /docs"));
+  genHead.appendChild(el("span", "hint", "Writes architecture.md, functional-requirements.md and api-contract.md to docs/ in " + (state.workdir || "the project")));
   gen.appendChild(genHead);
   const genRow = el("div", "row");
   const goal = el("input", "", "");
@@ -808,6 +808,7 @@ async function renderArchitect() {
     }
   };
   stopBtn.onclick = () => { if (ctrl) ctrl.abort(); };
+  if (state.pendingGoal) { goal.value = state.pendingGoal; delete state.pendingGoal; genBtn.click(); } // handed over from Learn
 
   // Plannotator opens in the browser; poll until the reviewer approves or sends feedback.
   async function waitForReview() {
@@ -1575,15 +1576,69 @@ function initSidebarCollapse() {
   });
 }
 
-function initSidebar() {
-  initSidebarCollapse();
+// ---- working folder: the Build tabs (Architect, Map, Explorer, Graph) and the
+// file tree follow it; type "cd <path>" or pick a recent folder ----
+
+const BUILD_PANES = ["architect", "map", "explorer", "graph"];
+
+function showWorkdir(d) {
+  state.workdir = d.dir;
+  const input = document.getElementById("workdir-input");
+  input.value = "";
+  input.placeholder = d.dir;
+  input.title = "Working folder: " + d.dir;
+  document.getElementById("workdir-msg").textContent = d.is_project ? "" : "Build tabs work here. Project: " + d.project;
+  const recent = [d.dir, d.project, ...JSON.parse(localStorage.getItem("workdirs") || "[]")].filter((x, i, a) => a.indexOf(x) === i).slice(0, 8);
+  localStorage.setItem("workdirs", JSON.stringify(recent));
+  document.getElementById("workdir-list").replaceChildren(...recent.map((x) => Object.assign(document.createElement("option"), { value: x })));
+}
+
+async function setWorkdir(path) {
+  const d = await fetchJSON("/api/workdir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) });
+  showWorkdir(d);
+  initFileTree();
+  const open = document.querySelector(".pane:not([hidden])");
+  for (const id of BUILD_PANES) {
+    const pane = document.getElementById("pane-" + id);
+    pane.dataset.rendered = "";
+    if (pane === open) { pane.replaceChildren(); showPane(id); }
+  }
+  return d;
+}
+
+// startBuild moves into the Build tabs with a goal for Architect to spec.
+function startBuild(goal) {
+  state.pendingGoal = goal;
+  const pane = document.getElementById("pane-architect");
+  pane.dataset.rendered = "";
+  pane.replaceChildren();
+  showPane("architect");
+}
+
+function initWorkdir() {
+  const form = document.getElementById("workdir"), input = document.getElementById("workdir-input"), msg = document.getElementById("workdir-msg");
+  const go = async () => {
+    if (!input.value.trim()) return;
+    try { await setWorkdir(input.value); input.blur(); } catch (e) { msg.textContent = e.message; }
+  };
+  form.onsubmit = (e) => { e.preventDefault(); go(); };
+  input.addEventListener("input", (e) => { if (e.inputType === "insertReplacementText" || e.inputType === undefined) go(); }); // picked from the list
+  fetchJSON("/api/workdir").then(showWorkdir).catch(() => {});
+}
+
+function initFileTree() {
   const treeEl = document.getElementById("filetree");
   if (window.FileTree && window.FileTree.init) window.FileTree.init(treeEl, (path, content) => {
     showPane("explorer");
     if (window.Explorer && window.Explorer.open) window.Explorer.open(path, content);
   });
   else treeEl.appendChild(el("p", "hint", "file tree unavailable"));
+}
 
+function initSidebar() {
+  initSidebarCollapse();
+  initWorkdir();
+  initFileTree();
   document.getElementById("terminal-btn").onclick = async () => {
     const btn = document.getElementById("terminal-btn");
     btn.disabled = true;
@@ -1683,4 +1738,4 @@ async function init() {
   setInterval(loadTokens, 10000);
   }
 
-init();
+document.addEventListener("DOMContentLoaded", init); // after filetree.js and the other scripts below this one

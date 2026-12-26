@@ -1,0 +1,77 @@
+package harness
+
+import (
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestResolveWorkdirStaysInHomeAndOutOfHiddenFolders(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, d := range []string{"code/app", ".ssh", "code/.git"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real, _ := filepath.EvalSymlinks(home)
+	app := filepath.Join(real, "code", "app")
+	proj := t.TempDir() // outside home, but it is the project
+	ok := map[string]string{
+		"cd ~/code/app":      app,
+		"~/code/app/":        app,
+		"app":                app, // relative to the current folder, like cd
+		"cd \"" + app + "\"": app,
+		proj:                 "",
+	}
+	for in, want := range ok {
+		got, err := resolveWorkdir(in, filepath.Join(real, "code"), proj)
+		if err != nil {
+			t.Errorf("%q: %v", in, err)
+			continue
+		}
+		if want == "" {
+			want, _ = filepath.EvalSymlinks(proj)
+		}
+		if got != want {
+			t.Errorf("%q: got %s, want %s", in, got, want)
+		}
+	}
+	for _, in := range []string{"", "~", "cd ~/.ssh", "~/code/.git", "/etc", "../..", "~/missing", home} {
+		if got, err := resolveWorkdir(in, filepath.Join(real, "code"), proj); err == nil {
+			t.Errorf("%q: allowed as %s", in, got)
+		}
+	}
+}
+
+func TestHTMLPageCutsTheDocumentOut(t *testing.T) {
+	if got := htmlPage("Here it is:\n```html\n<!DOCTYPE html><html><body>x</body></html>\n```"); got != "<!DOCTYPE html><html><body>x</body></html>" {
+		t.Errorf("got %q", got)
+	}
+	if htmlPage("no page here") != "" || htmlPage("</html> then <html>") != "" {
+		t.Error("a reply without a page gave one")
+	}
+}
+
+func TestCraftPageIsSandboxed(t *testing.T) {
+	k := t.TempDir()
+	t.Setenv("HARNESS_KNOWLEDGE", k)
+	dir := filepath.Join(k, "math", "topics", "sets")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "explainer.html"), []byte("<html>hi</html>"), 0o644)
+	rt := &Runtime{}
+	rec := httptest.NewRecorder()
+	rt.handleCraftPage(rec, httptest.NewRequest("GET", "/api/craft/page?domain=math&topic=sets", nil))
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Security-Policy"), "sandbox allow-scripts;") {
+		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Content-Security-Policy"))
+	}
+	for _, q := range []string{"domain=..&topic=sets", "domain=math&topic=../../x"} {
+		rec = httptest.NewRecorder()
+		rt.handleCraftPage(rec, httptest.NewRequest("GET", "/api/craft/page?"+q, nil))
+		if rec.Code != 400 {
+			t.Errorf("%s: %d", q, rec.Code)
+		}
+	}
+}

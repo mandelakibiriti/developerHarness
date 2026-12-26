@@ -49,8 +49,9 @@ func (rt *Runtime) mentionPath(raw string) (abs, rel string, isDir bool, ok bool
 			return "", "", false, false
 		}
 	}
-	abs = filepath.Join(rt.root, filepath.FromSlash(c))
-	if r, err := filepath.EvalSymlinks(abs); err != nil || !within(rt.root, r) {
+	root := rt.workDir()
+	abs = filepath.Join(root, filepath.FromSlash(c))
+	if r, err := filepath.EvalSymlinks(abs); err != nil || !within(root, r) {
 		return "", "", false, false
 	}
 	fi, err := os.Stat(abs)
@@ -190,8 +191,9 @@ func (rt *Runtime) handleMentions(w http.ResponseWriter, r *http.Request) {
 	}
 	var found []scored
 	seen := 0
-	_ = filepath.WalkDir(rt.root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || p == rt.root {
+	root := rt.workDir()
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == root {
 			return nil
 		}
 		n := d.Name()
@@ -207,7 +209,7 @@ func (rt *Runtime) handleMentions(w http.ResponseWriter, r *http.Request) {
 		if !d.IsDir() && !d.Type().IsRegular() {
 			return nil
 		}
-		rel, _ := filepath.Rel(rt.root, p)
+		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		lp := strings.ToLower(rel)
 		score := -1

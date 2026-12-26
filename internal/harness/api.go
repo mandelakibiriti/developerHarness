@@ -22,9 +22,11 @@ import (
 )
 
 func (rt *Runtime) llmConfigPath() string { return filepath.Join(rt.home, "llm.json") }
-func (rt *Runtime) docsDir() string       { return filepath.Join(rt.root, "docs") }
-func (rt *Runtime) floorplanDir() string  { return filepath.Join(rt.root, "floorplan") }
-func (rt *Runtime) graphFile() string     { return filepath.Join(rt.root, "graphify-out", "graph.json") }
+func (rt *Runtime) docsDir() string       { return filepath.Join(rt.workDir(), "docs") }
+func (rt *Runtime) floorplanDir() string  { return filepath.Join(rt.workDir(), "floorplan") }
+func (rt *Runtime) graphFile() string {
+	return filepath.Join(rt.workDir(), "graphify-out", "graph.json")
+}
 
 // readLLMFromDisk loads the active config and per-provider keys. A file from
 // before per-provider keys has only api_key; it becomes the active provider's key.

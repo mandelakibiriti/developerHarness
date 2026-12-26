@@ -51,6 +51,37 @@
     box.append(pre, b);
     return box;
   }
+  // runBox: an editable prompt, the model it runs on, Copy and Run. run(text,
+  // status) does the work and returns a line to show when it is done.
+  function runBox(text, runLabel, run) {
+    const box = n("div", "prompt-card");
+    const ta = n("textarea", "prompt-ta");
+    ta.value = text;
+    ta.spellcheck = false;
+    ta.setAttribute("aria-label", "Prompt");
+    const m = H.currentModel();
+    const foot = n("div", "pc-foot");
+    const chip = n("span", "hint mono", "model: " + (m.model || "none chosen"));
+    chip.title = "Change it in the top bar";
+    const status = msg("");
+    const go = Kit.decorate(n("button", "btn"), "generate", undefined, runLabel);
+    go.type = "button";
+    go.disabled = !m.model;
+    if (!m.model) status.textContent = "Choose a model in the top bar (Settings adds a key) to run it here.";
+    go.onclick = async () => {
+      go.disabled = true;
+      const t0 = Date.now(), label = "Running on " + m.model + "… ";
+      const tick = setInterval(() => (status.textContent = label + Math.round((Date.now() - t0) / 1000) + "s"), 1000);
+      status.textContent = label + "0s";
+      try { status.textContent = await run(ta.value, status); }
+      catch (e) { status.textContent = "✗ " + e.message; }
+      finally { clearInterval(tick); go.disabled = false; }
+    };
+    foot.append(chip, n("span", "spacer"), Kit.button("copy", "prompt", () => copy(ta.value, "Prompt"), "Copy prompt"), go);
+    box.append(ta, foot);
+    return [box, status];
+  }
+
   function msg(text) { const m = n("p", "hint", text); m.setAttribute("role", "status"); return m; }
 
   async function load() {
@@ -161,6 +192,12 @@
       "- Keep every number on the page traceable to a source. Nothing from private notes that should not be public.",
       sk.id === "anima" ? "- This is a health topic: add a clear line that it is for education and is not medical advice." : "",
     ].filter((x) => x !== "").join("\n");
+  }
+
+  function buildGoal(d, t) {
+    return "A tiny, test-first program that makes \"" + t.title + "\" (" + d.domain + ") obvious by making it run. " +
+      "One core module with its failing tests written first, the least code that passes, a command that runs the tests, " +
+      "and a README saying what it shows about the idea. Small enough to finish in an afternoon.";
   }
 
   function buildPrompt(d, t) {
@@ -350,14 +387,41 @@
         for (const k of KINDS) { const o = n("option", "", k.label + " → " + k.skill); o.value = k.id; kindSel.append(o); }
         kindSel.value = S.kind;
         kindSel.onchange = () => { S.kind = kindSel.value; draw(); };
-        const sk = skill(KINDS.find((k) => k.id === S.kind).skill);
-        const out = [lead("Pick the kind of topic. It chooses the skill that turns the notes into one offline HTML page."), kindSel];
-        if (!sk) out.push(msg("This skill is not in the catalog."));
-        else if (sk.state === "missing") out.push(msg(sk.name + " is not installed yet. Copy its install command, run it in a terminal, then reopen this tab."), skillRow(sk));
-        else out.push(folderLine(), promptBox(explainerPrompt(d, t, sk)));
-        return out;
+        const k = KINDS.find((x) => x.id === S.kind), sk = skill(k.skill) || { id: k.skill, name: k.skill, state: "missing" };
+        const preview = n("div");
+        const show = () => {
+          if (!t.explainer) return preview.replaceChildren();
+          const url = "/api/craft/page?domain=" + encodeURIComponent(d.domain) + "&topic=" + encodeURIComponent(t.id);
+          const frame = n("iframe", "explainer-frame");
+          frame.title = "Explainer for " + t.title;
+          frame.setAttribute("sandbox", "allow-scripts"); // its own scripts only, no access to the harness
+          frame.src = url + "&v=" + Date.now();
+          const open = Kit.link("launch", "explainer", url, "Open in a new tab");
+          preview.replaceChildren(n("div", "pc-foot", "explainer.html"), frame, open);
+        };
+        const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run again" : "Run", async (text) => {
+          const r = await fetchJSON("/api/craft/explain", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ domain: d.domain, topic: t.id, prompt: text, ...H.currentModel() }) });
+          t.explainer = true;
+          show();
+          return "✓ Wrote explainer.html (" + Math.round(r.bytes / 1024) + " KB)" + " · the one before is kept as explainer.prev.html";
+        });
+        show();
+        const skillNote = sk.state === "missing"
+          ? [msg("Run sends the notes to the model in the top bar and saves the page it returns. For the " + sk.name + " skill's richer page, install it and paste the prompt into your agent in the folder:"), skillRow(sk)]
+          : [msg("Run sends the notes to the model in the top bar and saves the page it returns. For the " + sk.name + " skill's richer page, paste the prompt into your agent in the folder:"), folderLine()];
+        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), kindSel, box, status, preview, ...skillNote];
       }
-      if (i === 2) return [lead("Make the idea obvious by making it run: a tiny project, the failing test first, the least code that passes."), folderLine(), promptBox(buildPrompt(d, t))];
+      if (i === 2) {
+        const build = d.path + "/topics/" + t.id + "/build";
+        const [box, status] = runBox(buildGoal(d, t), "Start in Build", async (text) => {
+          await H.setWorkdir(build);
+          H.startBuild(text);
+          return "✓ Moved to Architect, working in " + build;
+        });
+        return [lead("Run switches the working folder to " + build + " and hands this goal to Architect, which writes the brief. Then Map lays out the components, Explorer shows the files and Graph the relationships."),
+          box, status, n("p", "hint", "Or build it with your agent, test first:"), folderLine(), promptBox(buildPrompt(d, t))];
+      }
       return [publishBody(d)];
     }
 
