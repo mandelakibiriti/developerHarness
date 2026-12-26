@@ -50,7 +50,7 @@ func (rt *Runtime) handleGraphSearch(w http.ResponseWriter, r *http.Request) {
 	case k > graphSearchMax:
 		k = graphSearchMax
 	}
-	env := codemode.Env{Root: rt.root, Cfg: rt.cfg}
+	env := codemode.Env{Root: rt.workDir(), Cfg: rt.cfg}
 	res, err := env.SearchGraph(r.Context(), q, k, req.Mode)
 	if err != nil {
 		http.Error(w, "search failed: "+err.Error(), http.StatusBadGateway)

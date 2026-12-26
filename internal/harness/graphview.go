@@ -44,7 +44,7 @@ func (rt *Runtime) handleGraphView(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	b, err := os.ReadFile(filepath.Join(rt.root, "graphify-out", "graph.html"))
+	b, err := os.ReadFile(filepath.Join(rt.workDir(), "graphify-out", "graph.html"))
 	if err != nil {
 		http.Error(w, "no graphify-out/graph.html yet: run /graphify in Claude Code", http.StatusNotFound)
 		return

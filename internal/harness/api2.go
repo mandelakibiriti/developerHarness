@@ -144,6 +144,7 @@ var maxTokensFor = map[string]int{
 	"docs-generate":      16384,
 	"floorplan-generate": 16384,
 	"qe-propose":         16384,
+	"explainer":          32768,
 }
 
 // --- /api/llm/test ---
@@ -244,10 +245,11 @@ func (rt *Runtime) handleFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	relPath := r.URL.Query().Get("path")
 	mode := r.URL.Query().Get("mode")
-	abs := rt.root
+	root := rt.workDir()
+	abs := root
 	if relPath != "" {
-		abs = filepath.Join(rt.root, relPath)
-		if rel, err := filepath.Rel(rt.root, abs); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		abs = filepath.Join(root, relPath)
+		if rel, err := filepath.Rel(root, abs); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			http.Error(w, "path outside project", http.StatusBadRequest)
 			return
 		}
@@ -300,7 +302,7 @@ func (rt *Runtime) handleFiles(w http.ResponseWriter, r *http.Request) {
 		return out[i].Name < out[j].Name
 	})
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"path": relPath, "root": rt.root, "entries": out})
+	json.NewEncoder(w).Encode(map[string]any{"path": relPath, "root": root, "entries": out})
 }
 
 // --- /api/terminal (open the OS terminal at the project root) ---
@@ -310,18 +312,19 @@ func (rt *Runtime) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cmd := exec.Command("open", "-a", "Terminal", rt.root)
+	dir := rt.workDir()
+	cmd := exec.Command("open", "-a", "Terminal", dir)
 	if runtime.GOOS == "windows" {
 		cmd = exec.Command("cmd", "/c", "start", "cmd") // the new window inherits Dir
-		cmd.Dir = rt.root
+		cmd.Dir = dir
 	}
 	if err := cmd.Run(); err != nil {
 		http.Error(w, "failed to open terminal: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rt.log.Append(events.Event{Ev: "terminal", Data: map[string]any{"dir": rt.root}})
+	rt.log.Append(events.Event{Ev: "terminal", Data: map[string]any{"dir": dir}})
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "opened", "dir": rt.root})
+	json.NewEncoder(w).Encode(map[string]string{"status": "opened", "dir": dir})
 }
 
 type probeResult struct {

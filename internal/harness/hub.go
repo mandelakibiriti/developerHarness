@@ -15,7 +15,7 @@ func (rt *Runtime) mountHub(mux *http.ServeMux, port string) {
 	if err != nil {
 		return // no home folder: the Hub button is simply absent
 	}
-	mux.Handle("/hub/", http.StripPrefix("/hub", hub.Handler(path, port, func() string { return rt.root })))
+	mux.Handle("/hub/", http.StripPrefix("/hub", hub.Handler(path, port, rt.workDir)))
 	mux.Handle("/uikit/", uikit.Handler()) // the shell and the hub share one button vocabulary
 	mux.Handle("/hub", http.RedirectHandler("/hub/", http.StatusMovedPermanently))
 }

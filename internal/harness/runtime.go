@@ -75,6 +75,8 @@ type Runtime struct {
 	reviewMu   sync.Mutex
 	review     reviewState // latest Plannotator spec review
 	llmMu      sync.Mutex
+	workMu     sync.Mutex
+	work       string        // the folder the Build tabs and Explorer use; "" is the project root
 	qeRunning  atomic.Bool   // a quality test run is in progress
 	sessions   *sessionStore // agent sessions started from the top bar
 }
@@ -368,6 +370,9 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/run", rt.handleRun)
 	mux.HandleFunc("/api/craft", rt.handleCraft)
 	mux.HandleFunc("/api/craft/topic", rt.handleCraft)
+	mux.HandleFunc("/api/craft/explain", rt.handleCraftExplain)
+	mux.HandleFunc("/api/craft/page", rt.handleCraftPage)
+	mux.HandleFunc("/api/workdir", rt.handleWorkdir)
 	mux.HandleFunc("/api/qe", rt.handleQE)
 	mux.HandleFunc("/api/qe/run", rt.handleQERun)
 	mux.HandleFunc("/api/qe/propose", rt.handleQEPropose)
