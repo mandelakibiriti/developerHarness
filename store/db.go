@@ -87,7 +87,7 @@ func openDB(dsn string) (*db, error) {
 	if err != nil {
 		return nil, err
 	}
-	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean).Replace(schema + ";" + sessionSchema)
+	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean).Replace(schema + ";" + sessionSchema + ";" + appSchema)
 	for _, st := range strings.Split(ddl, ";") { // pgx runs one statement per call
 		if strings.TrimSpace(st) == "" {
 			continue

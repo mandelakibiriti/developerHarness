@@ -953,8 +953,10 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .ov-about summary { cursor: pointer; }
 .ov-about summary .ov-title { display: inline; }
 .ov-about p { max-width: 900px; margin: 10px 0 0; }
-.ov-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.ov-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: step; }
 .ov-steps li { counter-increment: step; display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+@media (max-width: 900px) { .ov-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .ov-steps { grid-template-columns: minmax(0, 1fr); } }
 .ov-steps strong::before { content: counter(step) ". "; }
 .ov-steps span { font-size: 12px; color: var(--muted); }
 .ov-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 32px; margin-bottom: 10px; }

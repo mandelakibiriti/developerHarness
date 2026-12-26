@@ -40,7 +40,7 @@ func ValidName(s string) bool { return nameRe.MatchString(s) }
 //go:embed view
 var viewFS embed.FS
 
-var page = template.Must(template.New("page.html").Funcs(viewFuncs).ParseFS(viewFS, "view/page.html"))
+var page = template.Must(template.New("page.html").Funcs(viewFuncs).ParseFS(viewFS, "view/page.html", "view/shell.html"))
 
 // Server is the API and the HTML view.
 type Server struct {
@@ -60,6 +60,7 @@ func New(dsn, token string) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{db: d}
+	app := newAppAPI(d, token)
 	mux := http.NewServeMux()
 	api, h := storev1connect.NewStandardsServiceHandler(s, connect.WithReadMaxBytes(maxBody))
 	mux.Handle(api, h)
@@ -79,16 +80,70 @@ func New(dsn, token string) (*Server, error) {
 	asset("/markdown.js", "text/javascript", func() ([]byte, error) { return web.FS.ReadFile("markdown.js") })
 	asset("/view.js", "text/javascript", func() ([]byte, error) { return viewFS.ReadFile("view/view.js") })
 	asset("/view.css", "text/css", func() ([]byte, error) { return viewFS.ReadFile("view/view.css") })
+	asset("/admin", "text/html; charset=utf-8", func() ([]byte, error) { return viewFS.ReadFile("view/admin.html") })
+	asset("/admin.js", "text/javascript", func() ([]byte, error) { return viewFS.ReadFile("view/admin.js") })
+	mux.HandleFunc("GET /api/admin/users", jsonAPI(app.adminUsers))
+	mux.HandleFunc("POST /api/admin/invite", jsonAPI(app.adminInvite))
+	mux.HandleFunc("POST /api/admin/user", jsonAPI(app.adminAction))
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	root.Handle("/", authed(token, mux))
+	// The planner signs people in with their own accounts, not the store token.
+	pub := http.NewServeMux()
+	static := func(route, ctype, file string) {
+		pub.HandleFunc("GET "+route, func(w http.ResponseWriter, _ *http.Request) {
+			b, err := viewFS.ReadFile(file)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			w.Header().Set("Content-Type", ctype)
+			w.Write(b)
+		})
+	}
+	static("/planner", "text/html; charset=utf-8", "view/planner.html")
+	static("/planner.js", "text/javascript", "view/planner.js")
+	static("/vault.js", "text/javascript", "view/vault.js")
+	static("/app.css", "text/css", "view/view.css")
+	pub.HandleFunc("POST /api/app/prelogin", jsonAPI(app.prelogin))
+	pub.HandleFunc("POST /api/app/login", jsonAPI(app.login))
+	pub.HandleFunc("POST /api/app/logout", jsonAPI(app.logout))
+	pub.HandleFunc("GET /api/app/me", jsonAPI(app.me))
+	pub.HandleFunc("POST /api/app/invite", jsonAPI(app.inviteCheck))
+	pub.HandleFunc("POST /api/app/register", jsonAPI(app.register))
+	pub.HandleFunc("POST /api/app/recover/start", jsonAPI(app.recoverStart))
+	pub.HandleFunc("POST /api/app/recover/key", jsonAPI(app.recoverKey))
+	pub.HandleFunc("POST /api/app/recover/finish", jsonAPI(app.recoverFinish))
+	pub.HandleFunc("POST /api/app/passphrase", jsonAPI(app.changePassphrase))
+	pub.HandleFunc("GET /api/app/vault", jsonAPI(app.vault))
+	pub.HandleFunc("PUT /api/app/vault", jsonAPI(app.vault))
+	for _, p := range []string{"/planner", "/planner.js", "/vault.js", "/app.css", "/api/app/"} {
+		root.Handle(p, headers(pub))
+	}
 	s.Handler = root
 	return s, nil
 }
 
 // Close closes the database.
 func (s *Server) Close() error { return s.db.Close() }
+
+// headers sets the page policy: scripts and styles from this host only,
+// requests to this host only, never framed.
+func headers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		if secure(r) {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func authed(token string, next http.Handler) http.Handler {
 	want := sha256.Sum256([]byte(token))
@@ -97,8 +152,9 @@ func authed(token string, next http.Handler) http.Handler {
 		if !ok {
 			_, got, _ = r.BasicAuth()
 			// A browser resends the password by itself, so another site could make it post.
-			// Only the API's own clients (Bearer) may write.
-			if r.Method != http.MethodGet {
+			// Only the API's own clients (Bearer) may write, and the admin page, whose
+			// JSON requests carry a header no other site can add without CORS, which this server never grants.
+			if r.Method != http.MethodGet && !(strings.HasPrefix(r.URL.Path, "/api/admin/") && r.Header.Get("X-Harness-Admin") == "1" && sameOrigin(r)) {
 				got = ""
 			}
 		}
@@ -110,10 +166,7 @@ func authed(token string, next http.Handler) http.Handler {
 			http.Error(w, "missing or wrong token: sign in with any user name and your HARNESS_STORE_TOKEN as the password", http.StatusUnauthorized)
 			return
 		}
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Cache-Control", "no-store")
-		next.ServeHTTP(w, r)
+		headers(next).ServeHTTP(w, r)
 	})
 }
 
