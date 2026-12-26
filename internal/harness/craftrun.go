@@ -102,6 +102,12 @@ func htmlPage(reply string) string {
 	return reply[start : end+len("</html>")]
 }
 
+// hasFigure: an explainer must show the idea, not only tell it.
+func hasFigure(page string) bool {
+	low := strings.ToLower(page)
+	return strings.Contains(low, "<svg") || strings.Contains(low, "<canvas")
+}
+
 func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -142,6 +148,10 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 	page := htmlPage(reply)
 	if page == "" {
 		http.Error(w, "the model did not reply with an HTML page; nothing was written", http.StatusBadGateway)
+		return
+	}
+	if !hasFigure(page) {
+		http.Error(w, "the model wrote a text-only page (no SVG or canvas figure); nothing was written. Try Run with Claude Code, which uses the skill, or a larger model", http.StatusBadGateway)
 		return
 	}
 	name := nextExplainer(dir)

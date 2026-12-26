@@ -121,3 +121,9 @@ func TestExplainersAreAppendOnly(t *testing.T) {
 		t.Errorf("versions: %s", got)
 	}
 }
+
+func TestTextOnlyExplainersAreRefused(t *testing.T) {
+	if hasFigure("<html><body><p>words</p></body></html>") || !hasFigure("<html><SVG viewBox='0 0 1 1'></svg></html>") || !hasFigure("<canvas id=c>") {
+		t.Error("hasFigure")
+	}
+}

@@ -228,9 +228,18 @@ var errUnknownSession = errors.New("unknown session")
 // runs `harness session-exec <file>`, which starts the agent from a launch
 // file only this user can read: keys and the task never sit on a command line.
 func (s *sessionStore) start(ctx context.Context, source, model, name, task string) (*Session, error) {
+	return s.startIn(ctx, source, model, name, task, "")
+}
+
+// startIn is start in another folder than the project, e.g. a knowledge
+// domain whose skills the agent should use. The caller checks dir.
+func (s *sessionStore) startIn(ctx context.Context, source, model, name, task, dir string) (*Session, error) {
 	task = strings.TrimSpace(task)
 	name = strings.TrimSpace(name)
-	if len(task) > 4000 || len(name) > 60 {
+	if dir == "" {
+		dir = s.root
+	}
+	if len(task) > 8000 || len(name) > 60 {
 		return nil, errors.New("the name or task is too long")
 	}
 	x := &Session{ID: newID(4), Source: source, Model: strings.TrimSpace(model), Task: task, Started: s.now().UTC(), Key: newID(16)}
@@ -254,7 +263,7 @@ func (s *sessionStore) start(ctx context.Context, source, model, name, task stri
 	if err != nil {
 		return nil, err
 	}
-	if err := s.tmux(ctx, "new-session", "-d", "-s", tmuxName(x.ID), "-c", s.root, s.exe, "session-exec", file); err != nil {
+	if err := s.tmux(ctx, "new-session", "-d", "-s", tmuxName(x.ID), "-c", dir, s.exe, "session-exec", file); err != nil {
 		_ = os.Remove(file)
 		return nil, err
 	}
@@ -557,9 +566,9 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action, ID, Source, Model, Name, Task string
+		Action, ID, Source, Model, Name, Task, Dir string
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
@@ -569,7 +578,13 @@ func (rt *Runtime) handleSessions(w http.ResponseWriter, r *http.Request) {
 	switch req.Action {
 	case "start":
 		var x *Session
-		if x, err = s.start(ctx, req.Source, req.Model, req.Name, req.Task); err == nil {
+		dir := ""
+		if req.Dir != "" {
+			if dir, err = resolveWorkdir(req.Dir, rt.workDir(), rt.root); err != nil {
+				break
+			}
+		}
+		if x, err = s.startIn(ctx, req.Source, req.Model, req.Name, req.Task, dir); err == nil {
 			_ = json.NewEncoder(w).Encode(map[string]string{"id": x.ID})
 			return
 		}
