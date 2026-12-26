@@ -516,24 +516,31 @@ function buildChat(mode, contextFn) {
     // Show a "Thinking…" indicator immediately, before the (possibly slow)
     // context fetch and model call, so the user waits instead of re-asking.
     const bubble = append("assistant", "");
-    const thinking = el("span", "thinking", "");
-    thinking.appendChild(el("span", "thinking-label", "Thinking"));
-    const dots = el("span", "thinking-dots", "");
-    for (let i = 0; i < 3; i++) dots.appendChild(el("span", "dot", ""));
-    thinking.appendChild(dots);
-    bubble.appendChild(thinking);
+    // The steps the agent takes, live, then folded above the answer.
+    const proc = agentSteps();
+    bubble.appendChild(proc.box);
     try {
       // contextFn may return a plain string, or { text, sources } where
       // sources are file references to render as clickable "Files:" links.
+      const readStep = proc.step("Reading the project context");
       const ctxResult = contextFn ? await contextFn(text) : "";
       const ctx = typeof ctxResult === "string" ? ctxResult : (ctxResult && ctxResult.text) || "";
       const sources = (ctxResult && ctxResult.sources) || [];
       const withCtx = ctx && ctx !== lastCtx ? text + "\n\n" + ctx : text;
       lastCtx = ctx || lastCtx;
+      readStep.done(sources.length ? sources.length + " file" + (sources.length === 1 ? "" : "s") + " attached" : ctx ? "context attached" : "no extra context");
       history.push({ role: "user", content: withCtx });
+      const m = currentModel();
+      const askStep = proc.step("Asking " + (m.model || "the model"));
       const d = await sendChat(history, mode, {});
-      bubble.replaceChildren();
-      bubble.textContent = d.reply;
+      askStep.done();
+      proc.finish();
+      bubble.replaceChildren(proc.box);
+      const body = el("div", "reply-md");
+      body.innerHTML = window.Markdown ? window.Markdown.render(d.reply) : "";
+      if (!window.Markdown) body.textContent = d.reply;
+      bubble.appendChild(body);
+      proc.usage(); // tokens from the call just logged
       if (sources.length) {
         const box = el("div", "chat-sources", "");
         box.appendChild(el("span", "chat-sources-label", "Files:"));
@@ -549,9 +556,10 @@ function buildChat(mode, contextFn) {
       }
       history.push({ role: "assistant", content: d.reply });
     } catch (e) {
-      bubble.replaceChildren();
-      bubble.textContent = "Error: " + e.message;
-      bubble.style.color = "var(--err)";
+      proc.fail(e.message);
+      bubble.replaceChildren(proc.box);
+      const err = el("div", "reply-err", "Error: " + e.message);
+      bubble.appendChild(err);
     } finally {
       wrap.classList.remove("busy");
       send.disabled = false;
@@ -572,6 +580,53 @@ function buildChat(mode, contextFn) {
   });
 
   return { wrap, append, history, input, ask };
+}
+
+// agentSteps is the live process view of one chat turn: each step with a
+// status mark and its time, then folded to "Worked for 12.4s · 2 steps".
+function agentSteps() {
+  const box = el("details", "agent-steps");
+  box.open = true;
+  const sum = el("summary", "as-sum");
+  const label = el("span", "as-label", "Working");
+  const clock = el("span", "as-clock", "0.0s");
+  sum.append(el("span", "as-spin"), label, clock);
+  const list = el("ol", "as-list");
+  box.append(sum, list);
+  const t0 = performance.now();
+  const secs = (a, b) => ((b - a) / 1000).toFixed(1) + "s";
+  const tick = setInterval(() => { clock.textContent = secs(t0, performance.now()); }, 100);
+  const steps = [];
+  function step(text) {
+    const li = el("li", "as-step running");
+    const time = el("span", "as-time", "");
+    const note = el("span", "as-note", "");
+    li.append(el("span", "as-mark"), el("span", "as-text", text), note, time);
+    list.appendChild(li);
+    const s0 = performance.now();
+    const t = setInterval(() => { time.textContent = secs(s0, performance.now()); }, 100);
+    const s = { li, note, done(n) { clearInterval(t); time.textContent = secs(s0, performance.now()); li.className = "as-step ok"; if (n) note.textContent = n; },
+      fail(n) { clearInterval(t); li.className = "as-step err"; if (n) note.textContent = n; } };
+    steps.push(s);
+    return s;
+  }
+  function stop(text, cls) {
+    clearInterval(tick);
+    box.classList.add(cls);
+    label.textContent = text + " " + secs(t0, performance.now());
+    clock.textContent = steps.length + " step" + (steps.length === 1 ? "" : "s");
+  }
+  return {
+    box, step,
+    finish() { stop("Worked for", "done"); box.open = false; },
+    fail(msg) { const open = steps.find((s) => s.li.classList.contains("running")); if (open) open.fail(msg); stop("Stopped after", "failed"); },
+    async usage() {
+      try {
+        const c = ((await fetchJSON("/api/llm/calls?limit=1")).calls || [])[0];
+        if (c && c.status === "ok" && steps.length) steps[steps.length - 1].note.textContent = (c.prompt_tokens || 0) + " → " + (c.completion_tokens || 0) + " tokens";
+      } catch (e) { /* the steps stand without tokens */ }
+    },
+  };
 }
 
 // ---- architect ----
@@ -1213,8 +1268,10 @@ async function renderTrail() {
   const card = el("section", "ide-card trail-card");
   const head = el("div", "ide-head");
   const views = el("div", "doc-tabs");
+  const traceBtn = el("button", "doc-tab", "Traces");
   const callsBtn = el("button", "doc-tab", "Recent LLM calls");
   const liveBtn = el("button", "doc-tab", "Live activity");
+  views.appendChild(traceBtn);
   views.appendChild(callsBtn);
   views.appendChild(liveBtn);
   head.appendChild(views);
@@ -1229,6 +1286,8 @@ async function renderTrail() {
   // calls that stream into the Overview timeline, persisted and readable here.
   const calls = el("div", "llm-calls");
   card.appendChild(calls);
+  const traces = el("div", "traces");
+  card.appendChild(traces);
 
   const list = el("ul", "events activity-list");
   list.setAttribute("aria-label", "Activity timeline");
@@ -1275,6 +1334,7 @@ async function renderTrail() {
     const row = el("div", cls);
     const clickable = c.call && c.status === "ok";
     if (clickable) row.classList.add("llm-call-clickable");
+    if (c.call) row.dataset.call = c.call;
     const h = el("div", "llm-call-head", "");
     if (c.t) h.appendChild(el("span", "llm-call-time", when(c.t)));
     if (c.purpose) h.appendChild(el("span", "llm-call-purpose", c.purpose));
@@ -1326,21 +1386,99 @@ async function renderTrail() {
     return wrap;
   }
 
-  function show(view) {
-    const isCalls = view === "calls";
-    callsBtn.classList.toggle("active", isCalls);
-    liveBtn.classList.toggle("active", !isCalls);
-    callsBtn.setAttribute("aria-pressed", String(isCalls));
-    liveBtn.setAttribute("aria-pressed", String(!isCalls));
-    calls.hidden = !isCalls;
-    list.hidden = isCalls;
-    reload.hidden = !isCalls;
+  // Traces: the session's agent work as runs. Calls less than 15 minutes
+  // apart form one run; each run is a waterfall of its steps (model calls
+  // and agent sessions), with status, model, tokens and time.
+  async function loadTraces() {
+    traces.replaceChildren(el("p", "hint", "Loading traces…"));
+    try {
+      const [c, ss] = await Promise.all([fetchJSON("/api/llm/calls?limit=500"), fetchJSON("/api/sessions").catch(() => ({}))]);
+      const spans = ((c && c.calls) || []).map((x) => {
+        const end = Date.parse(x.t), dur = x.duration_ms || 0;
+        return { kind: "llm", start: end - dur, end, name: x.purpose || "call", who: x.model || x.provider, status: x.status || "ok",
+          tokens: (x.prompt_tokens || 0) + (x.completion_tokens || 0), detail: x.error || x.preview || "", call: x };
+      });
+      for (const x of (ss && ss.sessions) || []) {
+        const start = Date.parse(x.started), end = x.ended ? Date.parse(x.ended) : Date.now();
+        const t = x.tokens || {};
+        spans.push({ kind: "agent", start, end, name: "session · " + (x.name || x.id), who: x.agent_name || x.agent, status: x.state === "ended" ? "ok" : "running",
+          tokens: t.reported ? t.in + t.out : 0, detail: x.task || "" });
+      }
+      spans.sort((a, b) => a.start - b.start);
+      const runs = [];
+      for (const sp of spans) {
+        const r = runs[runs.length - 1];
+        if (r && sp.start - r.end < 15 * 60e3) { r.spans.push(sp); r.end = Math.max(r.end, sp.end); } else runs.push({ start: sp.start, end: sp.end, spans: [sp] });
+      }
+      sub.textContent = "· " + runs.length + " run" + (runs.length === 1 ? "" : "s") + " · " + spans.length + " steps · newest first";
+      traces.replaceChildren(...(runs.length ? runs.reverse().map((r, i) => traceRun(r, i === 0)) : [el("p", "hint", "No agent work yet. Chat with the model, run a Learn stage or start a session, and each run appears here as a trace.")]),
+        otlpNote());
+    } catch (e) {
+      traces.replaceChildren(el("p", "hint", "Could not load traces: " + e.message));
+    }
+  }
+  const dur = (ms) => ms < 1000 ? Math.round(ms) + "ms" : ms < 60e3 ? (ms / 1000).toFixed(1) + "s" : Math.floor(ms / 60e3) + "m " + Math.round((ms % 60e3) / 1000) + "s";
+  function traceRun(r, open) {
+    const box = el("details", "trace-run");
+    box.open = open;
+    const errs = r.spans.filter((s) => s.status === "error").length, running = r.spans.some((s) => s.status === "running");
+    const tok = r.spans.reduce((n, s) => n + s.tokens, 0);
+    const sum = el("summary", "trace-sum");
+    sum.append(el("span", "trace-dot " + (errs ? "err" : running ? "running" : "ok")),
+      el("b", "", new Date(r.start).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })),
+      el("span", "hint", r.spans.length + " step" + (r.spans.length === 1 ? "" : "s") + " · " + dur(r.end - r.start) + " · " + fmtTokens(tok) + " tokens" + (errs ? " · " + errs + " failed" : "")));
+    box.appendChild(sum);
+    const span = Math.max(1, r.end - r.start);
+    const ol = el("ol", "trace-steps");
+    for (const s of r.spans) {
+      const li = el("li", "trace-step " + s.status);
+      const bar = el("span", "trace-bar " + s.kind);
+      bar.style.left = ((s.start - r.start) / span) * 100 + "%";
+      bar.style.width = Math.max(0.8, ((s.end - s.start) / span) * 100) + "%";
+      const track = el("span", "trace-track");
+      track.appendChild(bar);
+      const label = el("span", "trace-name");
+      label.append(el("span", "as-mark"), el("span", "", s.name), el("span", "trace-who", s.who || ""));
+      li.append(label, track, el("span", "trace-num", (s.tokens ? fmtTokens(s.tokens) + " tok · " : "") + dur(s.end - s.start)));
+      if (s.detail) li.title = s.detail;
+      if (s.kind === "llm" && s.call.call && s.status === "ok") {
+        li.classList.add("trace-clickable");
+        li.tabIndex = 0;
+        li.onclick = () => { // open the call's whole conversation
+          show("calls");
+          const row = calls.querySelector('[data-call="' + CSS.escape(s.call.call) + '"]');
+          if (row) { if (!row.querySelector(".llm-call-transcript")) row.click(); row.scrollIntoView({ block: "start", behavior: "smooth" }); }
+        };
+        li.onkeydown = (e) => { if (e.key === "Enter") li.onclick(); };
+      }
+      ol.appendChild(li);
+    }
+    box.appendChild(ol);
+    return box;
+  }
+  function otlpNote() {
+    const p = el("p", "hint trace-otlp");
+    p.append("Send these traces to an OpenTelemetry collector, such as a self-hosted Future AGI, by starting the harness with ",
+      el("code", "", "OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318"),
+      ". Each model call becomes a GenAI span (model, tokens, timing, status), never the prompt or reply.");
+    return p;
   }
 
+  function show(view) {
+    const btns = { trace: traceBtn, calls: callsBtn, live: liveBtn };
+    for (const k in btns) { btns[k].classList.toggle("active", k === view); btns[k].setAttribute("aria-pressed", String(k === view)); }
+    traces.hidden = view !== "trace";
+    calls.hidden = view !== "calls";
+    list.hidden = view !== "live";
+    reload.hidden = view === "live";
+  }
+
+  traceBtn.onclick = () => { show("trace"); loadTraces(); };
   callsBtn.onclick = () => show("calls");
   liveBtn.onclick = () => show("live");
-  reload.onclick = loadCalls;
-  show("calls");
+  reload.onclick = () => (traces.hidden ? loadCalls() : loadTraces());
+  show("trace");
+  loadTraces();
   loadCalls();
 }
 

@@ -16,13 +16,24 @@
     private: ["Private material", "A local model (Ollama or Magnitude) so nothing leaves this Mac. Slower, and weaker on long documents."],
     synth: ["Synthesis and planning", "Claude on the notes you already have. Use it to turn sources into a learning path, not to find the sources."],
   };
+  // Each kind names the skill and the main figure the page is built around.
   const KINDS = [
-    { id: "concept", label: "An idea or concept", skill: "anatomy" },
-    { id: "system", label: "How parts fit together (architecture)", skill: "seecode" },
-    { id: "process", label: "A process, algorithm or state machine", skill: "seecode" },
-    { id: "machine", label: "A physical machine or mechanism", skill: "teardown" },
-    { id: "biology", label: "Biology or medicine", skill: "anima" },
-    { id: "flow", label: "Queues, throughput or a pipeline", skill: "factory" },
+    { id: "concept", label: "An idea or concept", skill: "anatomy", visual: "an isometric SVG figure that shows the idea as a physical object with labelled parts; if the idea has a formula, also plot it and let a slider change its parameters" },
+    { id: "system", label: "How parts fit together (architecture)", skill: "seecode", visual: "an architecture diagram in SVG: a box per part, arrows for data flow, a dot animated along each arrow, and a click on a part that shows what it does" },
+    { id: "process", label: "A process, algorithm or state machine", skill: "seecode", visual: "a flowchart or state machine in SVG with Step and Reset buttons that walk through it, highlighting the current step and the values it changes" },
+    { id: "machine", label: "A physical machine or mechanism", skill: "teardown", visual: "a cutaway of the mechanism in SVG with a slider that moves the parts, plus a button for an exploded view with every part labelled" },
+    { id: "biology", label: "Biology or medicine", skill: "anima", visual: "a labelled anatomical or cellular SVG diagram with the mechanism animated one step at a time" },
+    { id: "flow", label: "Queues, throughput or a pipeline", skill: "factory", visual: "a pipeline of stations in SVG with items moving through queues, and sliders for arrival and service rates that change the queue lengths live" },
+  ];
+  // The theme every explainer uses, given word for word: light by default,
+  // dark from the system, a choice from the page, the URL or the harness.
+  const THEME = [
+    "Theme, exactly like this (light and dark values of your choice):",
+    ":root{color-scheme:light;--bg:#fff;--fg:#1a1a1a;--muted:#5f6368;--line:#d0d7de;--accent:#0b63ce}",
+    ":root[data-theme=dark]{color-scheme:dark;--bg:#0d1117;--fg:#e6edf3;--muted:#9aa4af;--line:#30363d;--accent:#58a6ff}",
+    "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1117;--fg:#e6edf3;--muted:#9aa4af;--line:#30363d;--accent:#58a6ff}}",
+    "<script>(function(){var h=document.documentElement,m=location.hash.match(/theme=(dark|light)/),s=null;try{s=localStorage.getItem('theme')}catch(e){}if(m||s)h.dataset.theme=m?m[1]:s;addEventListener('message',function(e){var t=e.data&&e.data.harnessTheme;if(t==='dark'||t==='light')h.dataset.theme=t});window.toggleTheme=function(){var d=h.dataset.theme?h.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;h.dataset.theme=d?'light':'dark';try{localStorage.setItem('theme',h.dataset.theme)}catch(e){}}})()</script>",
+    "and a button that calls toggleTheme(). Never put dark colours under a bare :root inside the media query: that forces dark even when the reader picked light. Figures use the same variables (fill/stroke var(--fg), var(--accent)) so they switch too.",
   ];
 
   function n(tag, cls, text) {
@@ -181,14 +192,20 @@
   }
 
   function explainerPrompt(d, t, sk) {
+    const k = KINDS.find((x) => x.skill === sk.id && x.id === S.kind) || KINDS.find((x) => x.skill === sk.id) || KINDS[0];
     return [
-      "Use the " + sk.id + " skill to make a single-file HTML explainer for \"" + t.title + "\" (domain: " + d.domain + ").",
+      "Use the " + sk.id + " skill to make a single-file, visual HTML explainer for \"" + t.title + "\" (domain: " + d.domain + ").",
       "Base it only on topics/" + t.id + "/notes.md and topics/" + t.id + "/sources.json. Save it as topics/" + t.id + "/explainer.html or, if that exists, as the next free explainer-2.html, explainer-3.html ...: never overwrite a page.",
       "",
+      "Show, then tell. The page is built around figures; the text is short and explains what the reader sees:",
+      "- The main figure: " + k.visual + ".",
+      "- At least three inline SVG figures in all, each in a <figure> with a one-line <figcaption>, and at least one the reader can change (slider, buttons or click) with plain JavaScript redrawing it.",
+      "- No libraries and no network: hand-written SVG and JavaScript only.",
+      "",
       "Page rules:",
-      "- Works offline, opened from a file or from /" + d.domain + "/topics/" + t.id + "/. Relative paths only, no network requests at runtime.",
+      "- Works offline, opened from a file or from /" + d.domain + "/topics/" + t.id + "/. Relative paths only.",
       "- A meta tag in the head with domain, topic, level, the skill and model used, and today's date, and the same in a small footer.",
-      "- Light and dark: colours as CSS custom properties, the dark ones under @media (prefers-color-scheme: dark), and a small toggle button. Also follow #theme=dark or #theme=light in the URL, and a postMessage {harnessTheme: \"dark\" | \"light\"} from a page that embeds it, by setting data-theme on <html>. Wrap localStorage in try/catch: a sandboxed preview has none. Check contrast in both.",
+      ...THEME.map((x) => "- " + x),
       "- Ends with the five check-yourself questions and the list of sources with links.",
       "- Keep every number on the page traceable to a source. Nothing from private notes that should not be public.",
       sk.id === "anima" ? "- This is a health topic: add a clear line that it is for education and is not medical advice." : "",
@@ -418,10 +435,32 @@
           return "✓ Wrote " + r.file + " (" + Math.round(r.bytes / 1024) + " KB). Earlier pages are untouched.";
         });
         show();
+        // Run with an agent in the domain folder, where the skill is installed.
+        const agentRow = n("div", "learn-bar");
+        const agentStatus = msg("");
+        const viaAgent = Kit.decorate(n("button", "btn secondary"), "launch", undefined, "Run with Claude Code");
+        viaAgent.type = "button";
+        viaAgent.disabled = sk.state === "missing";
+        viaAgent.title = sk.state === "missing" ? "Install the " + sk.name + " skill first" : "Starts Claude Code in " + d.path + " with this prompt, in a Terminal";
+        viaAgent.onclick = async () => {
+          viaAgent.disabled = true;
+          try {
+            const text = box.querySelector("textarea").value;
+            const r = await fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "start", source: "claude", name: "explain " + t.id, task: text, dir: d.path }) });
+            await fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open", id: r.id }) }).catch(() => {});
+            agentStatus.textContent = "✓ Claude Code is running in " + d.path + " (a Terminal opened; confirm the folder if it asks). When it says the page is saved, press Check for new pages.";
+          } catch (e) { agentStatus.textContent = "✗ " + e.message; }
+          viaAgent.disabled = false;
+        };
+        const recheck = Kit.decorate(n("button", "btn secondary"), "rescan", undefined, "Check for new pages");
+        recheck.type = "button";
+        recheck.onclick = async () => { await load(); draw(); }; // stay on Explain
+        agentRow.append(viaAgent, recheck);
         const skillNote = sk.state === "missing"
-          ? [msg("Run sends the notes to the model in the top bar and saves the page it returns. For the " + sk.name + " skill's richer page, install it and paste the prompt into your agent in the folder:"), skillRow(sk)]
-          : [msg("Run sends the notes to the model in the top bar and saves the page it returns. For the " + sk.name + " skill's richer page, paste the prompt into your agent in the folder:"), folderLine()];
-        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), kindSel, box, status, preview, ...skillNote, skillGuide("writing", t.title)];
+          ? [msg("The " + sk.name + " skill is not installed, so only Run (the model in the top bar, without the skill) is available. Install it for the skill's own figures:"), skillRow(sk)]
+          : [msg("Run with Claude Code uses the " + sk.name + " skill itself and makes the richest figures. Run uses the model in the top bar, without the skill; a page with no figure is not saved. Or paste the prompt into your agent yourself:"), folderLine()];
+        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), kindSel, box, status, agentRow, agentStatus, preview, ...skillNote, skillGuide("writing", t.title)];
       }
       if (i === 2) {
         const build = d.path + "/topics/" + t.id + "/build";
