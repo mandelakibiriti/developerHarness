@@ -118,7 +118,7 @@ func TestExplainersAreAppendOnly(t *testing.T) {
 		t.Errorf("next: %s", n)
 	}
 	got := strings.Join(explainerVersions(dir), ",")
-	if got != "explainer.html,explainer-10.html,explainer-2.html" {
+	if got != "explainer.html,explainer-2.html,explainer-10.html" {
 		t.Errorf("versions: %s", got)
 	}
 }
