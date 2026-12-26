@@ -1142,9 +1142,6 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .learn-steps li { margin: 4px 0; }
 .learn-prompt { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; }
 .learn-prompt pre, .learn-prompt code { flex: 1; min-width: 0; margin: 0; }
-.learn-routes { display: grid; gap: 8px; }
-.learn-route { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
-.learn-route small { display: block; }
 .learn-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .learn-table th, .learn-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .learn-table th { color: var(--muted); font-weight: 500; }
@@ -1189,3 +1186,21 @@ button.btn.destructive { background: var(--err); color: #fff; }
   .sessions { order: 3; flex-basis: 100%; margin: 0; }
 }
 @media (max-width: 600px) { .session-agent { display: none; } }
+
+/* Research stepper */
+.stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.stepper .step { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg); text-align: left; cursor: pointer; }
+.stepper .step .hint { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper .step:disabled { opacity: .5; cursor: default; }
+.step-n { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 50%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.step-name { font-weight: 600; }
+.step.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.step.current .step-n { background: var(--accent); border-color: var(--accent); color: #fff; }
+.step.done .step-n { border-color: var(--ok); color: var(--ok); }
+.step-panel > * + * { margin-top: 10px; }
+.step-nav { display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+.tool-switch { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-pill { min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--fg); cursor: pointer; }
+.tool-pill small { color: var(--muted); }
+.tool-pill[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+@media (max-width: 720px) { .stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
