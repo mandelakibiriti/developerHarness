@@ -42,6 +42,9 @@ var (
 	b64Re      = b64Pattern{regexp.MustCompile(`^[A-Za-z0-9+/_=.-]+$`)} // salts, keys and wrapped keys
 )
 
+// clock is the time authenticator codes are checked against; tests move it.
+var clock = time.Now
+
 type b64Pattern struct{ re *regexp.Regexp }
 
 func (p b64Pattern) MatchString(s string) bool {
@@ -56,7 +59,7 @@ type appAPI struct {
 
 func newAppAPI(d *db, token string) *appAPI {
 	sum := sha256.Sum256([]byte("harness-app:" + token))
-	return &appAPI{db: d, secret: sum[:], now: time.Now}
+	return &appAPI{db: d, secret: sum[:], now: func() time.Time { return clock() }}
 }
 
 func randToken() string {
@@ -266,17 +269,19 @@ func (a *appAPI) login(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		_ = a.db.audit(ctx, u.Username, "sign-in failed", "")
 		return errSignIn
 	}
-	if err := a.db.loginOK(ctx, u.ID); err != nil {
+	t, err := a.twoFactorOn(ctx, u.ID)
+	if err != nil {
 		return err
 	}
-	token := randToken()
-	if err := a.db.addSession(ctx, hashToken(token), u.ID, sessionLife); err != nil {
-		return err
+	if t != nil { // the passphrase was right; the key waits for the code
+		ch, err := a.db.addChallenge(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, map[string]any{"needs_code": true, "challenge": ch})
+		return nil
 	}
-	a.setCookie(w, r, token, int(sessionLife.Seconds()))
-	_ = a.db.audit(ctx, u.Username, "signed in", "")
-	writeJSON(w, 200, map[string]any{"username": u.Username, "kdf_salt": u.KDFSalt, "kdf_iter": u.KDFIter, "wrapped_key": u.WrappedKey})
-	return nil
+	return a.finishLogin(ctx, w, r, u)
 }
 
 func (a *appAPI) logout(ctx context.Context, w http.ResponseWriter, r *http.Request, _ struct{}) error {
@@ -295,7 +300,11 @@ func (a *appAPI) me(ctx context.Context, w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return err
 	}
-	writeJSON(w, 200, map[string]any{"username": u.Username, "kdf_salt": u.KDFSalt, "kdf_iter": u.KDFIter, "wrapped_key": u.WrappedKey})
+	t, err := a.twoFactorOn(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"username": u.Username, "kdf_salt": u.KDFSalt, "kdf_iter": u.KDFIter, "wrapped_key": u.WrappedKey, "totp": t != nil})
 	return nil
 }
 
@@ -376,6 +385,8 @@ func (a *appAPI) recoverStart(ctx context.Context, w http.ResponseWriter, _ *htt
 type recoverIn struct {
 	Username   string `json:"username"`
 	RecAuthKey string `json:"rec_auth_key"`
+	Code       string `json:"code,omitempty"`      // with an authenticator: the code, for the key
+	Challenge  string `json:"challenge,omitempty"` // with an authenticator: from the key step, for finishing
 	keyMaterial
 }
 
@@ -408,7 +419,27 @@ func (a *appAPI) recoverKey(ctx context.Context, w http.ResponseWriter, _ *http.
 	if err != nil {
 		return err
 	}
-	writeJSON(w, 200, map[string]string{"rec_wrapped_key": u.RecWrappedKey})
+	out := map[string]string{"rec_wrapped_key": u.RecWrappedKey}
+	t, err := a.twoFactorOn(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	if t != nil { // the recovery code and the authenticator, both
+		ok, err := a.checkCode(ctx, u.ID, t, in.Code)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if err := a.db.loginFailed(ctx, u.ID, lockAfter, lockFor); err != nil {
+				return err
+			}
+			return apiErr{http.StatusUnauthorized, "enter the current code from your authenticator app"}
+		}
+		if out["challenge"], err = a.db.addChallenge(ctx, u.ID); err != nil {
+			return err
+		}
+	}
+	writeJSON(w, 200, out)
 	return nil
 }
 
@@ -421,6 +452,13 @@ func (a *appAPI) recoverFinish(ctx context.Context, w http.ResponseWriter, r *ht
 	u, err := a.recoverUser(ctx, in.Username, in.RecAuthKey)
 	if err != nil {
 		return err
+	}
+	if t, err := a.twoFactorOn(ctx, u.ID); err != nil {
+		return err
+	} else if t != nil {
+		if uid, err := a.db.takeChallenge(ctx, in.Challenge); err != nil || uid != u.ID {
+			return apiErr{http.StatusUnauthorized, "that step expired: start the recovery again"}
+		}
 	}
 	salt := randToken()
 	h, err := hashKey(in.AuthKey, salt)
@@ -523,6 +561,8 @@ type adminUser struct {
 	Disabled  bool   `json:"disabled"`
 	Locked    bool   `json:"locked"`
 	Sessions  int    `json:"sessions"`
+	TwoFactor bool   `json:"two_factor"`
+	Tokens    int    `json:"sync_tokens"`
 }
 
 func (a *appAPI) adminUsers(ctx context.Context, w http.ResponseWriter, _ *http.Request, _ struct{}) error {
@@ -537,7 +577,12 @@ func (a *appAPI) adminUsers(ctx context.Context, w http.ResponseWriter, _ *http.
 		if err != nil {
 			return err
 		}
-		out = append(out, adminUser{u.ID, u.Username, u.CreatedAt, u.LastLogin, u.Disabled, u.LockedUntil > t, n})
+		tf, _ := a.twoFactorOn(ctx, u.ID)
+		ts, err := a.db.syncTokens(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		out = append(out, adminUser{u.ID, u.Username, u.CreatedAt, u.LastLogin, u.Disabled, u.LockedUntil > t, n, tf != nil, len(ts)})
 	}
 	inv, err := a.db.invites(ctx)
 	if err != nil {
@@ -589,7 +634,7 @@ func (a *appAPI) adminInvite(ctx context.Context, w http.ResponseWriter, _ *http
 
 type userAction struct {
 	ID     string `json:"id"`
-	Action string `json:"action"` // disable, enable, revoke, delete, cancel-invite
+	Action string `json:"action"` // disable, enable, revoke, reset-2fa, delete, cancel-invite
 	Name   string `json:"username"`
 }
 
@@ -618,6 +663,10 @@ func (a *appAPI) adminAction(ctx context.Context, w http.ResponseWriter, _ *http
 		}
 	case "revoke":
 		if _, err := a.db.endSessions(ctx, u.ID); err != nil {
+			return err
+		}
+	case "reset-2fa": // a lost phone: the passphrase is still needed to sign in
+		if _, err := a.db.ExecContext(ctx, a.db.q(`DELETE FROM app_totp WHERE user_id=?`), u.ID); err != nil {
 			return err
 		}
 	case "delete":

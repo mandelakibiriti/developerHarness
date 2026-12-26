@@ -17,7 +17,7 @@
   }
 
   async function act(u, action, extra = {}) {
-    try { await call('user', { id: u.id, action, ...extra }); toast({ disable: 'Disabled', enable: 'Enabled', revoke: 'Signed out everywhere', delete: 'Deleted' }[action]); load(); }
+    try { await call('user', { id: u.id, action, ...extra }); toast({ disable: 'Disabled', enable: 'Enabled', revoke: 'Signed out everywhere', 'reset-2fa': 'Authenticator reset', delete: 'Deleted' }[action]); load(); }
     catch (e) { toast(e.message); }
   }
 
@@ -40,13 +40,15 @@
       const chip = document.createElement('span'); chip.className = 'chip';
       chip.textContent = u.disabled ? 'Disabled' : u.locked ? 'Locked for 15 min' : 'Active';
       status.append(chip);
+      if (u.two_factor) { const c2 = document.createElement('span'); c2.className = 'chip'; c2.textContent = '2FA'; status.append(' ', c2); }
       const acts = document.createElement('td'); const wrap = document.createElement('div'); wrap.className = 'row'; acts.append(wrap);
       wrap.append(btn('Sign out everywhere', () => act(u, 'revoke'), 'btn small ghost'),
+        ...(u.two_factor ? [btn('Reset 2FA', () => act(u, 'reset-2fa'), 'btn small ghost')] : []),
         btn(u.disabled ? 'Enable' : 'Disable', () => act(u, u.disabled ? 'enable' : 'disable'), 'btn small ghost'),
         btn('Delete', () => { deleting = u; $('del-name').textContent = u.username; $('del-confirm').value = ''; $('del').showModal(); }, 'btn small ghost danger'));
-      tr.append(cell(u.username), status, cell(when(u.created_at)), cell(when(u.last_login)), cell(String(u.sessions), 'num'), acts);
+      tr.append(cell(u.username), status, cell(when(u.created_at)), cell(when(u.last_login)), cell(String(u.sessions), 'num'), cell(String(u.sync_tokens), 'num'), acts);
       return tr;
-    }) : [Object.assign(document.createElement('tr'), { innerHTML: '<td colspan="6" class="empty">No accounts yet. Invite yourself first to start your own planner.</td>' })]));
+    }) : [Object.assign(document.createElement('tr'), { innerHTML: '<td colspan="7" class="empty">No accounts yet. Invite yourself first to start your own planner.</td>' })]));
     $('invites').replaceChildren(...(d.invites.length ? d.invites.map((i) => {
       const tr = document.createElement('tr'); const a = document.createElement('td');
       a.append(btn('Cancel', async () => { try { await call('user', { action: 'cancel-invite', username: i.username }); toast('Invite cancelled'); load(); } catch (e) { toast(e.message); } }, 'btn small ghost'));
@@ -59,7 +61,7 @@
     e.preventDefault(); $('inv-err').textContent = '';
     try {
       const r = await call('invite', { username: $('name').value.trim().toLowerCase() });
-      $('link-text').textContent = location.origin + '/planner#invite=' + r.token; // a fragment: never sent to the server or in referrers
+      $('link-text').textContent = location.origin + '/planner/#invite=' + r.token; // a fragment: never sent to the server or in referrers
       $('link').hidden = false; $('name').value = ''; load();
     } catch (x) { $('inv-err').textContent = x.message; }
   });

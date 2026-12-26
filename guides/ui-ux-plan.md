@@ -304,16 +304,28 @@ The recommended order is R1, H1, R2 and H2 (quick, visible, no schema change), t
 
 ---
 
-## 7. Decisions for you
+## 7. Decisions (made 2026-12-26, built on `feat/account-sessions-2fa`)
 
-- **D1. How agent sessions reach your planner.**
-  - Recommended: per-machine sync tokens tied to your account. `harness store sync` then files sessions under you, and only you and the admin see them.
-  - The alternative is to keep sessions admin-only and show them only on the command center.
-  - Session records stay readable by the server: they hold counts, models and times, never content.
-- **D2. Remember this device.**
-  - Recommended: off by default, with an opt-in for 30 days using a non-extractable key.
-  - The trade-off: anyone with your unlocked computer could open the planner during those days.
-- **D3. React for the planner only (R3).**
-  - Recommended. Kibo's Gantt, calendar and drag and drop, plus EvilCharts, give the reference look for far less code than plain JavaScript.
-  - The cost is a Node build step in CI and in the Vercel build.
-  - The command center, People page and local harness stay server-rendered and plain JavaScript.
+- **D1. Each owner sees only their own sessions.** Built.
+  - A planner account makes sync tokens in Settings (`hsu_…`, stored only as a SHA-256 hash, shown once, revocable, at most 20). `harness store sync` with one sends that machine's agent sessions and nothing else: standards, verdicts and runs stay with the store token.
+  - A sync token can call `RecordSessions` and `ListSessions` only, and both are scoped to its account. Account sessions live in their own table `app_agent_sessions` with `UNIQUE(user_id, project, id)`, so two people's session ids never collide and the admin's table needs no migration.
+  - The command center (store token) shows the admin's own sessions only. The planner's Agents page shows the signed-in account's only. People shows how many sync tokens an account has, never its sessions.
+  - Replicable: anyone who deploys the store gets the same split. The deployer is the admin of their command center, and each invitee has their own.
+- **D2. Authenticator app (TOTP, RFC 6238) with a QR code.** Built, with one limit stated plainly.
+  - Set up in Settings: the server makes a 20-byte secret and the page draws the `otpauth://` QR in the browser (the `qrcode` package, no outside service). A code from the app turns it on.
+  - Signing in: after the right passphrase the server returns a 5-minute, one-use challenge instead of the key. The key comes back only with a valid code. Each code works once (the last used step is stored). Wrong codes count toward the lockout.
+  - Forgotten passphrase: the recovery code **and** a current authenticator code reset it, and the plans are kept.
+  - The limit: the plans are end-to-end encrypted, and the server knows the authenticator secret, so the authenticator cannot open the plans by itself. If it could, the server could too. With both the passphrase and the recovery code lost, the plans cannot be recovered by anyone. (An "authenticator only, start an empty planner" reset is possible; it is not built, because it deletes data.)
+  - Lost phone: the admin can press Reset 2FA on People. The passphrase is still needed.
+  - The secret is stored encrypted (AES-GCM, key derived from the store token), so a database copy alone does not hold it.
+- **D3. The planner is rebuilt in Next.js (React).** Built, in `planner/`.
+  - Next 16 with `output: 'export'`: static files that `npm run build` copies into `store/planner/`, which the Go binary embeds and serves at `/planner/`. One origin, one deploy; no Node at run time.
+  - The page policy stays strict: it allows the export's few inline scripts by their SHA-256 hashes, computed when the server starts, and nothing else inline.
+  - Tailwind 4 with the shadcn/ui token names, so Kibo UI and EvilCharts components fit when added.
+  - Views: Overview, Day, Week, Month, Year, Money, Agents, Settings. Also quick add (`9-11 Deep work #work`, `tomorrow …`) and undo on remove.
+
+## 8. Research and design skills, and the knowledge base
+
+- Installed locally in `~/.claude/skills/`: **seecode** (45 diagram types), **anatomy**, **anima**, **factory** and **teardown**, plus reverse-engineer-anything. TinyCharts was removed earlier (its licence is noncommercial). The bonus Machine skill is not installed.
+- Use them in the research and design phases to make the visual explainers that go into the knowledge site, one book per domain at `<site>/<domain>`, like the `/math` book.
+- Nothing hardcodes a site. Each planner user sets their own in Settings → Knowledge base (site and topics), and a deployer can set a default at build time with `NEXT_PUBLIC_KNOWLEDGE_BASE`. See `planner/README.md` for how another person runs the whole thing on their own domain and hosting.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as v from './vault.js';
+import * as v from './vault.ts';
 
 test('a passphrase unwraps the data key and decrypts the planner', async () => {
   const acct = await v.newAccount('correct horse battery staple', 'ana');

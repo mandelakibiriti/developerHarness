@@ -21,5 +21,9 @@ jobs:
           node-version: "24"
       - run: go vet ./...
       - run: go test ./...
-      - run: node --test web/floorplan.test.mjs store/view/vault.test.mjs
+      - run: node --test web/floorplan.test.mjs planner/lib/vault.test.ts planner/lib/quickadd.test.ts
+      - run: npm ci
+        working-directory: planner
+      - run: npx tsc --noEmit
+        working-directory: planner
       - run: go build ./cmd/harness

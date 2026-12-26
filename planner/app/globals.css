@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* shadcn/ui token names, so Kibo UI and EvilCharts components theme
+   themselves when they are added. Light and dark are both chosen values. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-work: var(--area-work);
+  --color-learning: var(--area-learning);
+  --color-fitness: var(--area-fitness);
+  --color-budget: var(--area-budget);
+  --radius-lg: 10px;
+  --radius-md: 6px;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --background: #f5f6f4;
+  --foreground: #18211f;
+  --card: #ffffff;
+  --muted: #eef0ed;
+  --muted-foreground: #55615e;
+  --border: #dde2de;
+  --destructive: #a32a1c;
+  --area-work: #257de0;
+  --area-learning: #f47230;
+  --area-fitness: #00b894;
+  --area-budget: #f2a600;
+  --primary: #0b6157;
+  --primary-foreground: #ffffff;
+  --accent: #e3f1ee;
+  --ring: #0b6157;
+}
+:root[data-accent="sky"] { --primary: #1d5fa8; --accent: #e3edf9; --ring: #1d5fa8; }
+:root[data-accent="mint"] { --primary: #17704a; --accent: #e2f3ea; --ring: #17704a; }
+:root[data-accent="lilac"] { --primary: #5b45c4; --accent: #ece8fb; --ring: #5b45c4; }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #111416;
+    --foreground: #e9ecea;
+    --card: #181c1f;
+    --muted: #0d1012;
+    --muted-foreground: #a3adaa;
+    --border: #2b3134;
+    --destructive: #ff9d8c;
+    --area-work: #338ced;
+    --area-learning: #e76624;
+    --area-fitness: #00a888;
+    --area-budget: #d28e05;
+    --primary: #5cc8b6;
+    --primary-foreground: #06231f;
+    --accent: #15302c;
+    --ring: #8fe3d4;
+  }
+  :root[data-accent="sky"] { --primary: #6aaef0; --primary-foreground: #061a2e; --accent: #13263a; --ring: #9ccbf6; }
+  :root[data-accent="mint"] { --primary: #63d29b; --primary-foreground: #04200f; --accent: #12301f; --ring: #95e6bd; }
+  :root[data-accent="lilac"] { --primary: #a796f2; --primary-foreground: #160d3d; --accent: #221b3f; --ring: #c5b9f7; }
+}
+
+body { background: var(--background); color: var(--foreground); }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+dialog::backdrop { background: rgb(10 14 13 / 0.45); }
+.tabular { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+@media (forced-colors: active) { .area-fill { background: CanvasText !important; } }
+.fade-in { animation: fade-in 150ms ease-out; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }

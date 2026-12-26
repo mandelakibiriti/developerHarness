@@ -226,6 +226,9 @@ func (d *db) deleteUser(ctx context.Context, id string) error {
 			return err
 		}
 	}
+	if err := deleteAccountRows(ctx, tx, d, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
