@@ -8,7 +8,6 @@
     hub: { tools: [], skills: [] },
     domain: localStorage.getItem("learn-domain") || "",
     topic: "",
-    route: "public",
     kind: "concept",
   };
 
@@ -103,10 +102,10 @@
     return [bar, status];
   }
 
-  function folderLine() {
+  function folderLine(cli = "claude") {
     const d = current();
     const where = d ? d.path : "~/knowledge/<domain>";
-    const cmd = "cd " + where + " && claude";
+    const cmd = "cd " + where + " && " + cli;
     const box = n("div", "learn-prompt");
     box.append(n("code", "install-cmd", cmd), Kit.button("copy", "folder command", () => copy(cmd, "Command")));
     return box;
@@ -167,33 +166,69 @@
     ].join("\n");
   }
 
-  // ---- Research tab ----
+  // ---- Research tab: a stepper, Domain -> Topic -> Research -> Learn ----
+
+  // Research tools, each with where its model runs and how to hand it the brief.
+  const TOOLS = [
+    { id: "openresearch", route: "public", how: "Open it, start a new research task and paste the brief." },
+    { id: "deer-flow", route: "public", how: "Open it, choose deep research, and paste the brief as the question." },
+    { id: "hermes", route: "public", cli: "hermes", how: "Run hermes in the domain folder (command below) and paste the brief; it can also run it on a schedule." },
+    { id: "magnitude", route: "private", how: "Pick a local model, open a chat in the domain folder and paste the brief." },
+    { id: "ollama", route: "private", cli: "ollama run <model>", how: "Pull a model once (ollama pull <model>), run it in the domain folder and paste the brief." },
+    { id: "claude", route: "synth", cli: "claude", how: "Run Claude Code in the domain folder (command below) and paste the brief." },
+    { id: "opencode", route: "synth", cli: "opencode", how: "Run OpenCode in the domain folder (command below) and paste the brief." },
+  ];
+  const STEPS = ["Domain", "Topic", "Research", "Learn"];
+
+  function firstStep() {
+    const d = current(), t = currentTopic();
+    return !d ? 0 : !t ? 1 : !t.notes ? 2 : 3;
+  }
+
+  function toolRow(id) {
+    const t = (S.hub.tools || []).find((x) => x.id === id);
+    if (t) return appRow(t);
+    const r = (S.hub.recommended || []).find((x) => x.id === id);
+    return r ? recommendedRow(r, true) : msg("Not in the hub catalog on this machine.");
+  }
 
   async function showResearch(pane) {
     pane.replaceChildren(msg("Loading…"));
     try { await load(); } catch (e) { pane.replaceChildren(msg("Could not load: " + e.message)); return; }
-    const redraw = async (reload) => { if (reload) await load(); draw(); };
-    function draw() {
-      const d = current();
-      const parts = [];
-      parts.push(card("How to start researching a domain", startSteps(), folderLine()));
+    if (S.step === undefined) S.step = firstStep();
+    S.tool = S.tool || TOOLS[0].id;
+    const redraw = async (reload) => { // a new domain or topic moves you on to the next step
+      const before = firstStep();
+      if (reload) await load();
+      if (firstStep() > before && S.step === before) S.step = firstStep();
+      draw();
+    };
 
-      const [bar, barMsg] = domainBar(redraw);
-      const topicIn = n("input", "hif-input");
-      topicIn.placeholder = "topic, e.g. gradient descent";
-      topicIn.setAttribute("aria-label", "New topic");
-      const add = Kit.decorate(n("button", "btn secondary"), "generate", undefined, "Add topic");
-      add.type = "button";
-      add.disabled = !d;
-      const topicMsg = msg("");
-      add.onclick = async () => {
-        add.disabled = true;
-        try {
-          const r = await fetchJSON("/api/craft/topic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: S.domain, title: topicIn.value }) });
-          S.topic = r.id;
-          await redraw(true);
-        } catch (e) { topicMsg.textContent = "Could not add it: " + e.message; add.disabled = false; }
-      };
+    function stepper() {
+      const d = current(), t = currentTopic();
+      const value = [d && d.domain, t && t.title, t && (t.notes ? "notes ready" : S.tool), t && t.explainer ? "explainer ready" : ""];
+      const ol = n("ol", "stepper");
+      STEPS.forEach((name, i) => {
+        const done = i < firstStep(), b = n("button", "step" + (i === S.step ? " current" : done ? " done" : ""));
+        b.type = "button";
+        b.disabled = i > firstStep() && i > S.step;
+        if (i === S.step) b.setAttribute("aria-current", "step");
+        b.append(n("span", "step-n", done ? "✓" : String(i + 1)), n("span", "step-name", name), n("span", "hint", value[i] || ""));
+        b.onclick = () => { S.step = i; draw(); };
+        const li = n("li"); li.append(b); ol.append(li);
+      });
+      return ol;
+    }
+
+    function nav(canNext) {
+      const row = n("div", "step-nav");
+      if (S.step > 0) { const b = n("button", "btn secondary", "← Back"); b.type = "button"; b.onclick = () => { S.step--; draw(); }; row.append(b); }
+      if (S.step < 3) { const b = n("button", "btn", "Next →"); b.type = "button"; b.disabled = !canNext; b.onclick = () => { S.step++; draw(); }; row.append(b); }
+      return row;
+    }
+
+    function topicControls() {
+      const d = current();
       const row = n("div", "learn-bar");
       const ts = n("select", "hif-select");
       ts.setAttribute("aria-label", "Topic");
@@ -201,33 +236,69 @@
       if (!d || !d.topics.length) ts.append(n("option", "", "No topic yet"));
       ts.value = S.topic;
       ts.onchange = () => { S.topic = ts.value; draw(); };
-      row.append(ts, topicIn, add);
-      parts.push(card("1. Domain and topic", bar, barMsg, row, topicMsg));
+      const input = n("input", "hif-input");
+      input.placeholder = "new topic, e.g. gradient descent";
+      input.setAttribute("aria-label", "New topic");
+      const add = Kit.decorate(n("button", "btn secondary"), "generate", undefined, "Add topic");
+      add.type = "button";
+      const status = msg("");
+      add.onclick = async () => {
+        add.disabled = true;
+        try {
+          const r = await fetchJSON("/api/craft/topic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: S.domain, title: input.value }) });
+          S.topic = r.id;
+          await redraw(true);
+        } catch (e) { status.textContent = "Could not add it: " + e.message; add.disabled = false; }
+      };
+      row.append(ts, input, add);
+      return [row, status];
+    }
 
-      const routes = n("div", "learn-routes");
-      for (const [id, [label, why]] of Object.entries(ROUTES)) {
-        const l = n("label", "learn-route");
-        const r = n("input"); r.type = "radio"; r.name = "route"; r.value = id; r.checked = S.route === id;
-        r.onchange = () => { S.route = id; draw(); };
-        const t = n("span", "");
-        t.append(n("strong", "", label), n("small", "hint", why));
-        l.append(r, t);
-        routes.append(l);
+    function researchStep(d, t) {
+      const tool = TOOLS.find((x) => x.id === S.tool);
+      const tabs = n("div", "tool-switch");
+      tabs.setAttribute("role", "group");
+      tabs.setAttribute("aria-label", "Research tool");
+      for (const x of TOOLS) {
+        const hubT = (S.hub.tools || []).find((h) => h.id === x.id);
+        const b = n("button", "tool-pill", hubT ? hubT.name : x.id);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(x.id === S.tool));
+        if (!hubT) b.append(n("small", "", " · not installed"));
+        b.onclick = () => { S.tool = x.id; draw(); };
+        tabs.append(b);
       }
-      parts.push(card("2. Choose where the model runs", routes));
+      const [label, why] = ROUTES[tool.route];
+      const steps = n("ol", "learn-steps");
+      for (const line of [tool.how, "Save what it writes as notes.md and sources.json in the topic folder.", "Come back here: the step turns done when notes.md is there."]) steps.append(n("li", "", line));
+      return [tabs, toolRow(tool.id), n("p", "hint", label + ": " + why), steps, ...(tool.cli ? [folderLine(tool.cli)] : []), promptBox(researchPrompt(d, t, tool.route))];
+    }
 
-      const want = ["openresearch", "deer-flow", "hermes", "magnitude", "ollama"];
-      const tools = n("div", "apps");
-      const found = (S.hub.tools || []).filter((t) => want.includes(t.id));
-      tools.append(...found.map(appRow));
-      const have = new Set(found.map((t) => t.id));
-      for (const t of (S.hub.recommended || []).filter((t) => want.includes(t.id) && !have.has(t.id))) tools.append(recommendedRow(t, true));
-      if (!tools.children.length) tools.append(msg("No research tools found on this machine."));
-      parts.push(card("3. Launch a research tool", tools));
+    function learnStep(t) {
+      const go = n("button", "btn", "Open the Learn tab →");
+      go.type = "button";
+      go.onclick = () => document.querySelector('.tab[data-tab="learn"]')?.click();
+      return [n("p", "", t.notes ? "Research for “" + t.title + "” is in: " + t.sources + " sources and notes.md." : "No notes.md for “" + t.title + "” yet. You can still go on, but the explainer is built from the notes."),
+        n("p", "hint", "On the Learn tab you pick the kind of topic, and it gives you the prompt for the skill that turns the notes into an offline explainer page, then a small test-first project and publishing."), go];
+    }
 
-      const t = currentTopic();
-      parts.push(card("4. Paste the research brief", t ? promptBox(researchPrompt(d, t, S.route)) : msg("Add a topic first.")));
-      pane.replaceChildren(...parts);
+    function draw() {
+      const d = current(), t = currentTopic();
+      const panel = n("section", "ov-card step-panel");
+      panel.setAttribute("aria-live", "polite");
+      const head = (title, lead) => [n("h2", "ov-title", (S.step + 1) + ". " + title), n("p", "hint", lead)];
+      if (S.step === 0) {
+        const [bar, barMsg] = domainBar(redraw);
+        panel.append(...head("Create or choose a domain", "A domain is one subject you are learning. It is a folder, " + (S.craft.root || "~/knowledge") + "/<domain>, with a curriculum, agent rules and a publish script."), bar, barMsg, nav(!!d));
+      } else if (S.step === 1) {
+        panel.append(...head("Add a topic", "A topic is one idea inside " + (d ? d.domain : "the domain") + ". It gets a folder for notes, sources, an explainer and a build project."), ...topicControls(), nav(!!t));
+      } else if (S.step === 2) {
+        panel.append(...head("Research it with a tool", "Pick the tool to use. The brief below is written for it: copy it into the tool and it writes notes.md and sources.json."), ...(t ? researchStep(d, t) : [msg("Add a topic first.")]), nav(true));
+      } else {
+        panel.append(...head("Turn it into learning", "Next comes the Learn tab."), ...(t ? learnStep(t) : [msg("Add a topic first.")]), nav(false));
+      }
+      const intro = n("p", "hint", "Four steps from a subject to sourced notes you can learn from. Your place is kept as you switch tools.");
+      pane.replaceChildren(intro, stepper(), panel);
     }
     draw();
   }
