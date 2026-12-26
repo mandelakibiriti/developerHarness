@@ -455,6 +455,7 @@
     host.setAttribute("aria-label", "Vercel production address for this domain");
     const out = n("div");
     const render = () => {
+      const first = !(d && d.git);
       localStorage.setItem(key, host.value);
       const h = (host.value.trim() || host.placeholder).replace(/^https?:\/\//, "").replace(/\/+$/, "");
       const redirect = '{ "source": "/' + dn + '", "destination": "/' + dn + '/", "permanent": false }';
@@ -462,9 +463,15 @@
         '{ "source": "/' + dn + '/", "destination": "https://' + h + '/" }',
         '{ "source": "/' + dn + '/:path*", "destination": "https://' + h + '/:path*" }',
       ].join(",\n");
+      const cd = "cd " + (d ? d.path : "~/knowledge/" + dn) + "\n";
+      if (!first) return out.replaceChildren(
+        n("p", "hint", "The " + dn + " folder is already a repository. Commit the topic's notes, explainer and build, and push: Vercel redeploys /" + dn + "/ on its own."),
+        promptBox(cd + "git add -A && git commit -m \"" + (currentTopic() ? currentTopic().id : dn) + ": notes, explainer and build\" && git push", true),
+        n("p", "hint", "The site shows the landing page and every finished explainer.html. The build code and its test evidence go to the private repository only. Run sh publish.sh in the folder to see exactly what will be public. First time on Vercel? Set the production address above and add the rewrites:"),
+        promptBox(redirect + "\n" + rewrites, true));
       out.replaceChildren(
-        n("p", "hint", "1. In the domain folder, make the private repository:"),
-        promptBox("git init -b main && git add -A && git commit -m \"start\"\ngh repo create " + dn + " --private --source . --push", true),
+        n("p", "hint", "1. Make the domain folder a private repository. It holds every topic: notes, sources, explainers and builds."),
+        promptBox(cd + "git init -b main && git add -A && git commit -m \"start\"\ngh repo create " + dn + " --private --source . --push", true),
         n("p", "hint", "2. On vercel.com: Add New, Project, import the " + dn + " repository, Deploy. Its vercel.json runs publish.sh and serves only the landing page and finished explainers. Paste the production address Vercel shows into the box above."),
         n("p", "hint", "3. In the vercel.json of the project that serves your main domain, add the first line to redirects and the other two to rewrites, then push it:"),
         promptBox(redirect + "\n" + rewrites, true),
@@ -510,5 +517,12 @@
     return box;
   }
 
-  window.Learn = { showResearch, showLearn };
+  // openStage opens the Learn tab on one topic's stage, e.g. Publish after a build.
+  function openStage(domain, topic, stage) {
+    S.domain = domain; S.topic = topic; S.stage = stage;
+    localStorage.setItem("learn-domain", domain);
+    document.querySelector('.tab[data-tab="learn"]')?.click();
+  }
+
+  window.Learn = { showResearch, showLearn, openStage };
 })();

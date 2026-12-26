@@ -11,6 +11,7 @@ import (
 func TestResolveWorkdirStaysInHomeAndOutOfHiddenFolders(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Windows reads the home folder from here
 	for _, d := range []string{"code/app", ".ssh", "code/.git"} {
 		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
 			t.Fatal(err)
@@ -72,6 +73,20 @@ func TestCraftPageIsSandboxed(t *testing.T) {
 		rt.handleCraftPage(rec, httptest.NewRequest("GET", "/api/craft/page?"+q, nil))
 		if rec.Code != 400 {
 			t.Errorf("%s: %d", q, rec.Code)
+		}
+	}
+}
+
+func TestLearnTopicFindsTheTopicAFolderIsIn(t *testing.T) {
+	k := t.TempDir()
+	t.Setenv("HARNESS_KNOWLEDGE", k)
+	real, _ := filepath.EvalSymlinks(k)
+	if d, tp, ok := learnTopic(filepath.Join(real, "math", "topics", "sets", "build")); !ok || d != "math" || tp != "sets" {
+		t.Errorf("got %q %q %v", d, tp, ok)
+	}
+	for _, p := range []string{real, filepath.Join(real, "math"), filepath.Join(real, "math", "notes", "x"), t.TempDir()} {
+		if _, _, ok := learnTopic(p); ok {
+			t.Errorf("%s: matched", p)
 		}
 	}
 }

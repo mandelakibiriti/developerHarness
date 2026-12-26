@@ -98,6 +98,32 @@ func (rt *Runtime) handleWorkdir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := rt.workDir()
+	resp := map[string]any{"dir": homeRel(dir), "project": homeRel(rt.root), "is_project": dir == rt.root}
+	if d, t, ok := learnTopic(dir); ok {
+		resp["learn"] = map[string]string{"domain": d, "topic": t}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"dir": homeRel(dir), "project": homeRel(rt.root), "is_project": dir == rt.root})
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// learnTopic reports the knowledge domain and topic a folder belongs to, when
+// it is inside <knowledge>/<domain>/topics/<topic>/, so the page can lead
+// back to the Learn tab to publish.
+func learnTopic(dir string) (domain, topic string, ok bool) {
+	root, err := knowledgeRoot()
+	if err != nil {
+		return "", "", false
+	}
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return "", "", false
+	}
+	p := strings.Split(filepath.ToSlash(rel), "/")
+	if len(p) < 3 || p[1] != "topics" || !slugRE.MatchString(p[0]) || !slugRE.MatchString(p[2]) {
+		return "", "", false
+	}
+	return p[0], p[2], true
 }

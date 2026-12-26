@@ -1587,7 +1587,14 @@ function showWorkdir(d) {
   input.value = "";
   input.placeholder = d.dir;
   input.title = "Working folder: " + d.dir;
-  document.getElementById("workdir-msg").textContent = d.is_project ? "" : "Build tabs work here. Project: " + d.project;
+  const msg = document.getElementById("workdir-msg");
+  msg.textContent = d.is_project ? "" : "Build tabs work here. Project: " + d.project;
+  if (d.learn && window.Learn) { // a topic's build: lead back to Learn to publish it
+    const back = el("button", "btn secondary", "Publish in Learn →");
+    back.type = "button";
+    back.onclick = () => window.Learn.openStage(d.learn.domain, d.learn.topic, 3);
+    msg.append(el("br"), back);
+  }
   const recent = [d.dir, d.project, ...JSON.parse(localStorage.getItem("workdirs") || "[]")].filter((x, i, a) => a.indexOf(x) === i).slice(0, 8);
   localStorage.setItem("workdirs", JSON.stringify(recent));
   document.getElementById("workdir-list").replaceChildren(...recent.map((x) => Object.assign(document.createElement("option"), { value: x })));
