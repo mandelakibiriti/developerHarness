@@ -255,6 +255,13 @@
     },
     "caption": {
      "type": "string"
+    },
+    "props": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string"
+     },
+     "additionalProperties": {}
     }
    },
    "required": [
@@ -262,7 +269,7 @@
     "caption"
    ],
    "additionalProperties": false,
-   "description": "A finished figure that Claude Code drew with a skill, saved in this topic's figures folder. Use only a file listed under FIGURES, at most once each; the harness embeds it as it is. Write the Prose around it: what each part stands for and what to do with it."
+   "description": "A finished figure: a file Claude Code drew for this topic (listed under FIGURES; leave out props), or a reusable figure by name (listed under REUSABLE FIGURES) drawn from props, an object of the values its schema lists. Use each at most once; the harness draws and embeds it. Write the Prose around it: what each part stands for and what to do with it."
   },
   "QA": {
    "type": "object",

@@ -1,0 +1,27 @@
+{
+  "name": "profile-gauge",
+  "title": "Profile gauge",
+  "description": "A dial gauge that reads one quantity against labelled zones (for example loss: good, high, diverging; or a probability: unlikely, even, likely). The reader drags a slider and the needle, the value and the zone follow.",
+  "kinds": ["concept", "machine", "system", "biology"],
+  "fits": "one number whose meaning depends on its range: a threshold, a score, a rate, a probability, a pressure or a level",
+  "props": {
+    "type": "object",
+    "required": ["min", "max", "value", "zones"],
+    "properties": {
+      "label": { "type": "string", "maxLength": 60, "default": "", "description": "what the gauge reads" },
+      "min": { "type": "number" },
+      "max": { "type": "number" },
+      "value": { "type": "number", "description": "where the needle starts: the worked example's value" },
+      "unit": { "type": "string", "maxLength": 12, "default": "" },
+      "zones": {
+        "type": "array", "minItems": 1, "maxItems": 6,
+        "description": "from min upwards, each zone ends at its to; the last should end at max",
+        "items": { "type": "object", "required": ["to", "label"], "properties": {
+          "to": { "type": "number" },
+          "label": { "type": "string", "maxLength": 24 },
+          "tone": { "type": "string", "enum": ["ok", "warn", "err", "accent", "muted"], "default": "muted" } } }
+      }
+    }
+  },
+  "example": { "label": "Training loss", "min": 0, "max": 4, "value": 0.7, "zones": [{ "to": 1, "label": "learning", "tone": "ok" }, { "to": 2.5, "label": "stuck", "tone": "warn" }, { "to": 4, "label": "diverging", "tone": "err" }] }
+}

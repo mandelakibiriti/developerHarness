@@ -1,0 +1,31 @@
+{
+  "name": "exploded-mechanism",
+  "title": "Exploded mechanism",
+  "description": "A stack of labelled parts drawn in isometric view, the way a teardown shows them. The reader drags a slider to take it apart and put it back; each part keeps its label and what it does.",
+  "kinds": ["machine", "system", "biology", "concept"],
+  "fits": "something made of layers or stacked parts, where seeing them apart explains how they work together: a network's layers, a protocol stack, a cell membrane, an engine's parts, a storage hierarchy",
+  "props": {
+    "type": "object",
+    "required": ["parts"],
+    "properties": {
+      "label": { "type": "string", "maxLength": 60, "default": "" },
+      "parts": {
+        "type": "array", "minItems": 2, "maxItems": 8,
+        "description": "from the bottom up",
+        "items": { "type": "object", "required": ["label", "w", "d", "h"], "properties": {
+          "label": { "type": "string", "maxLength": 28 },
+          "sub": { "type": "string", "maxLength": 48, "default": "", "description": "what it does, in a few words" },
+          "w": { "type": "number", "minimum": 10, "maximum": 200 },
+          "d": { "type": "number", "minimum": 10, "maximum": 200 },
+          "h": { "type": "number", "minimum": 2, "maximum": 80 },
+          "tone": { "type": "string", "enum": ["light", "dark", "accent"], "default": "light" } } }
+      },
+      "gap": { "type": "number", "minimum": 0, "maximum": 80, "default": 34, "description": "the space between parts when fully apart" },
+      "explode": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.6, "description": "how far apart it starts, 0 assembled to 1 fully apart" }
+    }
+  },
+  "example": { "label": "A neural network, layer by layer", "parts": [
+    { "label": "Input", "sub": "the pixels, 784 numbers", "w": 160, "d": 120, "h": 10 },
+    { "label": "Hidden layer", "sub": "128 units with ReLU", "w": 130, "d": 100, "h": 14, "tone": "dark" },
+    { "label": "Output", "sub": "10 scores, one per digit", "w": 90, "d": 70, "h": 10, "tone": "accent" }] }
+}

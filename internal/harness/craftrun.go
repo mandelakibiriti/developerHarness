@@ -242,12 +242,13 @@ func (rt *Runtime) componentsExplainer(ctx context.Context, domain, topic, kind,
 	meta := map[string]string{"domain": domain, "topic": topic, "level": level, "kind": kind, "date": time.Now().Format("2006-01-02")}
 	require, mapping := kitKinds[kind].Require, kitKinds[kind].Mapping
 	figures := topicFigures(dir)
+	reuse := reusableFigures(filepath.Dir(filepath.Dir(dir)), kind)
 	if len(figures) > 0 { // Claude drew the object; the model writes the page around it
 		require, mapping = nil, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	prompt := componentsPrompt(seecode, kind, domain, topic, level, notes, sources, figures)
+	prompt := componentsPrompt(seecode, kind, domain, topic, level, notes, sources, figures, reuse)
 	if strings.TrimSpace(comment) != "" {
 		prompt += "\n\n## The reviewer asked for these changes to the last version\n\n" + comment
 	}
@@ -256,7 +257,7 @@ func (rt *Runtime) componentsExplainer(ctx context.Context, domain, topic, kind,
 	if err != nil {
 		return nil, http.StatusBadGateway, errors.New("the model call failed: " + err.Error())
 	}
-	res, err := compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures)
+	res, err := compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures, reuse)
 	rounds := 0
 	for err == nil && rounds < explainerRounds && (len(res.Problems) > 0 || !res.Rubric.OK) {
 		rounds++
@@ -267,7 +268,7 @@ func (rt *Runtime) componentsExplainer(ctx context.Context, domain, topic, kind,
 		}
 		source += "\n" + strings.TrimSpace(stripFence(patch))
 		msgs[len(msgs)-2].Content = source
-		res, err = compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures)
+		res, err = compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures, reuse)
 	}
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
@@ -276,7 +277,7 @@ func (rt *Runtime) componentsExplainer(ctx context.Context, domain, topic, kind,
 		return nil, http.StatusBadGateway, errors.New("after " + strconv.Itoa(rounds) + " repair rounds the page still lacks " + strings.Join(res.Rubric.Missing, ", ") + "; nothing was written")
 	}
 	_, resp, code, err := rt.saveExplainer(domain, topic, dir, res.Page, call, map[string]any{
-		"mode": "components", "kind": kind, "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric, "figures": len(figures),
+		"mode": "components", "kind": kind, "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric, "figures": len(figures), "reused": res.Stats.Reused,
 	})
 	return resp, code, err
 }

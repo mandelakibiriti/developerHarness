@@ -16,6 +16,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const { createParser } = await import(pathToFileURL(join(here, "vendor", "openui-parser.mjs")).href);
 const { expand, mapping: checkMapping } = await import(pathToFileURL(join(here, "figure.mjs")).href);
 const schema = JSON.parse(readFileSync(join(here, "library.schema.json"), "utf8"));
+const { checkProps } = await import(pathToFileURL(join(here, "figures", "props.mjs")).href);
+const { kit: figureKit } = await import(pathToFileURL(join(here, "figures", "kit.mjs")).href);
+
+// Reusable figures: { name: {dir, props: schema} }, each dir holding a
+// figure.mjs whose render(props, kit) returns one offline page.
+async function loadReusable(reusable) {
+  const out = new Map();
+  for (const [name, f] of Object.entries(reusable || {})) {
+    try { out.set(name, { ...f, render: (await import(pathToFileURL(join(f.dir, "figure.mjs")).href)).render }); }
+    catch (e) { out.set(name, { ...f, error: e.message }); }
+  }
+  return out;
+}
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function inline(s) {
@@ -49,7 +62,8 @@ addEventListener("message",function(e){var t=e.data&&e.data.harnessTheme;if(t===
 addEventListener("load",function(){h();setTimeout(h,300);setTimeout(h,1200);parent.postMessage({harnessFigReady:id},"*")});
 if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)})()</script>`;
 
-export async function compile({ source, seecode, meta = {}, sources = [], require = [], mapping = false, figures: skillFigures = {} }) {
+export async function compile({ source, seecode, meta = {}, sources = [], require = [], mapping = false, figures: skillFigures = {}, reusable = {} }) {
+  const reuse = await loadReusable(reusable);
   const problems = [];
   const stats = { diagrams: 0, diagramsFailed: 0, warnings: 0, interactive: 0, types: [] };
   const result = createParser(schema, "Page").parse(String(source || "").replace(/^```[\w-]*\n|```\s*$/gm, ""));
@@ -106,18 +120,32 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
       case "Figure": {
         // a skill-drawn page from figures/, embedded as it is; it runs its own
         // scripts in a sandbox, never with the explainer's origin
-        const html = skillFigures[p.file];
+        let html = skillFigures[p.file];
+        const rf = reuse.get(p.file);
+        if (typeof html !== "string" && rf) { // a reusable figure, drawn from its props
+          const st = b.statementId || "";
+          if (rf.error) { problems.push({ statement: st, code: "figure-broken", msg: `the figure "${p.file}" could not be loaded: ${rf.error}`, fix: "use another figure or a Diagram" }); return ""; }
+          const { props, errors } = checkProps(rf.props, p.props);
+          if (errors.length) { problems.push({ statement: st, code: "figure-props", msg: errors.join("; "), fix: `give ${p.file} the props its schema lists, with the worked example's numbers` }); return ""; }
+          try { html = String(rf.render(props, figureKit)); }
+          catch (e) { problems.push({ statement: st, code: "figure-render", msg: `${p.file}: ${e.message}`, fix: "check the props: the figure could not be drawn from them" }); return ""; }
+          stats.reused = (stats.reused || []).concat(p.file);
+        }
         if (typeof html !== "string") {
-          problems.push({ statement: b.statementId || "", code: "unknown-figure", msg: `there is no figure "${p.file}"`, fix: `use only these files: ${Object.keys(skillFigures).join(", ") || "(none: use a Diagram)"}` });
+          const names = [...Object.keys(skillFigures), ...reuse.keys()];
+          problems.push({ statement: b.statementId || "", code: "unknown-figure", msg: `there is no figure "${p.file}"`, fix: `use only these: ${names.join(", ") || "(none: use a Diagram)"}` });
           return "";
         }
-        if (usedFigures.has(p.file)) return "";
-        usedFigures.add(p.file);
+        const key = p.file + (rf ? JSON.stringify(p.props || {}) : "");
+        if (usedFigures.has(key)) return "";
+        usedFigures.add(key);
         stats.diagrams++;
         if (/<script|<canvas|<svg/i.test(html)) stats.interactive++;
         stats.types.push("figure");
         const id = "fig-" + ++figN;
-        const bridge = FIG_BRIDGE.replace(/<style>[^<]*<\/style>/, "").replace("<script>", `<script data-fig="${id}">`);
+        // a figure page sizes itself by its body: the root is never shorter than the frame, so it could only grow
+        const bridge = FIG_BRIDGE.replace(/<style>[^<]*<\/style>/, "").replace("<script>", `<script data-fig="${id}">`)
+          .replace("Math.ceil(Math.max(d.scrollHeight,document.body.scrollHeight))", "Math.ceil(document.body.getBoundingClientRect().height+(parseFloat(getComputedStyle(document.body).marginTop)||0)+(parseFloat(getComputedStyle(document.body).marginBottom)||0))");
         const doc = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, bridge + "</body>") : html + bridge;
         return `<figure class="diagram skill"><iframe id="${id}" sandbox="allow-scripts" title="${esc(p.caption || "Figure")}" srcdoc="${esc(doc)}" loading="lazy"></iframe><figcaption><span class="fign">Fig ${figN}</span> ${md(p.caption || "")}</figcaption></figure>`;
       }
@@ -145,7 +173,8 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
     rubric.quiz !== 5 && "exactly 5 quiz questions",
     rubric.sources < 1 && "at least 1 source from the list",
     unmapped.length > 0 && "a parts Table whose rows match the figure's labels and values",
-    ...(require || []).filter((any) => !any.some((t) => stats.types.includes(t))).map((any) => "a Diagram of type " + any.join(" or ")),
+    // a reusable figure is the page's main object, as the required Diagram would be
+    ...(stats.reused ? [] : (require || []).filter((any) => !any.some((t) => stats.types.includes(t))).map((any) => "a Diagram of type " + any.join(" or "))),
   ].filter(Boolean);
   rubric.types = stats.types;
   rubric.ok = rubric.missing.length === 0;

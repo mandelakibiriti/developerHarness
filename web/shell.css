@@ -1454,3 +1454,8 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 /* narrow screens: long commands and the curriculum table scroll inside their card */
 .pub, .pub-steps, .pub-step { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 560px) { .main { min-width: 0; width: 100%; box-sizing: border-box; } .learn-table { display: block; overflow-x: auto; } }
+/* Library: make a reusable figure */
+.lib-make:not(:empty) { display: grid; gap: 10px; margin-top: 14px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius, 12px); }
+.lib-make h3 { margin: 0; }
+.lib-make-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lib-make-row .hif-input { flex: 1 1 180px; min-width: 0; }

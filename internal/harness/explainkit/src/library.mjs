@@ -30,9 +30,10 @@ export const Diagram = C("Diagram", "A figure drawn by the seecode renderer from
   spec: z.record(z.string(), z.any()),
   caption: z.string(),
 });
-export const Figure = C("Figure", "A finished figure that Claude Code drew with a skill, saved in this topic's figures folder. Use only a file listed under FIGURES, at most once each; the harness embeds it as it is. Write the Prose around it: what each part stands for and what to do with it.", {
+export const Figure = C("Figure", "A finished figure: a file Claude Code drew for this topic (listed under FIGURES; leave out props), or a reusable figure by name (listed under REUSABLE FIGURES) drawn from props, an object of the values its schema lists. Use each at most once; the harness draws and embeds it. Write the Prose around it: what each part stands for and what to do with it.", {
   file: z.string(),
   caption: z.string(),
+  props: z.record(z.string(), z.any()).optional(),
 });
 export const Section = C("Section", "One part of the page with an h2 title. Start each section with Prose; use a Diagram wherever a picture explains better than words.", {
   title: z.string(),

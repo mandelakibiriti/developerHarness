@@ -5,7 +5,7 @@
 // server is shown as text; pages open in sandboxed frames.
 (function () {
   const L = { data: null, view: localStorage.getItem("library-view") || "list", selected: localStorage.getItem("library-doc") || "", kind: "all" };
-  const KINDS = ["plan", "notes", "sources", "explainer", "figure", "build"];
+  const KINDS = ["plan", "notes", "sources", "explainer", "figure", "build", "reusable"];
   const GATE_STEP = { plan: 2, notes: 4 }; // Research steps; explainer and publish are on Learn
   const n = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const q = (d) => new URLSearchParams({ domain: d.domain, topic: d.topic, file: d.file });
@@ -21,8 +21,14 @@
   async function refresh() {
     L.data = await H.fetchJSON("/api/craft/library");
     badge();
+    // reusable figures: the harness's, then each domain's own
+    const domains = [...new Set(L.data.docs.map((d) => d.domain))];
+    const lists = await Promise.all(["", ...domains].map((dom) => H.fetchJSON("/api/craft/figures?" + new URLSearchParams({ domain: dom })).then((r) => r.figures.map((f) => ({ ...f, domain: dom }))).catch(() => [])));
+    L.figs = lists.flat().filter((f) => (f.from === "harness") === (f.domain === "")).map((f) => ({ ...f, id: "fig:" + (f.domain || "harness") + ":" + f.name }));
     return L.data;
   }
+  const figOf = (id) => (L.figs || []).find((f) => f.id === id);
+  const previewURL = (f) => "/api/craft/figures/preview?" + new URLSearchParams({ domain: f.domain, name: f.name });
 
   // badge puts the number of open reviews on the rail's Library tab.
   function badge() {
@@ -76,7 +82,7 @@
       pane.replaceChildren(...parts);
       return;
     }
-    if (!docs.some((d) => d.id === L.selected)) L.selected = (docs.find((d) => d.state === "review") || docs[0]).id;
+    if (!docs.some((d) => d.id === L.selected) && !figOf(L.selected)) L.selected = (docs.find((d) => d.state === "review") || docs[0]).id;
     parts.push(L.view === "graph" ? graphView(pane) : listView(pane));
     pane.replaceChildren(...parts);
   }
@@ -107,7 +113,14 @@
       if (!by.has(k)) by.set(k, []);
       by.get(k).push({ id: d.id, label: d.file, kind: d.kind, state: d.state === "draft" ? "draft" : d.state, meta: ago(d.updated) + " · " + kb(d.size) });
     }
-    return [...by].map(([title, items]) => ({ title, items }));
+    const out = [...by].map(([title, items]) => ({ title, items }));
+    const figs = new Map();
+    for (const f of L.figs || []) {
+      const k = "Reusable figures · " + (f.domain || "harness");
+      if (!figs.has(k)) figs.set(k, []);
+      figs.get(k).push({ id: f.id, label: f.name, kind: "reusable", state: "none", meta: (f.kinds || []).join(", ") });
+    }
+    return out.concat([...figs].map(([title, items]) => ({ title, items })));
   }
 
   function listView(pane) {
@@ -118,7 +131,8 @@
       open: (id) => { L.selected = id; localStorage.setItem("library-doc", id); draw(pane); },
     });
     grid.append(list, reader, aside);
-    open(L.data.docs.find((d) => d.id === L.selected), reader, aside);
+    if (figOf(L.selected)) openFigure(figOf(L.selected), reader, aside);
+    else open(L.data.docs.find((d) => d.id === L.selected), reader, aside);
     return grid;
   }
 
@@ -143,8 +157,81 @@
     if (gate) acts.append(Kit.button("edit", d.file, () => openGate({ domain: d.domain, topic: d.topic, gate }), d.state === "review" ? "Review it" : d.kind === "explainer" ? "Open in Learn" : "Open in Research"));
     if (d.kind === "explainer") acts.append(Kit.link("launch", "explainer", "/api/craft/page?" + q(d), "Open in a new tab"));
     if (d.published_url && /^https?:\/\//.test(d.published_url)) acts.append(Kit.link("launch", "published page", d.published_url, "Published page"));
-    reader.replaceChildren(r, acts);
+    const make = n("div", "lib-make");
+    if (d.kind === "explainer" || d.kind === "figure") acts.append(Kit.button("add", "reusable figure", () => makeFigure(d, make), "Make a reusable figure"));
+    reader.replaceChildren(r, acts, make);
     aside.replaceChildren(await provenance(d));
+  }
+
+  // openFigure shows a reusable figure drawn from its example props.
+  async function openFigure(f, reader, aside) {
+    reader.replaceChildren(n("p", "hint", "Drawing " + f.name + "…"));
+    let html;
+    try {
+      const r = await fetch(previewURL(f));
+      if (!r.ok) throw new Error(await r.text());
+      // the figure follows the hub's theme, as it follows the explainer's on a page
+      const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      html = (await r.text()).replace(/<html\b/i, '<html data-theme="' + theme + '"');
+    } catch (e) { reader.replaceChildren(n("p", "hint", "Could not draw it: " + e.message)); return; }
+    const where = f.domain ? L.data.root + "/" + f.domain + "/figures/" + f.name : "the harness (explainkit/figures/" + f.name + ")";
+    const r = Kit.ui.render("Reader", { title: f.title || f.name, crumb: "Reusable figure · " + (f.domain || "harness"), path: where, tabs: [{ label: "Example", kind: "html", content: html }] });
+    const acts = n("div", "step-nav lib-actions");
+    acts.append(Kit.link("launch", f.name, previewURL(f), "Open in a new tab"));
+    reader.replaceChildren(r, acts);
+    const props = Object.keys(((f.props || {}).properties) || {});
+    const facts = [{ label: "Name", value: f.name }, { label: "From", value: f.domain ? "the " + f.domain + " domain" : "the harness" },
+      { label: "Fits", value: f.fits || "" }, { label: "Kinds", value: (f.kinds || []).join(", ") }, { label: "Props", value: props.join(", ") }, { label: "What it shows", value: f.description || "" }];
+    aside.replaceChildren(Kit.ui.render("ProvenanceAside", { facts: facts.filter((x) => x.value) }));
+  }
+
+  // figurePrompt asks Claude Code to lift a page's main figure into a
+  // reusable one: a tested model and a renderer any model can feed numbers.
+  function figurePrompt(d, name) {
+    return `Turn the main interactive figure of topics/${d.topic}/${d.file} into a reusable figure in figures/${name}/ of this domain, so any model can place it on a page with its own numbers.
+
+The harness's figure kit is in figures/kit.mjs, figures/expr.mjs and figures/props.mjs (copied by the harness; do not edit them). Look at how a figure is built in the harness: a pure model and a renderer.
+
+1. figures/${name}/figure.mjs exports
+   - model(props, kit): the numbers only (positions, values, steps), no DOM, no randomness;
+   - render(props, kit): one complete offline HTML page from kit.page({ title, css, body, script }). kit has esc, num, page and parseExpr(text) → (x) => value.
+   Use the CSS variables --bg --fg --muted --line --panel --accent --ok --warn --err --part --part2 --part3, so it follows light and dark. No network, no external files or fonts. Buttons and sliders at least 36 px high, labelled. It must fit 390 px wide.
+2. figures/${name}/figure.json: {"name": "${name}", "title", "description" (what the reader sees and does), "kinds" (of: concept, machine, system, process, biology, flow), "fits" (which ideas it suits), "props" (a JSON Schema: type, properties with type, minimum, maximum, maxLength, enum, default and description; required), "example" (props for this topic's worked example)}.
+   Expose as props every number and label that would change for another topic, so the figure is not about ${d.topic_title || d.topic} only.
+3. figures/${name}/figure.test.mjs with node:test, importing ../kit.mjs and ../props.mjs: the model gives the worked example's numbers from topics/${d.topic}/notes.md (write them in the test), the example passes checkProps with no errors, and render gives a page that starts with <!DOCTYPE html> and loads nothing from the network. Run node --test figures/${name}/ until it passes.
+4. If the domain has a LICENSE file, copy it to figures/${name}/LICENSE; if not, leave it out and say so at the end.
+
+Change nothing else in the domain. When it passes, say so: the figure then shows in the harness's Library under Reusable figures.`;
+  }
+
+  function makeFigure(d, box) {
+    const base = (d.kind === "figure" ? d.file.replace(/^figures\//, "").replace(/\.html$/, "") : (d.topic + "-figure")).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "figure";
+    const name = n("input", "hif-input");
+    name.value = base;
+    name.setAttribute("aria-label", "Name of the reusable figure");
+    const status = n("p", "hint", "");
+    status.setAttribute("aria-live", "polite");
+    const editor = Kit.ui.render("PromptEditor", { text: figurePrompt(d, base), label: "The prompt for Claude Code", run: "Run with Claude Code" }, {
+      run: async (text) => {
+        const nm = name.value.trim();
+        if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(nm)) { status.textContent = "Use a short name of lowercase letters, digits and dashes."; return; }
+        try {
+          const kit = await H.fetchJSON("/api/craft/figures/kit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: d.domain }) });
+          const dir = kit.dir.replace(/[\\/]figures$/, "");
+          const r = await H.fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "start", source: "claude", model: window.Learn.claudeChoice(), name: "figure " + nm, task: text, dir }) });
+          await H.fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open", id: r.id }) }).catch(() => {});
+          status.textContent = "✓ Claude Code is making figures/" + nm + "/ in a Terminal. When its tests pass, press Reload: it appears under Reusable figures · " + d.domain + ".";
+        } catch (e) { status.textContent = "✗ " + e.message; }
+      },
+    });
+    name.oninput = () => { editor.querySelector("textarea").value = figurePrompt(d, name.value.trim() || base); };
+    const row = n("div", "lib-make-row");
+    row.append(n("label", "hint", "Name"), name, window.Learn.claudePicker());
+    box.replaceChildren(n("h3", "ov-title", "Make a reusable figure"),
+      n("p", "hint", "Claude Code lifts this page's main figure into figures/" + base + "/ of the " + d.domain + " domain: a tested model of the numbers and a renderer. Then any model can place it with Figure(name, caption, props), without drawing it."),
+      row, editor, status);
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   async function provenance(d) {
