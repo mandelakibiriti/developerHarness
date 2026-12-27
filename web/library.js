@@ -190,7 +190,7 @@
   function figurePrompt(d, name) {
     return `Turn the main interactive figure of topics/${d.topic}/${d.file} into a reusable figure in figures/${name}/ of this domain, so any model can place it on a page with its own numbers.
 
-The harness's figure kit is in figures/kit.mjs, figures/expr.mjs and figures/props.mjs (copied by the harness; do not edit them). Look at how a figure is built in the harness: a pure model and a renderer.
+The harness's figure kit is in figures/kit.mjs, figures/expr.mjs and figures/props.mjs, with its license in figures/LICENSE (copied by the harness; do not edit them). Look at how a figure is built in the harness: a pure model and a renderer.
 
 1. figures/${name}/figure.mjs exports
    - model(props, kit): the numbers only (positions, values, steps), no DOM, no randomness;
@@ -199,7 +199,7 @@ The harness's figure kit is in figures/kit.mjs, figures/expr.mjs and figures/pro
 2. figures/${name}/figure.json: {"name": "${name}", "title", "description" (what the reader sees and does), "kinds" (of: concept, machine, system, process, biology, flow), "fits" (which ideas it suits), "props" (a JSON Schema: type, properties with type, minimum, maximum, maxLength, enum, default and description; required), "example" (props for this topic's worked example)}.
    Expose as props every number and label that would change for another topic, so the figure is not about ${d.topic_title || d.topic} only.
 3. figures/${name}/figure.test.mjs with node:test, importing ../kit.mjs and ../props.mjs: the model gives the worked example's numbers from topics/${d.topic}/notes.md (write them in the test), the example passes checkProps with no errors, and render gives a page that starts with <!DOCTYPE html> and loads nothing from the network. Run node --test figures/${name}/ until it passes.
-4. If the domain has a LICENSE file, copy it to figures/${name}/LICENSE; if not, leave it out and say so at the end.
+4. Copy figures/LICENSE (the MIT License, copied by the harness) to figures/${name}/LICENSE.
 
 Change nothing else in the domain. When it passes, say so: the figure then shows in the harness's Library under Reusable figures.`;
   }

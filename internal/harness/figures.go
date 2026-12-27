@@ -22,7 +22,7 @@ import (
 //	figure.json  name, title, what it explains, the kinds of topic it fits,
 //	             its props as a JSON Schema, and an example
 //	figure.mjs   model(props) the numbers, render(props, kit) one offline page
-//	LICENSE      optional: the domain's own, when a figure is shared
+//	LICENSE      MIT, like the harness
 //
 // The harness ships general ones (explainkit/figures); a domain adds its own
 // in <domain>/figures/, which win over the harness's by name. In Components
@@ -139,7 +139,7 @@ func reusableForCompile(figs []reusableFigure) map[string]any {
 
 // kitFiles are the harness's figure kit, copied into a domain's figures/
 // folder so a figure made there runs and tests on its own.
-var figureKitFiles = []string{"kit.mjs", "expr.mjs", "props.mjs"}
+var figureKitFiles = []string{"kit.mjs", "expr.mjs", "props.mjs", "LICENSE"}
 
 const kitNote = "// Copied by the harness from its figure kit; it is replaced when you make a figure. Do not edit.\n"
 
@@ -223,7 +223,10 @@ func (rt *Runtime) handleFigures(w http.ResponseWriter, r *http.Request) {
 		for _, f := range figureKitFiles {
 			b, err := os.ReadFile(filepath.Join(kd, "figures", f))
 			if err == nil {
-				err = os.WriteFile(filepath.Join(dst, f), append([]byte(kitNote), b...), 0o644)
+				if strings.HasSuffix(f, ".mjs") {
+					b = append([]byte(kitNote), b...)
+				}
+				err = os.WriteFile(filepath.Join(dst, f), b, 0o644)
 			}
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)

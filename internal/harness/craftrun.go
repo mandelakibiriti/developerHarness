@@ -270,6 +270,29 @@ func (rt *Runtime) componentsExplainer(ctx context.Context, domain, topic, kind,
 		msgs[len(msgs)-2].Content = source
 		res, err = compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures, reuse)
 	}
+	// A model that can see looks at the figures of a clean page; what it
+	// finds gets one repair round, kept only if the page stays clean.
+	var seen map[string]any
+	if err == nil && res.Rubric.OK && len(res.Problems) == 0 && res.Page != "" {
+		var found []kitProblem
+		found, seen = rt.checkFigures(ctx, res)
+		if len(found) > 0 {
+			ask := res
+			ask.Problems = found
+			msgs = append(msgs, llm.Message{Role: "assistant", Content: source}, llm.Message{Role: "user", Content: repairPrompt(ask)})
+			if patch, _, perr := rt.chatCall(ctx, "explainer-repair", provider, model, compiler.Request{}, msgs); perr == nil {
+				next := source + "\n" + strings.TrimSpace(stripFence(patch))
+				if r2, e2 := compileExplainer(ctx, next, seecode, meta, sources, require, mapping, figures, reuse); e2 == nil && r2.Rubric.OK && len(r2.Problems) == 0 && r2.Page != "" {
+					res, source = r2, next
+					seen["repaired"] = true
+				}
+			}
+			if seen["repaired"] == nil {
+				seen["repaired"] = false
+				seen["found"] = found // kept the page; say what was seen
+			}
+		}
+	}
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
@@ -277,7 +300,7 @@ func (rt *Runtime) componentsExplainer(ctx context.Context, domain, topic, kind,
 		return nil, http.StatusBadGateway, errors.New("after " + strconv.Itoa(rounds) + " repair rounds the page still lacks " + strings.Join(res.Rubric.Missing, ", ") + "; nothing was written")
 	}
 	_, resp, code, err := rt.saveExplainer(domain, topic, dir, res.Page, call, map[string]any{
-		"mode": "components", "kind": kind, "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric, "figures": len(figures), "reused": res.Stats.Reused,
+		"mode": "components", "kind": kind, "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric, "figures": len(figures), "reused": res.Stats.Reused, "image_check": seen,
 	})
 	return resp, code, err
 }

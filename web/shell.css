@@ -1459,3 +1459,6 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .lib-make h3 { margin: 0; }
 .lib-make-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lib-make-row .hif-input { flex: 1 1 180px; min-width: 0; }
+/* Settings: the image check */
+.vision-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vision-row .hif-input { flex: 1 1 220px; min-width: 0; }

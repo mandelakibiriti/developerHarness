@@ -918,7 +918,10 @@
           t.explainers = [...new Set([...(t.explainers || []), r.file])].sort((a, b) => v(a) - v(b));
           show(r.file);
           const how = r.mode === "components" ? " · " + r.rubric.sections + " sections, " + r.rubric.diagrams + " diagrams, " + plural(r.rounds, "repair round") : "";
-          return "✓ Wrote " + r.file + " (" + Math.round(r.bytes / 1024) + " KB" + how + "). Earlier pages are untouched.";
+          const ic = r.image_check;
+          const seen = !ic ? "" : ic.skipped ? " Figures not checked: " + ic.skipped + "." : ic.error ? " The figure check stopped: " + ic.error + "." :
+            " " + ic.model + " looked at " + plural(ic.figures, "figure") + (ic.problems ? ": " + plural(ic.problems, "problem") + (ic.repaired ? ", repaired." : ", not repaired, so the page is as compiled.") : " and found nothing wrong.");
+          return "✓ Wrote " + r.file + " (" + Math.round(r.bytes / 1024) + " KB" + how + "). Earlier pages are untouched." + seen;
         };
         // How the page is made: components work with any model; free HTML is for an agent that runs the skill.
         const make = n("div", "seg");

@@ -15,6 +15,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("FAKE_PLANNOTATOR") == "1" {
 		os.Exit(fakePlannotatorMain(os.Args[1:]))
 	}
+	if os.Getenv("FAKE_BROWSER") == "1" {
+		os.Exit(fakeBrowserMain(os.Args[1:]))
+	}
 	if m := os.Getenv("FAKE_CLAUDE"); m != "" {
 		os.Exit(fakeClaudeMain(m, os.Args[1:]))
 	}

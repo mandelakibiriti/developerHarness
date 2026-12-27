@@ -83,6 +83,7 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
   const byId = new Map(sources.map((s) => [s.id, s]));
   let figN = 0;
   const figures = [], rows = []; // object figures and every Table row, to check one against the other
+  const shots = []; // each figure's own page, for the image check
   const block = (b) => {
     if (!b || b.type !== "element") return "";
     const p = b.props;
@@ -115,6 +116,7 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
         stats.types.push(String(spec.type));
         const id = "fig-" + ++figN;
         const doc = r.html.replace(/<\/body>/i, FIG_BRIDGE.replace("<script>", `<script data-fig="${id}">`) + "</body>");
+        shots.push({ statement: b.statementId || "", n: figN, caption: p.caption || "", kind: String(spec.type), labels: [...new Set((spec.parts || []).map((q) => q && q.label).filter(Boolean))], html: doc });
         return `<figure class="diagram"><iframe id="${id}" title="${esc(spec.title || p.caption || "Figure")}" srcdoc="${esc(doc)}" loading="lazy"></iframe><figcaption><span class="fign">Fig ${figN}</span> ${md(p.caption || "")}</figcaption></figure>`;
       }
       case "Figure": {
@@ -147,6 +149,7 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
         const bridge = FIG_BRIDGE.replace(/<style>[^<]*<\/style>/, "").replace("<script>", `<script data-fig="${id}">`)
           .replace("Math.ceil(Math.max(d.scrollHeight,document.body.scrollHeight))", "Math.ceil(document.body.getBoundingClientRect().height+(parseFloat(getComputedStyle(document.body).marginTop)||0)+(parseFloat(getComputedStyle(document.body).marginBottom)||0))");
         const doc = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, bridge + "</body>") : html + bridge;
+        shots.push({ statement: b.statementId || "", n: figN, caption: p.caption || "", kind: rf ? p.file : "figure", labels: [], html: doc });
         return `<figure class="diagram skill"><iframe id="${id}" sandbox="allow-scripts" title="${esc(p.caption || "Figure")}" srcdoc="${esc(doc)}" loading="lazy"></iframe><figcaption><span class="fign">Fig ${figN}</span> ${md(p.caption || "")}</figcaption></figure>`;
       }
       default: return "";
@@ -203,7 +206,7 @@ ${used.length ? `<section><h2>Sources</h2><ol class="sources">${used.map((id) =>
 </body>
 </html>
 `;
-  return { page, problems, rubric, stats };
+  return { page, problems, rubric, stats, shots, rows: rows.slice(0, 40) };
 }
 
 const CSS = `:root{--bg:#fff;--fg:#1a1d21;--muted:#5f6670;--line:#dfe3e8;--panel:#f6f7f9;--accent:#0b63ce;--warn:#b45309;--tip:#15803d;color-scheme:light;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}

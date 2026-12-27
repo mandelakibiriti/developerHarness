@@ -111,7 +111,11 @@ func TestFiguresAreListedPreviewedAndTheKitCopied(t *testing.T) {
 	kitDst := filepath.Join(filepath.Dir(filepath.Dir(topic)), "figures")
 	for _, f := range figureKitFiles {
 		b, err := os.ReadFile(filepath.Join(kitDst, f))
-		if err != nil || !strings.HasPrefix(string(b), "// Copied by the harness") {
+		if want := "// Copied by the harness"; f == "LICENSE" {
+			if err != nil || !strings.HasPrefix(string(b), "MIT License") {
+				t.Errorf("LICENSE not copied")
+			}
+		} else if err != nil || !strings.HasPrefix(string(b), want) {
 			t.Errorf("%s not copied", f)
 		}
 	}
