@@ -1,7 +1,7 @@
 "use strict";
 // Research and Learn tabs: the learning workflow for one knowledge domain.
-// Everything from the server is inserted as text. Starter prompts are text the
-// user copies into the agent of their choice; nothing here runs an agent.
+// Everything from the server is inserted as text. Research runs Claude Code or
+// DeerFlow only when you press Start research; other tools get a prompt to copy.
 (function () {
   const S = {
     craft: { root: "", domains: [] },
@@ -15,6 +15,7 @@
   const ROUTES = {
     public: ["Public sources", "Free models (NVIDIA free endpoints, OpenCode free models) through OpenResearch or DeerFlow. Public material only: the free endpoints log what you send."],
     private: ["Private material", "A local model (Ollama or Magnitude) so nothing leaves this Mac. Slower, and weaker on long documents."],
+    web: ["Web research by Claude", "Claude Code searches and reads the web itself. The prompt and the pages it reads go to Anthropic, so keep private material out."],
     synth: ["Synthesis and planning", "Claude on the notes you already have. Use it to turn sources into a learning path, not to find the sources."],
   };
   // Each kind names the skill and the main figure the page is built around.
@@ -239,17 +240,29 @@
 
   // ---- prompts ----
 
-  function researchPrompt(d, t, route) {
+  // researchPrompt follows the approved plan. writes: the tool saves files in
+  // the topic folder (Claude Code); otherwise it replies with one report the
+  // harness splits into notes.md and sources.json.
+  function researchPrompt(d, t, route, plan, comment, writes) {
+    const out = writes ? [
+      "You are working in the topic folder " + d.path + "/topics/" + t.id + "/. Write two files there and nothing else:",
+      "1. sources.json: a JSON list of {id, title, url, publisher, date, kind, why_it_matters}, ids s1, s2, ... Only sources you actually opened.",
+      "2. notes.md with these sections: What it is; Why it matters; Prerequisites; Core ideas (3 to 7); Common mistakes; One worked example; Check yourself (5 questions with answers); Further reading.",
+    ] : [
+      "Reply with one markdown report and nothing before it:",
+      "- The notes, with these sections as ## headings: What it is; Why it matters; Prerequisites; Core ideas (3 to 7); Common mistakes; One worked example; Check yourself (5 questions with answers); Further reading.",
+      "- At the very end, one ```json block: the list of sources, each {id, title, url, publisher, date, kind, why_it_matters}, ids s1, s2, ... Only sources you actually opened.",
+    ];
     return [
       'Research "' + t.title + '" for the "' + d.domain + '" domain. I am learning it, so the aim is a clear path from beginner to confident.',
       "",
       "Route: " + ROUTES[route][1],
+      ...(plan ? ["", "Follow this approved plan (plan.md):", "", plan.trim()] : []),
+      ...(comment ? ["", "The reviewer asked for these changes to the last notes; keep what they did not ask to change: " + comment] : []),
       "",
-      "Work in " + d.path + "/topics/" + t.id + "/ and write two files:",
-      "1. sources.json: a list of {title, url, publisher, date, kind, why_it_matters}. Only sources you actually opened. Prefer primary sources, textbooks and official documentation. Quote at most 15 words from any one.",
-      "2. notes.md with these sections: What it is; Why it matters; Prerequisites; Core ideas (3 to 7); Common mistakes; One worked example; Check yourself (5 questions with answers); Further reading.",
+      ...out,
       "",
-      "Every factual claim cites a source from sources.json by title. Mark anything you could not source as UNSOURCED. Do not invent references.",
+      "Prefer primary sources, textbooks and official documentation. Quote at most 15 words from any one. Every factual claim cites a source as [s1], [s2]. Mark anything you could not source as UNSOURCED. Do not invent references.",
       ...useSkills("research"),
     ].join("\n");
   }
@@ -342,11 +355,19 @@
     { id: "claude", route: "synth", cli: "claude", how: "Run Claude Code in the domain folder (command below) and paste the brief." },
     { id: "opencode", route: "synth", cli: "opencode", how: "Run OpenCode in the domain folder (command below) and paste the brief." },
   ];
-  const STEPS = ["Domain", "Topic", "Research", "Learn"];
+  // Claude Code and DeerFlow run from here; the rest get the prompt to copy
+  // and hand their report back through Import.
+  const RUNS = { claude: "Claude Code runs headless in the topic folder: it may read and write files there and search and read the web, nothing else.", "deer-flow": "DeerFlow runs the research in a new thread through its API; its report becomes notes.md and sources.json." };
+  const STEPS = ["Domain", "Topic", "Plan", "Research", "Review"];
+  const gateOf = (t, g) => ((t && t.gates) || {})[g] || {};
 
   function firstStep() {
     const d = current(), t = currentTopic();
-    return !d ? 0 : !t ? 1 : !t.notes ? 2 : 3;
+    if (!d) return 0;
+    if (!t) return 1;
+    if (gateOf(t, "plan").state !== "approved") return 2;
+    if (!t.notes) return 3;
+    return 4;
   }
 
   function toolRow(id) {
@@ -356,11 +377,38 @@
     return r ? recommendedRow(r, true) : msg("Not in the hub catalog on this machine.");
   }
 
+  const q = (extra) => "?" + new URLSearchParams({ domain: S.domain, topic: S.topic, ...extra });
+  const post = (url, body, method = "POST") => fetchJSON(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: S.domain, topic: S.topic, ...body }) });
+  const readDoc = (file) => fetchJSON("/api/craft/doc" + q({ file }));
+  const saveDoc = (file, text) => post("/api/craft/doc", { file, text }, "PUT");
+  const decide = (gate, state, comment) => post("/api/craft/gate", { gate, state, comment: comment || "" });
+  const PLAN_PARTS = ["Goal", "Audience", "Questions to answer", "Sources wanted", "Out of scope", "Explainer"];
+
+  // editor swaps a document for a textarea with Save and Cancel.
+  function editor(file, text, done) {
+    const ta = n("textarea", "hif-input learn-editor");
+    ta.value = text;
+    ta.rows = 18;
+    ta.spellcheck = true;
+    ta.setAttribute("aria-label", "Edit " + file);
+    const status = msg("");
+    const save = Kit.button("save", file, async () => {
+      save.disabled = true;
+      try { await saveDoc(file, ta.value); Kit.toast("Saved " + file); await done(true); }
+      catch (e) { status.textContent = "Could not save it: " + e.message; save.disabled = false; }
+    });
+    const row = n("div", "step-nav");
+    row.append(save, Kit.button("back", file, () => done(false), "Cancel"));
+    setTimeout(() => ta.focus(), 0);
+    return [ta, row, status];
+  }
+
   async function showResearch(pane) {
     pane.replaceChildren(msg("Loading…"));
     try { await load(); } catch (e) { pane.replaceChildren(msg("Could not load: " + e.message)); return; }
-    if (S.step === undefined) S.step = firstStep();
-    S.tool = S.tool || TOOLS[0].id;
+    if (S.step === undefined || S.step > 4) S.step = firstStep();
+    S.tool = S.tool || "claude";
+    let watching = 0, ticking = 0;
     const redraw = async (reload) => { // a new domain or topic moves you on to the next step
       const before = firstStep();
       if (reload) await load();
@@ -370,14 +418,17 @@
 
     function stepper() {
       const d = current(), t = currentTopic();
-      const value = [d && d.domain, t && t.title, t && (t.notes ? "notes ready" : S.tool), t && t.explainer ? "explainer ready" : ""];
-      return steps(STEPS, S.step, (i) => i < firstStep(), (i) => i <= firstStep() || i <= S.step, (i) => value[i], (i) => { S.step = i; draw(); });
+      const plan = gateOf(t, "plan").state, notes = gateOf(t, "notes").state;
+      const value = [d && d.domain, t && t.title, t && (plan || (t.plan ? "draft" : "")), t && (t.notes ? t.sources + " sources" : ""), t && (notes || "")];
+      const done = (i) => i < firstStep() || (i === 4 && notes === "approved");
+      return Kit.ui.render("Pipeline", { steps: STEPS.map((label, i) => ({ label, value: value[i] || "", state: i === S.step ? "current" : done(i) ? "done" : i <= firstStep() ? "todo" : "blocked" })) },
+        { pick: (i) => { if (i <= Math.max(firstStep(), S.step)) { S.step = i; draw(); } } });
     }
 
     function nav(canNext) {
       const row = n("div", "step-nav");
       if (S.step > 0) { const b = n("button", "btn secondary", "← Back"); b.type = "button"; b.onclick = () => { S.step--; draw(); }; row.append(b); }
-      if (S.step < 3) { const b = n("button", "btn", "Next →"); b.type = "button"; b.disabled = !canNext; b.onclick = () => { S.step++; draw(); }; row.append(b); }
+      if (S.step < 4) { const b = n("button", "btn", "Next →"); b.type = "button"; b.disabled = !canNext; b.onclick = () => { S.step++; draw(); }; row.append(b); }
       return row;
     }
 
@@ -414,70 +465,209 @@
       return [row, tools, status];
     }
 
-    function researchStep(d, t) {
-      const tool = TOOLS.find((x) => x.id === S.tool);
+    // ---- 3. Plan: the model drafts plan.md, you edit or approve it ----
+    async function planStep(d, t, box) {
+      const doc = await readDoc("plan.md");
+      const g = gateOf(t, "plan");
+      const status = msg("");
+      const draft = async (comment, b) => {
+        if (b) b.disabled = true;
+        status.textContent = comment ? "Redrafting the plan with your comment…" : "The model is drafting the plan…";
+        try { await post("/api/craft/plan", { comment: comment || "" }); Kit.toast("Plan drafted"); await redraw(true); }
+        catch (e) { status.textContent = "Could not draft it: " + e.message; if (b) b.disabled = false; }
+      };
+      if (!doc.exists || !doc.text.trim()) {
+        const go = Kit.button("generate", "plan", (e) => draft("", e.currentTarget), "Draft the plan");
+        go.classList.remove("secondary");
+        box.replaceChildren(Kit.ui.render("EmptyState", { title: "No plan yet", hint: "The model in the top bar drafts plan.md from the topic and your level: the questions to answer, the sources wanted and the kind of explainer. You then edit or approve it." }),
+          n("div", "step-nav"), status);
+        box.children[1].append(go);
+        return;
+      }
+      const reader = Kit.ui.render("Reader", { title: "plan.md", crumb: d.domain + " / " + t.id, path: doc.path, tabs: [{ label: "Plan", kind: "markdown", content: doc.text }] });
+      const checks = PLAN_PARTS.map((p) => ({ label: "A “" + p + "” section", ok: new RegExp("^#{1,3}\\s+" + p, "mi").test(doc.text) }));
+      const review = Kit.ui.render("ReviewPanel", { title: "plan.md", state: g.state || "review", comment: g.state === "changes" ? g.comment || "" : "", checks }, {
+        approve: async () => { try { await decide("plan", "approved"); Kit.toast("Plan approved"); S.step = 3; await redraw(true); } catch (e) { status.textContent = "Could not approve it: " + e.message; } },
+        changes: (c) => draft(c),
+        edit: () => box.replaceChildren(...editor("plan.md", doc.text, async (saved) => { if (saved) await decide("plan", "review", "edited by hand"); await redraw(saved); })),
+      });
+      const wrap = n("div", "learn-review");
+      const side = n("div", "learn-review-side");
+      side.append(review);
+      wrap.append(reader, side);
+      box.replaceChildren(wrap, n("p", "hint", "Request changes redrafts the plan with your comment. Research starts once the plan is approved."), status);
+    }
+
+    // ---- 4. Research: pick the tool, edit the prompt, run it or import ----
+    async function researchStep(d, t, box) {
+      const [plan, job] = await Promise.all([readDoc("plan.md"), fetchJSON("/api/craft/research" + q()).catch(() => ({ state: "none" }))]);
+      const notes = gateOf(t, "notes");
+      const comment = notes.state === "changes" ? notes.comment : "";
       const tabs = n("div", "tool-switch");
       tabs.setAttribute("role", "group");
       tabs.setAttribute("aria-label", "Research tool");
-      for (const x of TOOLS) {
+      for (const x of [{ id: "claude" }, { id: "deer-flow" }, ...TOOLS.filter((x) => x.id !== "claude" && x.id !== "deer-flow")]) {
         const hubT = (S.hub.tools || []).find((h) => h.id === x.id);
-        const b = n("button", "tool-pill", hubT ? hubT.name : x.id);
+        const b = n("button", "tool-pill", x.id === "claude" ? "Claude Code" : hubT ? hubT.name : x.id);
         b.type = "button";
         b.setAttribute("aria-pressed", String(x.id === S.tool));
-        if (!hubT) b.append(n("small", "", " · not installed"));
-        b.onclick = () => { S.tool = x.id; draw(); if (hubT && hubT.state === "starting") watching = setTimeout(watchHub, 3000); };
+        if (RUNS[x.id]) b.append(n("small", "", " · runs here"));
+        b.onclick = () => { S.tool = x.id; draw(); };
         tabs.append(b);
       }
+      const runsHere = !!RUNS[S.tool];
+      const tool = S.tool === "claude" ? { route: "web", how: "" } : TOOLS.find((x) => x.id === S.tool) || { route: "synth", how: "" };
+      const parts = [tabs];
+      if (job.state === "running") {
+        const secs = Math.round((Date.now() - new Date(job.started)) / 1000);
+        const stop = Kit.button("stop", "research", async () => { await fetchJSON("/api/craft/research" + q(), { method: "DELETE" }); await redraw(true); });
+        const log = n("pre", "install-log", job.log || "Waiting for the first output…");
+        log.tabIndex = 0;
+        parts.push(Kit.ui.render("Loader", { name: toolName(job.tool) + " is researching “" + t.title + "”", secs, usual: job.tool === "deer-flow" ? 600 : 420 }), n("div", "step-nav"), log);
+        parts[parts.length - 2].append(stop);
+        box.replaceChildren(...parts);
+        clearTimeout(watching);
+        watching = setTimeout(() => { if (pane.isConnected && !pane.hidden && S.step === 3) redraw(true); }, 3000);
+        return;
+      }
+      if (job.state === "failed" || job.state === "stopped") parts.push(Kit.ui.render("Card", { eyebrow: "Last run · " + toolName(job.tool), title: job.state === "failed" ? "It did not finish" : "Stopped", lede: job.error || "Nothing was kept." }));
+      if (job.state === "done") parts.push(msg("The last run finished: the notes are waiting for review."));
       const [label, why] = ROUTES[tool.route];
-      const steps = n("ol", "learn-steps");
-      for (const line of [tool.how, "Save what it writes as notes.md and sources.json in the topic folder.", "Come back here: the step turns done when notes.md is there."]) steps.append(n("li", "", line));
-      const row = toolRow(tool.id);
-      // Launch from here: watch the hub until the tool answers, so the row
-      // turns from the loader into Launch ↗ without a reload
-      row.addEventListener("click", (e) => { if (e.target.closest("button")) setTimeout(watchHub, 1500); });
-      return [tabs, row, n("p", "hint", label + ": " + why), steps, ...(tool.cli ? [folderLine(tool.cli)] : []), promptBox(researchPrompt(d, t, tool.route)), skillGuide("research", t.title)];
+      parts.push(n("p", "hint", runsHere ? RUNS[S.tool] + " " + label + ": " + why : label + ": " + why + " " + tool.how + " Then paste its report under Import."));
+      if (S.tool === "deer-flow") parts.push(await deerFlowAccess());
+      else if (!runsHere) parts.push(toolRow(S.tool));
+      if (comment) parts.push(n("p", "hint", "Your review comment is added to the prompt: " + comment));
+      const status = msg("");
+      const prompt = Kit.ui.render("PromptEditor", { label: "Research prompt", text: researchPrompt(d, t, tool.route, plan.text, comment, S.tool === "claude"), run: runsHere ? "Start research" : undefined }, {
+        run: async (text) => {
+          status.textContent = "";
+          try { await post("/api/craft/research", { tool: S.tool, prompt: text }); Kit.toast("Research started"); await redraw(true); }
+          catch (e) { status.textContent = "Could not start it: " + e.message; }
+        },
+      });
+      parts.push(prompt, status, importBox(), skillGuide("research", t.title));
+      box.replaceChildren(...parts);
+      // a tool the hub is starting: refresh until it answers, so its row turns into Launch ↗
+      const hubT = (S.hub.tools || []).find((x) => x.id === S.tool);
+      const watch = () => {
+        clearTimeout(watching);
+        watching = setTimeout(async () => {
+          if (!pane.isConnected || pane.hidden || S.step !== 3) return;
+          try { S.hub = await fetchJSON("/hub/api/hub"); hub.token = S.hub.token || hub.token; } catch (e) { return; }
+          draw();
+        }, 3000);
+      };
+      if (hubT && hubT.state === "starting") watch();
+      box.addEventListener("click", (e) => { if (e.target.closest(".app-row button, [data-launch]")) watch(); });
     }
 
-    function learnStep(t) {
-      const go = n("button", "btn", "Open the Learn tab →");
-      go.type = "button";
-      go.onclick = () => document.querySelector('.tab[data-tab="learn"]')?.click();
-      return [n("p", "", t.notes ? "Research for “" + t.title + "” is in: " + t.sources + " sources and notes.md." : "No notes.md for “" + t.title + "” yet. You can still go on, but the explainer is built from the notes."),
-        n("p", "hint", "On the Learn tab you pick the kind of topic, and it gives you the prompt for the skill that turns the notes into an offline explainer page, then a small test-first project and publishing."), go];
+    async function deerFlowAccess() {
+      const c = await fetchJSON("/api/craft/deerflow").catch(() => ({ has_token: false }));
+      const box = n("details", "learn-manage-box");
+      box.open = !c.has_token;
+      box.append(n("summary", "", c.has_token ? "DeerFlow access: token saved · " + c.base_url : "DeerFlow access: add a token first"));
+      const steps = n("ol", "learn-steps");
+      for (const line of ["Open DeerFlow and sign in.", "Create a personal access token (POST /api/v1/auth/pats) with the scopes threads:read, threads:write, runs:create and runs:read.", "Paste it here. It is kept in this project's .harness folder, readable only by you, and never shown again."]) steps.append(n("li", "", line));
+      const tok = n("input", "hif-input");
+      tok.type = "password";
+      tok.autocomplete = "off";
+      tok.placeholder = c.has_token ? "replace the saved token" : "dfp_…";
+      tok.setAttribute("aria-label", "DeerFlow access token");
+      const status = msg("");
+      const save = Kit.button("save", "DeerFlow token", async () => {
+        save.disabled = true;
+        try { await fetchJSON("/api/craft/deerflow", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok.value }) }); tok.value = ""; Kit.toast("DeerFlow token saved"); draw(); }
+        catch (e) { status.textContent = e.message; save.disabled = false; }
+      });
+      const row = n("div", "learn-bar");
+      row.append(tok, save);
+      box.append(steps, toolRow("deer-flow"), row, status);
+      return box;
+    }
+
+    function importBox() {
+      const box = n("details", "learn-manage-box");
+      box.append(n("summary", "", "Import a report from another tool"));
+      const ta = n("textarea", "hif-input learn-editor");
+      ta.rows = 8;
+      ta.placeholder = "Paste the whole report. Its last ```json block becomes sources.json; without one, its links do.";
+      ta.setAttribute("aria-label", "Report to import");
+      const status = msg("");
+      const go = Kit.button("save", "report", async () => {
+        go.disabled = true;
+        try { await post("/api/craft/research/import", { text: ta.value }); Kit.toast("Imported into notes.md and sources.json"); S.step = 4; await redraw(true); }
+        catch (e) { status.textContent = "Could not import it: " + e.message; go.disabled = false; }
+      }, "Import");
+      const row = n("div", "step-nav");
+      row.append(go);
+      box.append(ta, row, status);
+      return box;
+    }
+
+    // ---- 5. Review: checks, the notes and sources, a decision ----
+    async function reviewStep(d, t, box) {
+      if (!t.notes) { box.replaceChildren(Kit.ui.render("EmptyState", { title: "No notes to review yet", hint: "Run the research, or import a report, first." })); return; }
+      const [notes, sources, checked] = await Promise.all([readDoc("notes.md"), readDoc("sources.json"), fetchJSON("/api/craft/check" + q()).catch((e) => ({ checks: [{ label: "Checks could not run", ok: false, detail: e.message }] }))]);
+      const g = gateOf(t, "notes");
+      const status = msg("");
+      let list = [];
+      try { list = JSON.parse(sources.text || "[]"); } catch (e) { /* the checks say so */ }
+      const reader = Kit.ui.render("Reader", { title: "notes.md", crumb: d.domain + " / " + t.id, path: notes.path, tabs: [
+        { label: "Notes", kind: "markdown", content: notes.text }, { label: "Sources (" + (Array.isArray(list) ? list.length : 0) + ")", kind: "json", content: sources.text || "[]" }] });
+      const review = Kit.ui.render("ReviewPanel", { title: "notes.md", checks: checked.checks, state: g.state || "review", comment: g.state === "changes" ? g.comment || "" : "" }, {
+        approve: async () => { try { await decide("notes", "approved"); Kit.toast("Notes approved"); await redraw(true); } catch (e) { status.textContent = "Could not approve them: " + e.message; } },
+        changes: async (c) => { try { await decide("notes", "changes", c); S.step = 3; Kit.toast("Changes requested: the prompt now carries your comment"); await redraw(true); } catch (e) { status.textContent = e.message; } },
+        edit: () => box.replaceChildren(...editor("notes.md", notes.text, async (saved) => { if (saved) await decide("notes", "review", "edited by hand"); await redraw(saved); })),
+      });
+      const aside = Kit.ui.render("ProvenanceAside", { facts: [{ label: "Topic", value: t.title }, { label: "State", value: g.state || "review" }, ...(g.at ? [{ label: "Since", value: new Date(g.at).toLocaleString() }] : []), ...(g.comment ? [{ label: "Note", value: g.comment }] : [])],
+        chain: [{ label: "Planned", state: "done" }, { label: "Researched", state: "done" }, { label: "Approved", state: g.state === "approved" ? "done" : "current" }],
+        sources: (Array.isArray(list) ? list : []).filter((s) => s && s.title).slice(0, 12).map((s) => ({ title: String(s.title), url: String(s.url || "") })) });
+      const side = n("div", "learn-review-side");
+      side.append(review, aside);
+      const grid = n("div", "learn-review");
+      grid.append(reader, side);
+      const parts = [grid, status];
+      if (g.state === "approved") {
+        const go = n("button", "btn", "Open the Learn tab →");
+        go.type = "button";
+        go.onclick = () => document.querySelector('.tab[data-tab="learn"]')?.click();
+        parts.push(n("div", "step-nav"));
+        parts[parts.length - 1].append(go);
+      }
+      box.replaceChildren(...parts);
     }
 
     function draw() {
+      clearTimeout(watching);
+      clearInterval(ticking);
       const d = current(), t = currentTopic();
       const panel = n("section", "ov-card step-panel");
       panel.setAttribute("aria-live", "polite");
       const head = (title, lead) => [n("h2", "ov-title", (S.step + 1) + ". " + title), n("p", "hint", lead)];
+      const body = n("div", "step-body");
+      const later = (fn) => { body.append(msg("Loading…")); fn(d, t, body).catch((e) => body.replaceChildren(msg("Could not load: " + e.message))); };
       if (S.step === 0) {
         panel.append(...head("Create or choose a domain", "A domain is one subject you are learning. It is a folder, " + (S.craft.root || "~/knowledge") + "/<domain>, with a curriculum, agent rules and a publish script."), ...domainBar(redraw), nav(!!d));
       } else if (S.step === 1) {
-        panel.append(...head("Add a topic", "A topic is one idea inside " + (d ? d.domain : "the domain") + ". It gets a folder for notes, sources, an explainer and a build project."), ...topicControls(), nav(!!t));
+        panel.append(...head("Add a topic", "A topic is one idea inside " + (d ? d.domain : "the domain") + ". It gets a folder for its plan, notes, sources, explainer and build project."), ...topicControls(), nav(!!t));
+      } else if (!t) {
+        panel.append(msg("Add a topic first."), nav(false));
       } else if (S.step === 2) {
-        panel.append(...head("Research it with a tool", "Pick the tool to use. The brief below is written for it: copy it into the tool and it writes notes.md and sources.json."), ...(t ? researchStep(d, t) : [msg("Add a topic first.")]), nav(true));
+        panel.append(...head("Plan the research", "What the notes must answer and which sources to look for. Research follows the plan you approve."), body, nav(gateOf(t, "plan").state === "approved"));
+        later(planStep);
+      } else if (S.step === 3) {
+        panel.append(...head("Research it", "Claude Code and DeerFlow run from here; other tools get the prompt to copy, and you import what they write. Edit the prompt as you like."), body, nav(t.notes));
+        later(researchStep);
       } else {
-        panel.append(...head("Turn it into learning", "Next comes the Learn tab."), ...(t ? learnStep(t) : [msg("Add a topic first.")]), nav(false));
+        panel.append(...head("Review the notes", "Nothing goes on to Learn until you approve. Request changes sends your comment into the next research run."), body, nav(false));
+        later(reviewStep);
       }
-      const intro = n("p", "hint", "Four steps from a subject to sourced notes you can learn from. Your place is kept as you switch tools.");
+      const intro = n("p", "hint", "Five steps from a subject to sourced, reviewed notes. You decide at the plan and at the notes; the rest runs on its own.");
       pane.replaceChildren(intro, stepper(), panel);
     }
-    // watchHub refreshes the hub's view while the chosen tool is starting,
-    // and stops when it answers or this page is left.
-    let watching = 0;
-    async function watchHub() {
-      clearTimeout(watching);
-      if (!pane.isConnected || pane.hidden || S.step !== 2) return;
-      try { S.hub = await fetchJSON("/hub/api/hub"); hub.token = S.hub.token || hub.token; } catch (e) { return; }
-      draw();
-      const t = (S.hub.tools || []).find((x) => x.id === S.tool);
-      if (t && t.state === "starting") watching = setTimeout(watchHub, 3000);
-    }
     draw();
-    const chosen = (S.hub.tools || []).find((x) => x.id === S.tool);
-    if (S.step === 2 && chosen && chosen.state === "starting") watching = setTimeout(watchHub, 3000);
   }
+  const toolName = (id) => ({ claude: "Claude Code", "deer-flow": "DeerFlow" })[id] || id;
 
   // ---- Learn tab ----
 

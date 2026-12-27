@@ -1406,3 +1406,16 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .conn-fields[hidden] { display: none; }
 @media (max-width: 640px) { .conn-fields { grid-template-columns: 1fr; } }
 button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
+
+/* Research: a document beside its review */
+.learn-review { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.learn-review-side { display: grid; gap: 16px; min-width: 0; }
+.learn-review .k-reader-body { max-height: 70vh; overflow: auto; }
+@media (max-width: 899px) { .learn-review { grid-template-columns: minmax(0, 1fr); } }
+.learn-editor { width: 100%; min-height: 240px; font-family: "Geist Mono", ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
+.learn-manage-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin: 12px 0; background: var(--card); }
+.learn-manage-box > summary { cursor: pointer; font-weight: 500; }
+.learn-manage-box[open] > summary { margin-bottom: 10px; }
+.step-body > p.hint:empty, .step-panel > p.hint:empty { display: none; }
+.step-body { display: grid; gap: 12px; margin: 12px 0; min-width: 0; }
+.step-body > .k-pipeline, .step-panel .k-prompt-box { min-width: 0; }

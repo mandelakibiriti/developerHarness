@@ -33,7 +33,7 @@ var skipDirs = map[string]bool{"node_modules": true, "vendor": true, "dist": tru
 func secretFile(name string) bool {
 	n := strings.ToLower(name)
 	return strings.HasPrefix(n, ".env") || strings.HasSuffix(n, ".pem") || strings.HasSuffix(n, ".key") ||
-		strings.HasPrefix(n, "id_rsa") || strings.HasPrefix(n, "id_ed25519") || n == "llm.json" || n == "credentials.json"
+		strings.HasPrefix(n, "id_rsa") || strings.HasPrefix(n, "id_ed25519") || n == "llm.json" || n == "deerflow.json" || n == "credentials.json"
 }
 
 // mentionPath maps a user-typed path to an absolute one inside the project, or

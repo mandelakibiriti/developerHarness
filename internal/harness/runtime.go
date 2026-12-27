@@ -372,7 +372,18 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/run", rt.handleRun)
 	mux.HandleFunc("/api/craft", rt.handleCraft)
 	mux.HandleFunc("/api/craft/topic", rt.handleCraft)
-	mux.HandleFunc("/api/craft/doc", rt.handleCraftEdit)
+	mux.HandleFunc("/api/craft/doc", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			rt.handleResearch(w, r)
+			return
+		}
+		rt.handleCraftEdit(w, r)
+	})
+	mux.HandleFunc("/api/craft/plan", rt.handleResearch)
+	mux.HandleFunc("/api/craft/research", rt.handleResearch)
+	mux.HandleFunc("/api/craft/research/import", rt.handleResearch)
+	mux.HandleFunc("/api/craft/check", rt.handleResearch)
+	mux.HandleFunc("/api/craft/deerflow", rt.handleResearch)
 	mux.HandleFunc("/api/craft/gate", rt.handleCraftEdit)
 	mux.HandleFunc("/api/craft/explain", rt.handleCraftExplain)
 	mux.HandleFunc("/api/craft/kit", rt.handleCraftKit)
