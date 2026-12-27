@@ -153,7 +153,57 @@
       } catch (e) { status.textContent = "Could not create it: " + e.message; create.disabled = false; }
     };
     bar.append(label, name, create);
-    return [bar, status];
+    const d = current();
+    if (!d) return [bar, status];
+    const tools = manage("domain", d.title || d.domain, "/api/craft", { domain: d.domain }, { domain: d.domain }, async (changed, gone) => {
+      if (gone) { S.domain = ""; S.topic = ""; localStorage.removeItem("learn-domain"); }
+      await redraw(changed);
+    });
+    return [bar, tools, status];
+  }
+
+  // manage lets you retitle or remove the chosen domain or topic. Names
+  // (folders) stay as they are, so published addresses keep working; Remove
+  // moves the folder to the Trash after a second press that says so.
+  function manage(what, label, path, body, query, done) {
+    const row = n("div", "learn-manage");
+    const edit = Kit.button("edit", what, () => {
+      const input = n("input", "hif-input");
+      input.value = label;
+      input.maxLength = 80;
+      input.setAttribute("aria-label", "New title for the " + what);
+      const save = Kit.button("save", what, async () => {
+        save.disabled = true;
+        try {
+          await fetchJSON(path, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, title: input.value }) });
+          Kit.toast("Renamed to " + input.value.trim());
+          await done(true);
+        } catch (e) { note.textContent = "Could not rename it: " + e.message; save.disabled = false; }
+      });
+      const cancel = Kit.button("back", what, () => done(false), "Cancel");
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") save.click(); if (e.key === "Escape") cancel.click(); });
+      row.replaceChildren(input, save, cancel, note);
+      input.focus();
+      input.select();
+    }, "Rename");
+    const remove = Kit.button("remove", what, async () => {
+      if (!remove.dataset.armed) {
+        remove.dataset.armed = "1";
+        remove.classList.add("danger");
+        Kit.decorate(remove, "remove", what, "Move “" + label + "” to the Trash?");
+        setTimeout(() => { delete remove.dataset.armed; remove.classList.remove("danger"); Kit.decorate(remove, "remove", what); }, 5000);
+        return;
+      }
+      remove.disabled = true;
+      try {
+        const r = await fetchJSON(path + "?" + new URLSearchParams(query), { method: "DELETE" });
+        Kit.toast("Moved to the Trash: " + (r.trash || label));
+        await done(true, true);
+      } catch (e) { note.textContent = "Could not remove it: " + e.message; remove.disabled = false; }
+    });
+    const note = msg("");
+    row.append(edit, remove, note);
+    return row;
   }
 
   function folderLine(cli = "claude") {
@@ -355,7 +405,13 @@
         } catch (e) { status.textContent = "Could not add it: " + e.message; add.disabled = false; }
       };
       row.append(ts, input, add);
-      return [row, status];
+      const t = currentTopic();
+      if (!t) return [row, status];
+      const tools = manage("topic", t.title, "/api/craft/topic", { domain: S.domain, topic: t.id }, { domain: S.domain, topic: t.id }, async (changed, gone) => {
+        if (gone) S.topic = "";
+        await redraw(changed);
+      });
+      return [row, tools, status];
     }
 
     function researchStep(d, t) {
@@ -396,8 +452,7 @@
       panel.setAttribute("aria-live", "polite");
       const head = (title, lead) => [n("h2", "ov-title", (S.step + 1) + ". " + title), n("p", "hint", lead)];
       if (S.step === 0) {
-        const [bar, barMsg] = domainBar(redraw);
-        panel.append(...head("Create or choose a domain", "A domain is one subject you are learning. It is a folder, " + (S.craft.root || "~/knowledge") + "/<domain>, with a curriculum, agent rules and a publish script."), bar, barMsg, nav(!!d));
+        panel.append(...head("Create or choose a domain", "A domain is one subject you are learning. It is a folder, " + (S.craft.root || "~/knowledge") + "/<domain>, with a curriculum, agent rules and a publish script."), ...domainBar(redraw), nav(!!d));
       } else if (S.step === 1) {
         panel.append(...head("Add a topic", "A topic is one idea inside " + (d ? d.domain : "the domain") + ". It gets a folder for notes, sources, an explainer and a build project."), ...topicControls(), nav(!!t));
       } else if (S.step === 2) {
@@ -437,9 +492,9 @@
     const redraw = async (reload) => { if (reload) await load(); S.stage = undefined; draw(); };
 
     function curriculum(d) {
-      const [bar, barMsg] = domainBar(redraw);
-      if (!d) return card("Your curriculum", bar, barMsg, msg("Create a domain first, here or on the Research tab."));
-      if (!d.topics.length) return card("Your curriculum", bar, barMsg, msg("No topics yet. Add one on the Research tab."));
+      const bar = domainBar(redraw);
+      if (!d) return card("Your curriculum", ...bar, msg("Create a domain first, here or on the Research tab."));
+      if (!d.topics.length) return card("Your curriculum", ...bar, msg("No topics yet. Add one on the Research tab."));
       const table = n("table", "learn-table");
       const head = n("tr");
       for (const h of ["Topic", "Notes", "Sources", "Explainer", "Build", "Progress"]) head.append(n("th", "", h));
@@ -455,7 +510,7 @@
         tr.append(c, mark(t.notes), n("td", "", String(t.sources)), mark(t.explainer), mark(t.build), n("td", "num", stageDone(t).filter(Boolean).length + " / 3"));
         table.append(tr);
       }
-      return card("Your curriculum", bar, barMsg, table);
+      return card("Your curriculum", ...bar, table);
     }
 
     function stage(d, t, i) {
