@@ -1,0 +1,261 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "Page": {
+   "$ref": "#/$defs/Page"
+  },
+  "Section": {
+   "$ref": "#/$defs/Section"
+  },
+  "Prose": {
+   "$ref": "#/$defs/Prose"
+  },
+  "Callout": {
+   "$ref": "#/$defs/Callout"
+  },
+  "Formula": {
+   "$ref": "#/$defs/Formula"
+  },
+  "Steps": {
+   "$ref": "#/$defs/Steps"
+  },
+  "Table": {
+   "$ref": "#/$defs/Table"
+  },
+  "Diagram": {
+   "$ref": "#/$defs/Diagram"
+  },
+  "QA": {
+   "$ref": "#/$defs/QA"
+  }
+ },
+ "required": [
+  "Page",
+  "Section",
+  "Prose",
+  "Callout",
+  "Formula",
+  "Steps",
+  "Table",
+  "Diagram",
+  "QA"
+ ],
+ "additionalProperties": false,
+ "$defs": {
+  "Page": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "lede": {
+     "type": "string"
+    },
+    "sections": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Section"
+     }
+    },
+    "quiz": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/QA"
+     }
+    },
+    "sources": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "title",
+    "lede",
+    "sections",
+    "quiz",
+    "sources"
+   ],
+   "additionalProperties": false,
+   "description": "The whole explainer."
+  },
+  "Section": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "blocks": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Prose"
+       },
+       {
+        "$ref": "#/$defs/Callout"
+       },
+       {
+        "$ref": "#/$defs/Formula"
+       },
+       {
+        "$ref": "#/$defs/Steps"
+       },
+       {
+        "$ref": "#/$defs/Table"
+       },
+       {
+        "$ref": "#/$defs/Diagram"
+       }
+      ]
+     }
+    }
+   },
+   "required": [
+    "title",
+    "blocks"
+   ],
+   "additionalProperties": false,
+   "description": "One part of the page with an h2 title. Start each section with Prose; use a Diagram wherever a picture explains better than words."
+  },
+  "Prose": {
+   "type": "object",
+   "properties": {
+    "md": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "md"
+   ],
+   "additionalProperties": false,
+   "description": "One or two short paragraphs in markdown (**bold**, *italic*, `code`, lists). Plain words a beginner follows; no LaTeX."
+  },
+  "Callout": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "tip",
+      "warning",
+      "note"
+     ]
+    },
+    "md": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "md"
+   ],
+   "additionalProperties": false,
+   "description": "A boxed aside: a tip, a warning about a common mistake, or a note."
+  },
+  "Formula": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "caption": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false,
+   "description": "One formula on its own line, in plain text or Unicode (θ ← θ − α·∇J(θ)), with what each symbol means."
+  },
+  "Steps": {
+   "type": "object",
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "items"
+   ],
+   "additionalProperties": false,
+   "description": "A numbered procedure or worked example, one step per item, with real numbers."
+  },
+  "Table": {
+   "type": "object",
+   "properties": {
+    "columns": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": [
+        "string",
+        "number"
+       ]
+      }
+     }
+    },
+    "caption": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "columns",
+    "rows"
+   ],
+   "additionalProperties": false,
+   "description": "A small table of real values, for example the first iterations of a worked example."
+  },
+  "Diagram": {
+   "type": "object",
+   "properties": {
+    "spec": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string"
+     },
+     "additionalProperties": {}
+    },
+    "caption": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "spec",
+    "caption"
+   ],
+   "additionalProperties": false,
+   "description": "A figure drawn by the seecode renderer from a JSON spec object (see the seecode types below). The renderer does layout, styling and motion; you only describe what to show."
+  },
+  "QA": {
+   "type": "object",
+   "properties": {
+    "question": {
+     "type": "string"
+    },
+    "answer": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "question",
+    "answer"
+   ],
+   "additionalProperties": false,
+   "description": "A check-yourself question and its short answer."
+  }
+ }
+}

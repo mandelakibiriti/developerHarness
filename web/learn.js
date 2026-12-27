@@ -9,6 +9,7 @@
     domain: localStorage.getItem("learn-domain") || "",
     topic: "",
     kind: "concept",
+    make: localStorage.getItem("explain-make") || "components", // components | html
   };
 
   const ROUTES = {
@@ -93,6 +94,7 @@
     return [box, status];
   }
 
+  const plural = (k, w) => k + " " + w + (k === 1 ? "" : "s");
   function msg(text) { const m = n("p", "hint", text); m.setAttribute("role", "status"); return m; }
 
   async function load() {
@@ -426,15 +428,59 @@
           preview.replaceChildren(foot, frame,
             n("p", "hint", "Each run adds a version and never replaces one. Publishing ships every version; the reader opens the newest and lists the others."));
         };
-        const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run a new version" : "Run", async (text) => {
+        const explain = async (body) => {
           const r = await fetchJSON("/api/craft/explain", { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ domain: d.domain, topic: t.id, prompt: text, ...H.currentModel() }) });
+            body: JSON.stringify({ domain: d.domain, topic: t.id, ...body, ...H.currentModel() }) });
           t.explainer = true;
           const v = (f) => +((f.match(/-(\d+)\./) || [0, 1])[1]);
           t.explainers = [...new Set([...(t.explainers || []), r.file])].sort((a, b) => v(a) - v(b));
           show(r.file);
-          return "✓ Wrote " + r.file + " (" + Math.round(r.bytes / 1024) + " KB). Earlier pages are untouched.";
-        });
+          const how = r.mode === "components" ? " · " + r.rubric.sections + " sections, " + r.rubric.diagrams + " diagrams, " + plural(r.rounds, "repair round") : "";
+          return "✓ Wrote " + r.file + " (" + Math.round(r.bytes / 1024) + " KB" + how + "). Earlier pages are untouched.";
+        };
+        // How the page is made: components work with any model; free HTML is for an agent that runs the skill.
+        const make = n("div", "seg");
+        make.setAttribute("role", "radiogroup");
+        make.setAttribute("aria-label", "How the page is made");
+        for (const [id, label] of [["components", "Components · any model"], ["html", "Free HTML · Claude Code"]]) {
+          const b = n("button", "seg-btn" + (S.make === id ? " on" : ""), label);
+          b.type = "button";
+          b.setAttribute("role", "radio");
+          b.setAttribute("aria-checked", String(S.make === id));
+          b.onclick = () => { S.make = id; localStorage.setItem("explain-make", id); draw(); };
+          make.append(b);
+        }
+        if (S.make === "components") {
+          const sc = skill("seecode") || { id: "seecode", name: "seecode", state: "missing" };
+          const card = n("div", "prompt-card make-card");
+          const m = H.currentModel();
+          const status = msg(m.model ? "" : "Choose a model in the top bar (Settings adds a key) to run it here.");
+          const go = Kit.decorate(n("button", "btn"), "generate", undefined, t.explainer ? "Run a new version" : "Run");
+          go.type = "button";
+          go.disabled = !m.model || sc.state === "missing";
+          go.onclick = async () => {
+            go.disabled = true;
+            const t0 = Date.now(), label = "Writing on " + m.model + ", then drawing and repairing… ";
+            const tick = setInterval(() => (status.textContent = label + Math.round((Date.now() - t0) / 1000) + "s"), 1000);
+            status.textContent = label + "0s";
+            try { status.textContent = await explain({ mode: "components", level: H.state.level }); }
+            catch (e) { status.textContent = "✗ " + e.message; }
+            finally { clearInterval(tick); go.disabled = false; }
+          };
+          const flow = n("ol", "make-flow");
+          for (const [b, sub] of [["Write", "the model, in OpenUI Lang"], ["Draw", "seecode renders each diagram"], ["Repair", "problems go back, up to 3 rounds"], ["Check", "sections, figures, quiz, sources"]]) {
+            const li = n("li");
+            li.append(n("b", "", b), n("small", "", sub));
+            flow.append(li);
+          }
+          const foot = n("div", "pc-foot");
+          foot.append(n("span", "hint mono", "model: " + (m.model || "none chosen")), n("span", "spacer"), go);
+          card.append(n("p", "hint", "The model never writes HTML or SVG. It fills a page from fixed parts (prose, formulas, tables, diagrams, a quiz and the topic's sources), and the harness draws every diagram with the installed seecode skill, so any model gets the skill's figures."), flow, foot);
+          const note = sc.state === "missing" ? [msg("Components mode draws with the seecode skill, which is not installed:"), skillRow(sc)] : [];
+          show();
+          return [lead("Run makes the next version of the page. It appears below."), make, card, status, ...note, preview, skillGuide("writing", t.title)];
+        }
+        const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run a new version" : "Run", (text) => explain({ prompt: text }));
         show();
         // Run with an agent in the domain folder, where the skill is installed.
         const agentRow = n("div", "learn-bar");
@@ -461,7 +507,7 @@
         const skillNote = sk.state === "missing"
           ? [msg("The " + sk.name + " skill is not installed, so only Run (the model in the top bar, without the skill) is available. Install it for the skill's own figures:"), skillRow(sk)]
           : [msg("Run with Claude Code uses the " + sk.name + " skill itself and makes the richest figures. Run uses the model in the top bar, without the skill; a page with no figure is not saved. Or paste the prompt into your agent yourself:"), folderLine()];
-        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), kindSel, box, status, agentRow, agentStatus, preview, ...skillNote, skillGuide("writing", t.title)];
+        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), make, kindSel, box, status, agentRow, agentStatus, preview, ...skillNote, skillGuide("writing", t.title)];
       }
       if (i === 2) {
         const build = d.path + "/topics/" + t.id + "/build";

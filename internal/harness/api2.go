@@ -160,6 +160,7 @@ var maxTokensFor = map[string]int{
 	"floorplan-generate": 16384,
 	"qe-propose":         16384,
 	"explainer":          32768,
+	"explainer-repair":   8192,
 }
 
 // --- /api/llm/test ---
