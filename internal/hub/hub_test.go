@@ -604,3 +604,31 @@ func TestSkillInstallNeedsNpx(t *testing.T) {
 		t.Errorf("steps=%v blocked=%q", steps, blocked)
 	}
 }
+
+// A slow service whose processes run before its page answers shows as
+// starting, with how long the hub has waited; once it answers it is running.
+func TestStartingUntilTheHealthAddressAnswers(t *testing.T) {
+	l := newLauncher(t.TempDir())
+	defer l.stopAll()
+	slow := Tool{ID: "slow", Start: []string{"sleep", "5"}, Health: "http://127.0.0.1:1", BootSecs: 180}
+	if err := l.start(slow); err != nil {
+		t.Fatal(err)
+	}
+	l.since["slow"] = time.Now().Add(-75 * time.Second)
+	// its processes already match (Running), but Health is silent
+	if ok, secs := l.starting(slow, ToolStatus{State: Running}); !ok || secs < 75 {
+		t.Fatalf("hub-started: %v %d", ok, secs)
+	}
+	if ok, _ := l.starting(slow, ToolStatus{State: Running, answering: true}); ok {
+		t.Error("answering but still shown as starting")
+	}
+	// started elsewhere: only a tool known to boot slowly
+	other := Tool{ID: "other", Health: "http://127.0.0.1:1", BootSecs: 180}
+	if ok, secs := l.starting(other, ToolStatus{State: Running}); !ok || secs != 0 {
+		t.Errorf("slow tool started elsewhere: %v %d", ok, secs)
+	}
+	app := Tool{ID: "app", Health: "http://127.0.0.1:1"}
+	if ok, _ := l.starting(app, ToolStatus{State: Running}); ok {
+		t.Error("an app whose server is off shows as starting for ever")
+	}
+}

@@ -369,13 +369,17 @@
         b.type = "button";
         b.setAttribute("aria-pressed", String(x.id === S.tool));
         if (!hubT) b.append(n("small", "", " · not installed"));
-        b.onclick = () => { S.tool = x.id; draw(); };
+        b.onclick = () => { S.tool = x.id; draw(); if (hubT && hubT.state === "starting") watching = setTimeout(watchHub, 3000); };
         tabs.append(b);
       }
       const [label, why] = ROUTES[tool.route];
       const steps = n("ol", "learn-steps");
       for (const line of [tool.how, "Save what it writes as notes.md and sources.json in the topic folder.", "Come back here: the step turns done when notes.md is there."]) steps.append(n("li", "", line));
-      return [tabs, toolRow(tool.id), n("p", "hint", label + ": " + why), steps, ...(tool.cli ? [folderLine(tool.cli)] : []), promptBox(researchPrompt(d, t, tool.route)), skillGuide("research", t.title)];
+      const row = toolRow(tool.id);
+      // Launch from here: watch the hub until the tool answers, so the row
+      // turns from the loader into Launch ↗ without a reload
+      row.addEventListener("click", (e) => { if (e.target.closest("button")) setTimeout(watchHub, 1500); });
+      return [tabs, row, n("p", "hint", label + ": " + why), steps, ...(tool.cli ? [folderLine(tool.cli)] : []), promptBox(researchPrompt(d, t, tool.route)), skillGuide("research", t.title)];
     }
 
     function learnStep(t) {
@@ -404,7 +408,20 @@
       const intro = n("p", "hint", "Four steps from a subject to sourced notes you can learn from. Your place is kept as you switch tools.");
       pane.replaceChildren(intro, stepper(), panel);
     }
+    // watchHub refreshes the hub's view while the chosen tool is starting,
+    // and stops when it answers or this page is left.
+    let watching = 0;
+    async function watchHub() {
+      clearTimeout(watching);
+      if (!pane.isConnected || pane.hidden || S.step !== 2) return;
+      try { S.hub = await fetchJSON("/hub/api/hub"); hub.token = S.hub.token || hub.token; } catch (e) { return; }
+      draw();
+      const t = (S.hub.tools || []).find((x) => x.id === S.tool);
+      if (t && t.state === "starting") watching = setTimeout(watchHub, 3000);
+    }
     draw();
+    const chosen = (S.hub.tools || []).find((x) => x.id === S.tool);
+    if (S.step === 2 && chosen && chosen.state === "starting") watching = setTimeout(watchHub, 3000);
   }
 
   // ---- Learn tab ----

@@ -350,14 +350,14 @@ function updateLine(t, tagOnly) {
 
 function appRow(t) {
   const row = el("div", "app-row");
-  const dot = el("span", "status-dot " + (t.state === "unlaunchable" ? "" : "ok"));
+  const dot = el("span", "status-dot " + (t.state === "unlaunchable" ? "" : t.state === "starting" ? "warn" : "ok"));
   dot.title = t.state === "unlaunchable" ? "found, but there is nothing to launch" : t.state;
   const mem = t.memory_mb ? " · " + (t.memory_mb >= 1024 ? (t.memory_mb / 1024).toFixed(1) + " GB" : t.memory_mb + " MB") : "";
   row.append(dot, rowText(t.name, t.role + (t.state === "running" ? " · running" + mem : "")));
 
   const actions = el("div", "app-actions");
-  if (t.state === "running" && t.url) actions.append(Kit.link("launch", t.name, t.url)); // open it, also when the hub started it
-  if (t.state === "starting") actions.append(el("span", "hint", "starting…"));
+  if (t.state === "running" && t.url) actions.append(Kit.link("launch", t.name, t.open || t.url)); // open it, also when the hub started it
+  if (t.state === "starting") actions.append(Kit.loader(t.name, t.starting_for || 0, t.boot_secs));
   if (t.can_stop) {
     actions.append(Kit.button("stop", t.name, async (ev) => {
       ev.currentTarget.disabled = true;

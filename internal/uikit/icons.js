@@ -162,5 +162,47 @@
     }
   }
 
-  window.Kit = { icon, decorate, iconOnly, button, link, toast, copy, ACTIONS };
+  // loader says a service is on its way up: a spinner, how long it has
+  // taken (secs since it started, counted on from here), and how long it
+  // usually takes. Ticks every second until it leaves the page.
+  let loaderStyled = false;
+  function loader(name, secs, usual) {
+    if (!loaderStyled) {
+      loaderStyled = true;
+      const style = document.createElement("style");
+      style.textContent =
+        ".kit-loader{display:inline-flex;align-items:center;gap:8px;min-height:28px;font-size:12px;color:var(--muted,#888);font-variant-numeric:tabular-nums}" +
+        ".kit-loader i{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid var(--border,#444);border-top-color:var(--fg,#eee);animation:kit-spin .9s linear infinite}" +
+        "@keyframes kit-spin{to{transform:rotate(360deg)}}" +
+        "@media (prefers-reduced-motion:reduce){.kit-loader i{animation-duration:3s}}";
+      document.head.append(style);
+    }
+    const box = document.createElement("span");
+    box.className = "kit-loader";
+    box.setAttribute("role", "status");
+    const spin = document.createElement("i");
+    spin.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    box.append(spin, text);
+    const t0 = Date.now() - (secs || 0) * 1000;
+    const mmss = (n) => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+    const about = usual ? (usual >= 90 ? "usually about " + Math.round(usual / 60) + " min" : "usually about " + usual + " s") : "";
+    function tick() {
+      const n = Math.round((Date.now() - t0) / 1000);
+      const parts = [name + " is starting…"];
+      if (secs !== undefined && secs !== null && (secs > 0 || n > 0)) parts.push(mmss(n));
+      if (about) parts.push(n > usual * 1.5 ? "taking longer than usual (" + about.replace("usually ", "") + ")" : about);
+      text.textContent = parts.join(" · ");
+    }
+    tick();
+    let gone = 0; // stop once it has been off the page for a few seconds
+    const timer = setInterval(() => {
+      if (!box.isConnected) { if (++gone > 3) clearInterval(timer); return; }
+      gone = 0;
+      tick();
+    }, 1000);
+    return box;
+  }
+
+  window.Kit = { icon, decorate, iconOnly, button, link, toast, copy, loader, ACTIONS };
 })();

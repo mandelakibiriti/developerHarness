@@ -89,6 +89,10 @@ func overlay(base, o Tool) Tool {
 	set(&base.Cwd, o.Cwd)
 	set(&base.URL, o.URL)
 	set(&base.Health, o.Health)
+	set(&base.Open, o.Open)
+	if o.BootSecs > 0 {
+		base.BootSecs = o.BootSecs
+	}
 	set(&base.Data, o.Data)
 	list(&base.Command, o.Command)
 	list(&base.Start, o.Start)
