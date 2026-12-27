@@ -185,6 +185,8 @@ type editRequest struct {
 	Comment string `json:"comment"`
 	Version string `json:"version"` // explainer gate: which page
 	URL     string `json:"url"`     // publish gate: where it went
+	// Autopilot, when set, runs the step that follows the decision with this model.
+	Autopilot *autoChoice `json:"autopilot,omitempty"`
 }
 
 // handleCraftEdit serves
@@ -315,6 +317,18 @@ func (rt *Runtime) handleCraftEdit(w http.ResponseWriter, r *http.Request) {
 				files = []string{req.Version}
 			}
 			s := readStatus(tdir)
+			if req.Gate == "publish" && req.State == "approved" && req.URL == "" && req.Autopilot != nil && req.Autopilot.Host != "" {
+				// the address of the approved page on the site Vercel builds
+				host := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(req.Autopilot.Host, "https://"), "http://"), "/"))
+				if !hostRE.MatchString(host) {
+					return errors.New("the site address should look like ml.vercel.app")
+				}
+				page := "explainer.html"
+				if f := s0Files(tdir, "explainer"); len(f) > 0 {
+					page = f[0]
+				}
+				req.URL = "https://" + host + "/topics/" + req.Topic + "/" + page
+			}
 			if req.Gate == "publish" && req.State == "approved" && req.URL != "" {
 				u, err := url.Parse(req.URL)
 				if err != nil || u.Scheme != "https" || u.Host == "" {
@@ -340,7 +354,9 @@ func (rt *Runtime) handleCraftEdit(w http.ResponseWriter, r *http.Request) {
 			}
 			out["gates"] = s.Gates
 			out["published_url"] = s.PublishedURL
-			rt.log.Append(events.Event{Ev: "gate-decided", Tool: "learn", Data: map[string]any{"domain": req.Domain, "topic": req.Topic, "gate": req.Gate, "state": req.State}})
+			rt.log.Append(events.Event{Ev: "gate-decided", Tool: "learn", Data: map[string]any{"domain": req.Domain, "topic": req.Topic, "gate": req.Gate, "state": req.State, "autopilot": req.Autopilot != nil}})
+			rt.afterGate(root, req.Domain, req.Topic, req.Gate, req.State, req.Comment, req.Version, req.Autopilot)
+			out["autopilot"] = req.Autopilot != nil
 			return nil
 		}
 		status = http.StatusMethodNotAllowed
@@ -359,3 +375,6 @@ func (rt *Runtime) handleCraftEdit(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
 }
+
+// s0Files is the files a gate approved, from status.json.
+func s0Files(tdir, name string) []string { return readStatus(tdir).Gates[name].Files }

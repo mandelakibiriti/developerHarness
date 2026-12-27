@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"html"
 	"net/http"
 	"os"
@@ -168,27 +169,25 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 	rt.writeExplainer(w, req.Domain, req.Topic, dir, page, meta, nil)
 }
 
-// writeExplainer stamps the page with the model that wrote it and adds it as
-// the next version; it never replaces a page.
-func (rt *Runtime) writeExplainer(w http.ResponseWriter, domain, topic, dir, page string, meta callMeta, extra map[string]any) {
+// saveExplainer stamps the page with the model that wrote it and adds it as
+// the next version; it never replaces a page. It returns the file name and
+// what the event and the reply carry.
+func (rt *Runtime) saveExplainer(domain, topic, dir, page string, meta callMeta, extra map[string]any) (string, map[string]any, int, error) {
 	page = stampPage(page, meta, time.Now())
 	name := nextExplainer(dir)
 	if name == "" {
-		http.Error(w, "too many explainer versions", http.StatusConflict)
-		return
+		return "", nil, http.StatusConflict, errors.New("too many explainer versions")
 	}
 	f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // never over an existing page
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
-		return
+		return "", nil, http.StatusConflict, err
 	}
 	_, err = f.Write([]byte(page))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return "", nil, http.StatusInternalServerError, err
 	}
 	data := map[string]any{"domain": domain, "topic": topic, "file": name, "bytes": len(page),
 		"call": meta.Call, "provider": meta.Provider, "model": meta.Model}
@@ -197,6 +196,15 @@ func (rt *Runtime) writeExplainer(w http.ResponseWriter, domain, topic, dir, pag
 		data[k], resp[k] = v, v
 	}
 	rt.log.Append(events.Event{Ev: "explainer-written", Tool: "learn", Data: data})
+	return name, resp, 0, nil
+}
+
+func (rt *Runtime) writeExplainer(w http.ResponseWriter, domain, topic, dir, page string, meta callMeta, extra map[string]any) {
+	_, resp, code, err := rt.saveExplainer(domain, topic, dir, page, meta, extra)
+	if err != nil {
+		http.Error(w, err.Error(), code)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
 }
@@ -207,14 +215,25 @@ const explainerRounds = 3
 // explainWithComponents asks the model for the page in OpenUI Lang, compiles
 // it with the seecode skill, and sends the problems back until it is clean.
 func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request, domain, topic, kind, level, provider, model, dir, notes string) {
-	seecode := findSeecode(filepath.Dir(filepath.Dir(dir)))
-	if seecode == "" {
-		http.Error(w, "components mode draws figures with the seecode skill, which is not installed: install it from Learn > Explainer skills", http.StatusBadRequest)
+	resp, code, err := rt.componentsExplainer(r.Context(), domain, topic, kind, level, provider, model, dir, notes, "")
+	if err != nil {
+		http.Error(w, err.Error(), code)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// componentsExplainer writes one explainer version in Components mode and
+// returns what writeExplainer would reply, or an error with its HTTP status.
+// comment is a reviewer's request for this version, if any.
+func (rt *Runtime) componentsExplainer(ctx context.Context, domain, topic, kind, level, provider, model, dir, notes, comment string) (map[string]any, int, error) {
+	seecode := findSeecode(filepath.Dir(filepath.Dir(dir)))
+	if seecode == "" {
+		return nil, http.StatusBadRequest, errors.New("components mode draws figures with the seecode skill, which is not installed: install it from Learn > Explainer skills")
+	}
 	if _, err := exec.LookPath("node"); err != nil {
-		http.Error(w, errNoNode.Error(), http.StatusBadRequest)
-		return
+		return nil, http.StatusBadRequest, errNoNode
 	}
 	if level == "" {
 		level = "beginner"
@@ -226,13 +245,16 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 	if len(figures) > 0 { // Claude drew the object; the model writes the page around it
 		require, mapping = nil, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	msgs := []llm.Message{{Role: "user", Content: componentsPrompt(seecode, kind, domain, topic, level, notes, sources, figures)}}
+	prompt := componentsPrompt(seecode, kind, domain, topic, level, notes, sources, figures)
+	if strings.TrimSpace(comment) != "" {
+		prompt += "\n\n## The reviewer asked for these changes to the last version\n\n" + comment
+	}
+	msgs := []llm.Message{{Role: "user", Content: prompt}}
 	source, call, err := rt.chatCall(ctx, "explainer", provider, model, compiler.Request{}, msgs)
 	if err != nil {
-		http.Error(w, "the model call failed: "+err.Error(), http.StatusBadGateway)
-		return
+		return nil, http.StatusBadGateway, errors.New("the model call failed: " + err.Error())
 	}
 	res, err := compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures)
 	rounds := 0
@@ -248,16 +270,15 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		res, err = compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures)
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return nil, http.StatusInternalServerError, err
 	}
 	if !res.Rubric.OK || res.Page == "" {
-		http.Error(w, "after "+strconv.Itoa(rounds)+" repair rounds the page still lacks "+strings.Join(res.Rubric.Missing, ", ")+"; nothing was written", http.StatusBadGateway)
-		return
+		return nil, http.StatusBadGateway, errors.New("after " + strconv.Itoa(rounds) + " repair rounds the page still lacks " + strings.Join(res.Rubric.Missing, ", ") + "; nothing was written")
 	}
-	rt.writeExplainer(w, domain, topic, dir, res.Page, call, map[string]any{
-		"mode": "components", "kind": kind, "rounds": rounds, "figures": len(figures), "problems_left": len(res.Problems), "rubric": res.Rubric,
+	_, resp, code, err := rt.saveExplainer(domain, topic, dir, res.Page, call, map[string]any{
+		"mode": "components", "kind": kind, "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric, "figures": len(figures),
 	})
+	return resp, code, err
 }
 
 var fenceRE = regexp.MustCompile("(?m)^```[\\w-]*\\s*$")
