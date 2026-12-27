@@ -26,6 +26,9 @@
   "Diagram": {
    "$ref": "#/$defs/Diagram"
   },
+  "Figure": {
+   "$ref": "#/$defs/Figure"
+  },
   "QA": {
    "$ref": "#/$defs/QA"
   }
@@ -39,6 +42,7 @@
   "Steps",
   "Table",
   "Diagram",
+  "Figure",
   "QA"
  ],
  "additionalProperties": false,
@@ -108,6 +112,9 @@
        },
        {
         "$ref": "#/$defs/Diagram"
+       },
+       {
+        "$ref": "#/$defs/Figure"
        }
       ]
      }
@@ -239,6 +246,23 @@
    ],
    "additionalProperties": false,
    "description": "A figure drawn by the seecode renderer from a JSON spec object (see the seecode types below). The renderer does layout, styling and motion; you only describe what to show."
+  },
+  "Figure": {
+   "type": "object",
+   "properties": {
+    "file": {
+     "type": "string"
+    },
+    "caption": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "file",
+    "caption"
+   ],
+   "additionalProperties": false,
+   "description": "A finished figure that Claude Code drew with a skill, saved in this topic's figures folder. Use only a file listed under FIGURES, at most once each; the harness embeds it as it is. Write the Prose around it: what each part stands for and what to do with it."
   },
   "QA": {
    "type": "object",

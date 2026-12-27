@@ -49,7 +49,7 @@ addEventListener("message",function(e){var t=e.data&&e.data.harnessTheme;if(t===
 addEventListener("load",function(){h();setTimeout(h,300);setTimeout(h,1200);parent.postMessage({harnessFigReady:id},"*")});
 if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)})()</script>`;
 
-export async function compile({ source, seecode, meta = {}, sources = [], require = [], mapping = false }) {
+export async function compile({ source, seecode, meta = {}, sources = [], require = [], mapping = false, figures: skillFigures = {} }) {
   const problems = [];
   const stats = { diagrams: 0, diagramsFailed: 0, warnings: 0, interactive: 0, types: [] };
   const result = createParser(schema, "Page").parse(String(source || "").replace(/^```[\w-]*\n|```\s*$/gm, ""));
@@ -103,9 +103,28 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
         const doc = r.html.replace(/<\/body>/i, FIG_BRIDGE.replace("<script>", `<script data-fig="${id}">`) + "</body>");
         return `<figure class="diagram"><iframe id="${id}" title="${esc(spec.title || p.caption || "Figure")}" srcdoc="${esc(doc)}" loading="lazy"></iframe><figcaption><span class="fign">Fig ${figN}</span> ${md(p.caption || "")}</figcaption></figure>`;
       }
+      case "Figure": {
+        // a skill-drawn page from figures/, embedded as it is; it runs its own
+        // scripts in a sandbox, never with the explainer's origin
+        const html = skillFigures[p.file];
+        if (typeof html !== "string") {
+          problems.push({ statement: b.statementId || "", code: "unknown-figure", msg: `there is no figure "${p.file}"`, fix: `use only these files: ${Object.keys(skillFigures).join(", ") || "(none: use a Diagram)"}` });
+          return "";
+        }
+        if (usedFigures.has(p.file)) return "";
+        usedFigures.add(p.file);
+        stats.diagrams++;
+        if (/<script|<canvas|<svg/i.test(html)) stats.interactive++;
+        stats.types.push("figure");
+        const id = "fig-" + ++figN;
+        const bridge = FIG_BRIDGE.replace(/<style>[^<]*<\/style>/, "").replace("<script>", `<script data-fig="${id}">`);
+        const doc = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, bridge + "</body>") : html + bridge;
+        return `<figure class="diagram skill"><iframe id="${id}" sandbox="allow-scripts" title="${esc(p.caption || "Figure")}" srcdoc="${esc(doc)}" loading="lazy"></iframe><figcaption><span class="fign">Fig ${figN}</span> ${md(p.caption || "")}</figcaption></figure>`;
+      }
       default: return "";
     }
   };
+  const usedFigures = new Set();
   const sections = (root.props.sections || []).filter((s) => s && s.typeName === "Section");
   const body = sections.map((s) => `<section><h2>${esc(s.props.title)}</h2>\n${(s.props.blocks || []).map(block).filter(Boolean).join("\n")}</section>`).join("\n");
   const quiz = (root.props.quiz || []).filter((q) => q && q.typeName === "QA");
@@ -167,7 +186,7 @@ const CSS = `:root{--bg:#fff;--fg:#1a1d21;--muted:#5f6670;--line:#dfe3e8;--panel
 main{max-width:46rem;margin:0 auto;padding:0 20px 40px}section{margin-top:34px}h2{font-size:21px;margin:0 0 10px;padding-top:6px;border-top:1px solid var(--line)}
 p,li{max-width:42rem}code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel);padding:1px 5px;border-radius:5px}a{color:var(--accent)}
 figure{margin:18px 0}figcaption{color:var(--muted);font-size:14px;margin-top:6px}figcaption p{margin:0}.fign{font-weight:600;color:var(--fg);margin-right:4px}
-.diagram iframe{display:block;width:100%;height:420px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.diagram.skill iframe{height:560px}.diagram iframe{display:block;width:100%;height:420px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .formula .eq{font:18px ui-monospace,SFMono-Regular,Menlo,monospace;padding:12px 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
 .callout{margin:16px 0;padding:10px 14px;border-left:3px solid var(--accent);background:var(--panel);border-radius:0 10px 10px 0}.callout b{display:block;font-size:13px;margin-bottom:2px}.callout p{margin:4px 0}
 .callout.warning{border-left-color:var(--warn)}.callout.warning b{color:var(--warn)}.callout.tip{border-left-color:var(--tip)}.callout.tip b{color:var(--tip)}

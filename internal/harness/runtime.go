@@ -384,6 +384,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/craft/research/import", rt.handleResearch)
 	mux.HandleFunc("/api/craft/check", rt.handleResearch)
 	mux.HandleFunc("/api/craft/deerflow", rt.handleResearch)
+	mux.HandleFunc("/api/craft/deerflow/connect", rt.handleResearch)
 	mux.HandleFunc("/api/craft/gate", rt.handleCraftEdit)
 	mux.HandleFunc("/api/craft/explain", rt.handleCraftExplain)
 	mux.HandleFunc("/api/craft/kit", rt.handleCraftKit)

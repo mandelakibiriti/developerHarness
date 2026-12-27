@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -232,8 +234,47 @@ func kitSources(raw string) []kitSource {
 
 // componentsPrompt is the OpenUI Lang prompt, the seecode types from the
 // installed skill, and the topic's notes and sources.
-func componentsPrompt(seecode, kind, domain, topic, level string, notes string, sources []kitSource) string {
+// kitFigure is a figure Claude Code drew with a skill, saved as
+// topics/<t>/figures/<name>.html; a chat model places it with Figure(file, caption).
+type kitFigure struct {
+	File  string // figures/<name>.html
+	Title string
+	HTML  string
+}
+
+var titleRE = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+
+// topicFigures reads the topic's skill-drawn figures: at most 4, 3 MB each.
+func topicFigures(dir string) []kitFigure {
+	paths, _ := filepath.Glob(filepath.Join(dir, "figures", "*.html"))
+	sort.Strings(paths)
+	var out []kitFigure
+	for _, p := range paths {
+		if len(out) == 4 {
+			break
+		}
+		fi, err := os.Stat(p)
+		if err != nil || fi.Size() > 3<<20 {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		f := kitFigure{File: "figures/" + filepath.Base(p), HTML: string(b)}
+		if m := titleRE.FindStringSubmatch(f.HTML); m != nil {
+			f.Title = strings.TrimSpace(m[1])
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+func componentsPrompt(seecode, kind, domain, topic, level string, notes string, sources []kitSource, figures []kitFigure) string {
 	k, known := kitKinds[kind]
+	if len(figures) > 0 { // the object is drawn already: no need to teach how to build one
+		k.Docs, k.Figure = nil, false
+	}
 	types := seecodeTypes
 	if known {
 		types = k.Types
@@ -262,6 +303,12 @@ func componentsPrompt(seecode, kind, domain, topic, level string, notes string, 
 		b.WriteString("\nFor this kind of topic:\n")
 		for _, r := range k.Rules {
 			b.WriteString("- " + r + "\n")
+		}
+	}
+	if len(figures) > 0 {
+		b.WriteString("\n## FIGURES (already drawn by Claude Code with a skill)\n\nThe main figure is finished. Place each one once with Figure(file, caption) in the Section it explains, and write the Prose around it: what each part stands for and what to try. Do not redraw it as an isometric Diagram, and leave out the parts Table rule above. Add seecode Diagrams only for what the figure does not show.\n\n")
+		for _, f := range figures {
+			fmt.Fprintf(&b, "- %s: %s\n", f.File, f.Title)
 		}
 	}
 	b.WriteString("\n## SOURCES (cite by id)\n\n")
@@ -298,7 +345,7 @@ func repairPrompt(r kitResult) string {
 var errNoNode = errors.New("components mode needs Node.js 20 or newer on PATH")
 
 // compileExplainer runs compile.mjs on the model's OpenUI Lang.
-func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource, require [][]string, mapping bool) (kitResult, error) {
+func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource, require [][]string, mapping bool, figures []kitFigure) (kitResult, error) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		return kitResult{}, errNoNode
@@ -307,7 +354,11 @@ func compileExplainer(ctx context.Context, source, seecode string, meta map[stri
 	if err != nil {
 		return kitResult{}, err
 	}
-	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources, "require": require, "mapping": mapping})
+	figs := map[string]string{}
+	for _, f := range figures {
+		figs[f.File] = f.HTML
+	}
+	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources, "require": require, "mapping": mapping, "figures": figs})
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "compile.mjs"))

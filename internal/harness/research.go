@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"os/exec"
@@ -33,6 +34,7 @@ import (
 //	POST   /api/craft/research/import  {domain, topic, text}                       a report pasted from any tool
 //	GET    /api/craft/check?domain&topic                                           the notes' automatic checks
 //	GET|PUT /api/craft/deerflow        {token, base_url}                           DeerFlow access (token never echoed)
+//	POST   /api/craft/deerflow/connect {email, password}                           sign in once and make the token
 //
 // Research runs only after the plan is approved, and what it writes waits for
 // review: nothing moves on to Learn by itself.
@@ -75,6 +77,8 @@ type researchRequest struct {
 	Comment  string `json:"comment"`
 	Token    string `json:"token"`
 	BaseURL  string `json:"base_url"`
+	Email    string `json:"email"`    // Connect only: used once, never stored
+	Password string `json:"password"` // Connect only: used once, never stored or logged
 }
 
 func (rt *Runtime) handleResearch(w http.ResponseWriter, r *http.Request) {
@@ -93,6 +97,10 @@ func (rt *Runtime) handleResearch(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/api/craft/deerflow" {
 		rt.handleDeerFlowConfig(w, r, req)
+		return
+	}
+	if r.URL.Path == "/api/craft/deerflow/connect" {
+		rt.handleDeerFlowConnect(w, r, req)
 		return
 	}
 	tdir, c, i, err := editTopicDir(root, req.Domain, req.Topic)
@@ -191,8 +199,13 @@ func (rt *Runtime) handleResearch(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Claude Code (claude) is not installed on this machine", http.StatusBadRequest)
 				return
 			}
+			model, err := claudeModel(req.Model)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
 			run = func(ctx context.Context, log io.Writer) (string, error) {
-				return "", runClaude(ctx, tdir, req.Prompt, log)
+				return "", runClaude(ctx, tdir, req.Prompt, model, log)
 			}
 		case "deer-flow":
 			df := rt.deerFlow()
@@ -340,8 +353,8 @@ func planPrompt(domain, title, level, previous, comment string) string {
 
 // runClaude runs Claude Code headless in the topic folder with the prompt on
 // stdin: it may edit files there and use the web, nothing else.
-func runClaude(ctx context.Context, dir, prompt string, log io.Writer) error {
-	cmd := exec.CommandContext(ctx, claudeBin, "-p", "--permission-mode", "acceptEdits",
+func runClaude(ctx context.Context, dir, prompt, model string, log io.Writer) error {
+	cmd := exec.CommandContext(ctx, claudeBin, "-p", "--model", model, "--permission-mode", "acceptEdits",
 		"--allowedTools", claudeTools, "--disallowedTools", "Bash", "--output-format", "text")
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(prompt)
@@ -353,6 +366,23 @@ func runClaude(ctx context.Context, dir, prompt string, log io.Writer) error {
 		return fmt.Errorf("Claude Code exited: %w", err)
 	}
 	return nil
+}
+
+// defaultClaudeModel is what Claude Code runs on unless you pick another:
+// Sonnet costs a fraction of Opus and does research and figures well.
+const defaultClaudeModel = "sonnet"
+
+var claudeModelRE = regexp.MustCompile(`^(sonnet|opus|haiku|fable|claude-[a-z0-9.-]{1,60})$`)
+
+// claudeModel checks a model name for claude --model: an alias or a full id.
+func claudeModel(m string) (string, error) {
+	if m == "" {
+		return defaultClaudeModel, nil
+	}
+	if !claudeModelRE.MatchString(m) {
+		return "", fmt.Errorf("%q is not a Claude model: use sonnet, opus, haiku, fable or a claude-… id", m)
+	}
+	return m, nil
 }
 
 var (
@@ -454,6 +484,111 @@ func (rt *Runtime) handleDeerFlowConfig(w http.ResponseWriter, r *http.Request, 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"base_url": c.BaseURL, "has_token": c.Token != ""})
+}
+
+// deerFlowScopes are all a research run needs: make a thread, run it, read it.
+var deerFlowScopes = []string{"threads:read", "threads:write", "runs:create", "runs:read"}
+
+// handleDeerFlowConnect makes the access token for you: it signs in to
+// DeerFlow with the email and password you type, creates a personal access
+// token with only deerFlowScopes, signs out, and keeps the token alone.
+// The password goes to DeerFlow and nowhere else.
+func (rt *Runtime) handleDeerFlowConnect(w http.ResponseWriter, r *http.Request, req researchRequest) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if strings.TrimSpace(req.Email) == "" || req.Password == "" {
+		http.Error(w, "type the email and password you sign in to DeerFlow with", http.StatusBadRequest)
+		return
+	}
+	c := rt.deerFlow()
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	tok, exp, err := c.connect(ctx, strings.TrimSpace(req.Email), req.Password)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	c.Token = tok
+	b, _ := json.MarshalIndent(c, "", "  ")
+	if err := os.MkdirAll(rt.home, 0o700); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.WriteFile(rt.deerFlowPath(), b, 0o600); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	rt.log.Append(events.Event{Ev: "deerflow-connected", Tool: "learn", Data: map[string]any{"base_url": c.BaseURL, "expires_at": exp}})
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"base_url": c.BaseURL, "has_token": true, "expires_at": exp})
+}
+
+func (c deerFlowConfig) connect(ctx context.Context, email, password string) (token, expires string, err error) {
+	jar, _ := cookiejar.New(nil)
+	hc := &http.Client{Timeout: 20 * time.Second, Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	do := func(method, path, ctype string, body io.Reader, csrf bool) (int, []byte, error) {
+		req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
+		if err != nil {
+			return 0, nil, err
+		}
+		if ctype != "" {
+			req.Header.Set("Content-Type", ctype)
+		}
+		if csrf { // DeerFlow's double-submit check: the csrf_token cookie, echoed in a header
+			u, _ := url.Parse(c.BaseURL)
+			for _, k := range jar.Cookies(u) {
+				if k.Name == "csrf_token" {
+					req.Header.Set("X-CSRF-Token", k.Value)
+				}
+			}
+		}
+		resp, err := hc.Do(req)
+		if err != nil {
+			return 0, nil, fmt.Errorf("DeerFlow is not answering at %s: start it from the hub first", c.BaseURL)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		return resp.StatusCode, b, nil
+	}
+	form := url.Values{"username": {email}, "password": {password}}
+	code, b, err := do(http.MethodPost, "/api/v1/auth/login/local", "application/x-www-form-urlencoded", strings.NewReader(form.Encode()), false)
+	switch {
+	case err != nil:
+		return "", "", err
+	case code == http.StatusUnauthorized:
+		return "", "", errors.New("DeerFlow says the email or password is wrong")
+	case code == http.StatusTooManyRequests:
+		return "", "", errors.New("DeerFlow has paused sign-ins after several failures: wait a few minutes")
+	case code >= 300:
+		return "", "", fmt.Errorf("DeerFlow's sign-in answered %d: %s", code, truncateStr(string(b), 200))
+	}
+	defer do(http.MethodPost, "/api/v1/auth/logout", "", nil, true) // end the session; the token stays
+	u, _ := url.Parse(c.BaseURL)
+	hasCSRF := false
+	for _, k := range jar.Cookies(u) {
+		hasCSRF = hasCSRF || k.Name == "csrf_token"
+	}
+	if !hasCSRF { // some versions set it on the first authenticated read
+		_, _, _ = do(http.MethodGet, "/api/v1/auth/me", "", nil, false)
+	}
+	body, _ := json.Marshal(map[string]any{"name": "developer-harness", "scopes": deerFlowScopes, "expires_in_days": 365})
+	code, b, err = do(http.MethodPost, "/api/v1/auth/pats", "application/json", bytes.NewReader(body), true)
+	if err != nil {
+		return "", "", err
+	}
+	if code >= 300 {
+		return "", "", fmt.Errorf("DeerFlow would not create the token (%d): %s", code, truncateStr(string(b), 200))
+	}
+	var out struct {
+		Token     string `json:"token"`
+		ExpiresAt string `json:"expires_at"`
+	}
+	if json.Unmarshal(b, &out) != nil || !strings.HasPrefix(out.Token, "dfp_") {
+		return "", "", errors.New("DeerFlow answered without a token")
+	}
+	return out.Token, out.ExpiresAt, nil
 }
 
 func loopbackHost(h string) bool {

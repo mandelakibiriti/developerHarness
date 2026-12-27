@@ -76,7 +76,7 @@ type telemetry struct {
 	Budget     any            `json:"budget,omitempty"`
 }
 
-const recentCalls = 25
+const recentCalls = 200 // the page scrolls; older calls are in the timeline
 
 // aggregate folds events into project telemetry; now fixes "today" and the window.
 func aggregate(evs []events.Event, days int, now time.Time) telemetry {

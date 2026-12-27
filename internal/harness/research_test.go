@@ -86,14 +86,7 @@ func TestResearchWaitsForThePlanThenRunsClaudeCodeInTheTopicFolder(t *testing.T)
 	}
 	approvePlan(t, do, tdir)
 
-	// a stand-in for claude: it records its arguments and stdin, then writes the two files
-	bin := filepath.Join(t.TempDir(), "claude")
-	os.WriteFile(filepath.Join(tdir, "..", "..", "notes.src"), []byte(goodNotes), 0o644)
-	script := "#!/bin/sh\necho \"$@\" > args.txt\ncat > prompt.txt\ncp ../../notes.src notes.md\necho '" + goodSources + "' > sources.json\necho done\n"
-	os.WriteFile(bin, []byte(script), 0o755)
-	old := claudeBin
-	claudeBin = bin
-	t.Cleanup(func() { claudeBin = old })
+	fakeClaude(t, "write")
 
 	if rec := do("POST", "/api/craft/research", body); rec.Code != 200 {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body)
@@ -102,7 +95,7 @@ func TestResearchWaitsForThePlanThenRunsClaudeCodeInTheTopicFolder(t *testing.T)
 		t.Fatalf("state %s: %s\n%s", j.State, j.Error, j.Log)
 	}
 	args, _ := os.ReadFile(filepath.Join(tdir, "args.txt"))
-	for _, want := range []string{"-p", "--allowedTools " + claudeTools, "--disallowedTools Bash"} {
+	for _, want := range []string{"-p", "--allowedTools " + claudeTools, "--disallowedTools Bash", "--model sonnet"} {
 		if !strings.Contains(string(args), want) {
 			t.Errorf("claude was run without %q: %s", want, args)
 		}
@@ -125,11 +118,7 @@ func TestResearchWaitsForThePlanThenRunsClaudeCodeInTheTopicFolder(t *testing.T)
 func TestResearchFailsWhenTheToolWritesNoNotes(t *testing.T) {
 	do, tdir := researchTopic(t)
 	approvePlan(t, do, tdir)
-	bin := filepath.Join(t.TempDir(), "claude")
-	os.WriteFile(bin, []byte("#!/bin/sh\ncat >/dev/null\necho nothing to do\n"), 0o755)
-	old := claudeBin
-	claudeBin = bin
-	t.Cleanup(func() { claudeBin = old })
+	fakeClaude(t, "nothing")
 	do("POST", "/api/craft/research", `{"domain":"ml","topic":"gradient-descent","tool":"claude","prompt":"x"}`)
 	if j := waitResearch(t, do); j.State != "failed" || !strings.Contains(j.Error, "notes.md") {
 		t.Fatalf("%+v", j)
@@ -243,3 +232,92 @@ func TestLastAITextReadsBothShapes(t *testing.T) {
 }
 
 func jsonString(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+// fakeClaude makes this test binary stand in for claude (see TestMain), so the
+// test runs on Windows too.
+func fakeClaude(t *testing.T, mode string) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_CLAUDE", mode)
+	old := claudeBin
+	claudeBin = exe
+	t.Cleanup(func() { claudeBin = old })
+}
+
+// fakeClaudeMain records its arguments and stdin; in "write" mode it writes
+// the notes and sources the way a research run does.
+func fakeClaudeMain(mode string, args []string) int {
+	in, _ := io.ReadAll(os.Stdin)
+	if mode != "write" {
+		println("nothing to do")
+		return 0
+	}
+	os.WriteFile("args.txt", []byte(strings.Join(args, " ")), 0o644)
+	os.WriteFile("prompt.txt", in, 0o644)
+	os.WriteFile("notes.md", []byte(goodNotes), 0o644)
+	os.WriteFile("sources.json", []byte(goodSources), 0o644)
+	println("done")
+	return 0
+}
+
+func TestConnectDeerFlowSignsInMakesATokenAndKeepsOnlyTheToken(t *testing.T) {
+	do, _ := researchTopic(t)
+	var made, loggedOut bool
+	df := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/auth/login/local":
+			r.ParseForm()
+			if r.Form.Get("username") != "me@example.test" || r.Form.Get("password") != "test-pass" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "session_cookie", Value: "s1", Path: "/"})
+			http.SetCookie(w, &http.Cookie{Name: "csrf_token", Value: "c1", Path: "/"})
+			io.WriteString(w, `{"expires_in":1}`)
+		case "/api/v1/auth/pats":
+			sc, _ := r.Cookie("session_cookie")
+			cc, _ := r.Cookie("csrf_token")
+			if sc == nil || cc == nil || r.Header.Get("X-CSRF-Token") != cc.Value {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			var body struct{ Scopes []string }
+			json.NewDecoder(r.Body).Decode(&body)
+			if strings.Join(body.Scopes, " ") != "threads:read threads:write runs:create runs:read" {
+				t.Errorf("scopes %v", body.Scopes)
+			}
+			made = true
+			w.WriteHeader(http.StatusCreated)
+			io.WriteString(w, `{"token":"dfp_made-here","expires_at":"2027-12-28T00:00:00Z"}`)
+		case "/api/v1/auth/logout":
+			loggedOut = true
+		}
+	}))
+	defer df.Close()
+	if rec := do("PUT", "/api/craft/deerflow", `{"base_url":"`+df.URL+`"}`); rec.Code != 200 {
+		t.Fatal(rec.Body)
+	}
+	if rec := do("POST", "/api/craft/deerflow/connect", `{"email":"me@example.test","password":"wrong"}`); rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "wrong") {
+		t.Fatalf("bad password: %d %s", rec.Code, rec.Body)
+	}
+	rec := do("POST", "/api/craft/deerflow/connect", `{"email":"me@example.test","password":"test-pass"}`)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "dfp_") || !made || !loggedOut {
+		t.Fatalf("%d %s made=%v loggedOut=%v", rec.Code, rec.Body, made, loggedOut)
+	}
+	var got struct {
+		HasToken bool `json:"has_token"`
+	}
+	json.Unmarshal(do("GET", "/api/craft/deerflow", "").Body.Bytes(), &got)
+	if !got.HasToken {
+		t.Error("no token saved")
+	}
+	// deerFlowConfig has only base_url and token, so the email and password
+	// cannot be written to deerflow.json
+	b, _ := json.Marshal(deerFlowConfig{BaseURL: "x", Token: "dfp_y"})
+	if strings.Contains(string(b), "pass") || strings.Contains(string(b), "mail") {
+		t.Errorf("deerflow.json would hold %s", b)
+	}
+}

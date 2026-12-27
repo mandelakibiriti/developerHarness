@@ -30,9 +30,13 @@ export const Diagram = C("Diagram", "A figure drawn by the seecode renderer from
   spec: z.record(z.string(), z.any()),
   caption: z.string(),
 });
+export const Figure = C("Figure", "A finished figure that Claude Code drew with a skill, saved in this topic's figures folder. Use only a file listed under FIGURES, at most once each; the harness embeds it as it is. Write the Prose around it: what each part stands for and what to do with it.", {
+  file: z.string(),
+  caption: z.string(),
+});
 export const Section = C("Section", "One part of the page with an h2 title. Start each section with Prose; use a Diagram wherever a picture explains better than words.", {
   title: z.string(),
-  blocks: z.array(z.union([Prose.ref, Callout.ref, Formula.ref, Steps.ref, Table.ref, Diagram.ref])),
+  blocks: z.array(z.union([Prose.ref, Callout.ref, Formula.ref, Steps.ref, Table.ref, Diagram.ref, Figure.ref])),
 });
 export const QA = C("QA", "A check-yourself question and its short answer.", {
   question: z.string(),
@@ -48,5 +52,5 @@ export const Page = C("Page", "The whole explainer.", {
 
 export const library = createLibrary({
   root: "Page",
-  components: [Page, Section, Prose, Callout, Formula, Steps, Table, Diagram, QA],
+  components: [Page, Section, Prose, Callout, Formula, Steps, Table, Diagram, Figure, QA],
 });

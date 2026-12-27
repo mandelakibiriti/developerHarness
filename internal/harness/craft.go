@@ -169,6 +169,8 @@ type topicState struct {
 	// Explainers lists every version, oldest first: explainer.html, explainer-2.html, ...
 	Explainers []string `json:"explainers"`
 	Plan       bool     `json:"plan"` // plan.md is there
+	// Figures are the skill-drawn figures in figures/, e.g. figures/concept.html.
+	Figures []string `json:"figures"`
 	// Gates are the review decisions from status.json; PublishedURL is where
 	// the publish step put it.
 	Gates        map[string]gate `json:"gates"`
@@ -241,6 +243,12 @@ func listDomains(root string) []domainState {
 				}
 			}
 			st.Explainers = explainerVersions(td)
+			st.Figures = []string{}
+			if fs, _ := filepath.Glob(filepath.Join(td, "figures", "*.html")); len(fs) > 0 {
+				for _, f := range fs {
+					st.Figures = append(st.Figures, "figures/"+filepath.Base(f))
+				}
+			}
 			if _, err := os.Stat(filepath.Join(td, "plan.md")); err == nil {
 				st.Plan = true
 			}

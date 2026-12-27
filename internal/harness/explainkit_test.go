@@ -180,7 +180,7 @@ root = Page("Gradient descent", "Walk downhill.", [s1, s2, s4], [q1, q2, q3, q4,
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	calls := asked()
-	if !strings.Contains(calls[0], "Placing parts by the numbers") {
+	if !strings.Contains(calls[0], "The curve spans world x") {
 		t.Error("the concept prompt does not teach curve, on, tangent and drop")
 	}
 	for _, want := range []string{`"Rider" sits at x = 0`, `"Slope bar" is labelled in the figure but no Table row`} {
@@ -191,5 +191,41 @@ root = Page("Gradient descent", "Walk downhill.", [s1, s2, s4], [q1, q2, q3, q4,
 	page, _ := os.ReadFile(filepath.Join(topic, "explainer.html"))
 	if !strings.Contains(string(page), "fig-") {
 		t.Error("no figure on the page")
+	}
+}
+
+// Split mode: Claude Code drew the object as figures/concept.html; the chat
+// model writes the page and places it with Figure, and needs no isometric spec.
+func TestComponentsModePlacesAFigureClaudeDrew(t *testing.T) {
+	page := `root = Page("Gradient descent", "Walk downhill.", [s1, s2, s3], [q1, q2, q3, q4, q5], ["s1"])
+s1 = Section("The bench", [p1, f1])
+p1 = Prose("The rider stands for x.")
+f1 = Figure("figures/concept.html", "The descent bench at step 2.")
+s2 = Section("Steps", [p2, d1])
+p2 = Prose("Each step is the same loop.")
+d1 = Diagram({"type": "loop", "steps": ["Measure", "Step", "Repeat"], "motion": "loop"}, "One step.")
+s3 = Section("Example", [t1])
+t1 = Table(["t", "x"], [[0, 2], [1, 1.6]])
+q1 = QA("a?", "a")
+q2 = QA("b?", "b")
+q3 = QA("c?", "c")
+q4 = QA("d?", "d")
+q5 = QA("e?", "e")`
+	h, topic, asked := explainRuntime(t, page)
+	os.MkdirAll(filepath.Join(topic, "figures"), 0o755)
+	os.WriteFile(filepath.Join(topic, "figures", "concept.html"), []byte(`<!DOCTYPE html><html><head><title>Descent bench</title></head><body><svg id="bench"></svg><script>1</script></body></html>`), 0o644)
+	rec := serveJSON(h, http.MethodPost, "/api/craft/explain", `{"domain":"ml","topic":"gd","mode":"components","kind":"concept"}`)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	calls := asked()
+	if len(calls) != 1 || !strings.Contains(calls[0], "- figures/concept.html: Descent bench") || strings.Contains(calls[0], "The curve spans world x") {
+		t.Fatalf("prompt did not offer the figure (or still taught isometric placement); %d calls", len(calls))
+	}
+	var out struct{ File string }
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	b, _ := os.ReadFile(filepath.Join(topic, out.File))
+	if !strings.Contains(string(b), `sandbox="allow-scripts"`) || !strings.Contains(string(b), "&lt;svg id=&quot;bench&quot;") {
+		t.Errorf("the figure was not embedded in a sandboxed frame")
 	}
 }
