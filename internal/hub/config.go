@@ -42,6 +42,12 @@ type Tool struct {
 	Stop   []string `json:"stop,omitempty"`
 	URL    string   `json:"url,omitempty"`    // web UI to open
 	Health string   `json:"health,omitempty"` // answers when the tool is up
+	// Open is the page Launch opens once the tool answers, when it is not URL
+	// itself (DeerFlow's chats rather than its landing page).
+	Open string `json:"open,omitempty"`
+	// BootSecs is how long the tool usually takes to answer after it starts,
+	// so the page can say so while it waits.
+	BootSecs int `json:"boot_secs,omitempty"`
 	// Process lists command-line fragments that identify the tool's processes,
 	// for tools whose memory is not all under the process that owns Health.
 	Process []string `json:"process,omitempty"`
@@ -113,7 +119,7 @@ func load(path string, known map[string]bool) (*Config, error) {
 		if t.Name == "" && !known[t.ID] {
 			t.Name = t.ID // a known tool keeps its own name
 		}
-		for _, u := range []string{t.URL, t.Health} {
+		for _, u := range []string{t.URL, t.Health, t.Open} {
 			if u != "" && !localURL(u) {
 				return nil, fmt.Errorf("tool %q: %q must be an http(s) address on this machine", t.ID, u)
 			}

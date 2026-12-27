@@ -31,6 +31,7 @@ type launcher struct {
 	mu      sync.Mutex
 	procs   map[string]*supervisor.Process
 	started map[string]bool
+	since   map[string]time.Time // when the hub started each tool
 }
 
 func newLauncher(logDir string) *launcher {
@@ -40,7 +41,7 @@ func newLauncher(logDir string) *launcher {
 	}
 	return &launcher{logDir: logDir, open: "open", token: hex.EncodeToString(b), inst: newInstaller(logDir, installDirs()), scout: newScout(),
 		upd:   newUpdateStore(logDir, Updates),
-		procs: map[string]*supervisor.Process{}, started: map[string]bool{}}
+		procs: map[string]*supervisor.Process{}, started: map[string]bool{}, since: map[string]time.Time{}}
 }
 
 func defaultLogDir() string {
@@ -82,14 +83,29 @@ func (l *launcher) canStop(t Tool, state string) bool {
 	return (state == Running || state == Starting) && l.started[t.ID]
 }
 
-// starting: the hub started the tool, its process is alive, and it is not
-// answering yet. A slow service (DeerFlow takes up to a minute) shows as
-// starting instead of offering Launch again.
-func (l *launcher) starting(t Tool, state string) bool {
+// starting reports a tool that is on its way up but whose page does not
+// answer yet, and for how long the hub has waited (0 when the hub did not
+// start it). Two cases: the hub started it and its process is alive, or a
+// slow tool's processes (BootSecs, matched by Process) run while Health is silent. A slow
+// service (DeerFlow takes minutes) then shows a loader, not Launch.
+func (l *launcher) starting(t Tool, st ToolStatus) (bool, int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if t.Health == "" || st.answering {
+		return false, 0
+	}
 	p := l.procs[t.ID]
-	return state == Ready && p != nil && p.Running()
+	mine := p != nil && p.Running()
+	// started elsewhere: only a tool known to boot slowly, so an app whose
+	// server is simply off is not shown as starting for ever
+	if !mine && (st.State != Running || t.BootSecs == 0) {
+		return false, 0
+	}
+	secs := 0
+	if at, ok := l.since[t.ID]; ok && mine {
+		secs = int(time.Since(at).Seconds())
+	}
+	return true, secs
 }
 
 var (
@@ -113,6 +129,7 @@ func (l *launcher) start(t Tool) error {
 			return err
 		}
 		l.procs[t.ID] = p
+		l.since[t.ID] = time.Now()
 	} else {
 		for _, a := range t.Detect.Apps {
 			if path := appBundlePath(a); path != "" {

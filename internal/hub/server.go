@@ -67,8 +67,9 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 		if c != nil {
 			all := statuses(r.Context(), sys, c.Tools)
 			for i := range all {
-				if l.starting(c.Tools[i], all[i].State) {
+				if ok, secs := l.starting(c.Tools[i], all[i]); ok {
 					all[i].State = Starting
+					all[i].StartingFor = secs
 				}
 				all[i].CanStart = l.canStart(c.Tools[i], all[i].State)
 				all[i].CanStop = l.canStop(c.Tools[i], all[i].State)

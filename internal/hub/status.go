@@ -23,12 +23,19 @@ const (
 
 // ToolStatus is what the page shows. It deliberately has no command or folder.
 type ToolStatus struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Role      string   `json:"role"`
-	Note      string   `json:"note,omitempty"`
-	URL       string   `json:"url,omitempty"`
-	State     string   `json:"state"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Role  string `json:"role"`
+	Note  string `json:"note,omitempty"`
+	URL   string `json:"url,omitempty"`
+	Open  string `json:"open,omitempty"` // the page Launch opens; URL when empty
+	State string `json:"state"`
+	// While starting: seconds since the hub started it (0 if it did not), and
+	// how long the tool usually takes.
+	StartingFor int `json:"starting_for,omitempty"`
+	BootSecs    int `json:"boot_secs,omitempty"`
+	// answering: its health address answered on this check.
+	answering bool
 	MemoryMB  int      `json:"memory_mb,omitempty"`
 	Models    []string `json:"models,omitempty"`
 	Data      string   `json:"data,omitempty"`
@@ -158,7 +165,7 @@ func statuses(ctx context.Context, sys system, tools []Tool) []ToolStatus {
 }
 
 func status(ctx context.Context, sys system, t Tool, ps []process, ports map[string][]int) ToolStatus {
-	st := ToolStatus{ID: t.ID, Name: t.Name, Role: t.Role, Note: t.Note, URL: t.URL,
+	st := ToolStatus{ID: t.ID, Name: t.Name, Role: t.Role, Note: t.Note, URL: t.URL, Open: t.Open, BootSecs: t.BootSecs,
 		Models: t.Models, Data: t.Data, Autostart: t.Autostart, Profiles: t.Profiles,
 		Kind: t.Kind, Source: t.Source, Caveat: t.Caveat, Purpose: t.Purpose}
 	if len(t.Detect.Bins) > 0 {
@@ -179,6 +186,7 @@ func status(ctx context.Context, sys system, t Tool, ps []process, ports map[str
 	matched := len(roots) > 0
 
 	healthy := t.Health != "" && sys.up(ctx, t.Health)
+	st.answering = healthy
 	if healthy {
 		if u, err := url.Parse(t.Health); err == nil {
 			for _, pid := range ports[u.Port()] {
