@@ -43,10 +43,10 @@ func TestShellServesHubAndFlagsMissingToolsAsNotInstalled(t *testing.T) {
 	if rec := get(h, "/hub/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Harness Hub") {
 		t.Errorf("/hub/ = %d", rec.Code)
 	}
-	// every /uikit/ script the shell page loads must answer
+	// every /uikit/ script and stylesheet the shell page loads must answer
 	idx := get(h, "/").Body.String()
-	for _, m := range regexp.MustCompile(`src="(/uikit/[^"]+)"`).FindAllStringSubmatch(idx, -1) {
-		if rec := get(h, m[1]); rec.Code != 200 || !strings.Contains(rec.Body.String(), "window.Kit") {
+	for _, m := range regexp.MustCompile(`(?:src|href)="(/uikit/[^"]+)"`).FindAllStringSubmatch(idx, -1) {
+		if rec := get(h, m[1]); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Kit") {
 			t.Errorf("%s = %d", m[1], rec.Code)
 		}
 	}

@@ -1,0 +1,576 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "Badge": {
+   "$ref": "#/$defs/Badge"
+  },
+  "Pipeline": {
+   "$ref": "#/$defs/Pipeline"
+  },
+  "Card": {
+   "$ref": "#/$defs/Card"
+  },
+  "EmptyState": {
+   "$ref": "#/$defs/EmptyState"
+  },
+  "Loader": {
+   "$ref": "#/$defs/Loader"
+  },
+  "DocList": {
+   "$ref": "#/$defs/DocList"
+  },
+  "Reader": {
+   "$ref": "#/$defs/Reader"
+  },
+  "ProvenanceAside": {
+   "$ref": "#/$defs/ProvenanceAside"
+  },
+  "ReviewPanel": {
+   "$ref": "#/$defs/ReviewPanel"
+  },
+  "KnowledgeGraph": {
+   "$ref": "#/$defs/KnowledgeGraph"
+  },
+  "PromptEditor": {
+   "$ref": "#/$defs/PromptEditor"
+  }
+ },
+ "required": [
+  "Badge",
+  "Pipeline",
+  "Card",
+  "EmptyState",
+  "Loader",
+  "DocList",
+  "Reader",
+  "ProvenanceAside",
+  "ReviewPanel",
+  "KnowledgeGraph",
+  "PromptEditor"
+ ],
+ "additionalProperties": false,
+ "$defs": {
+  "Node": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Badge"
+    },
+    {
+     "$ref": "#/$defs/Pipeline"
+    },
+    {
+     "$ref": "#/$defs/Card"
+    },
+    {
+     "$ref": "#/$defs/EmptyState"
+    },
+    {
+     "$ref": "#/$defs/Loader"
+    },
+    {
+     "$ref": "#/$defs/DocList"
+    },
+    {
+     "$ref": "#/$defs/Reader"
+    },
+    {
+     "$ref": "#/$defs/ProvenanceAside"
+    },
+    {
+     "$ref": "#/$defs/ReviewPanel"
+    },
+    {
+     "$ref": "#/$defs/KnowledgeGraph"
+    },
+    {
+     "$ref": "#/$defs/PromptEditor"
+    }
+   ]
+  },
+  "Badge": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "The word or two to show."
+    },
+    "tone": {
+     "type": "string",
+     "enum": [
+      "neutral",
+      "ok",
+      "warn",
+      "err",
+      "accent"
+     ],
+     "description": "neutral, ok, warn, err or accent."
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false,
+   "description": "A short status word, coloured by tone."
+  },
+  "Pipeline": {
+   "type": "object",
+   "properties": {
+    "steps": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string",
+        "description": "What was chosen or made at this step."
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "done",
+         "current",
+         "todo",
+         "blocked"
+        ]
+       }
+      },
+      "required": [
+       "label",
+       "state"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "steps"
+   ],
+   "additionalProperties": false,
+   "description": "A row of numbered steps; done steps are ticked and the current one is outlined. Steps that are done or current can be picked."
+  },
+  "Card": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "body": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "$ref": "#/$defs/Node"
+       }
+      ]
+     },
+     "description": "Paragraphs and components, in order."
+    },
+    "eyebrow": {
+     "type": "string",
+     "description": "A small line above the title."
+    },
+    "lede": {
+     "type": "string",
+     "description": "One line under the title."
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false,
+   "description": "A titled panel. body holds text and other components."
+  },
+  "EmptyState": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "hint": {
+     "type": "string"
+    },
+    "action": {
+     "type": "string",
+     "description": "The button's label, if there is something to do."
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false,
+   "description": "What to show when a list has nothing yet, and the one thing to do about it."
+  },
+  "Loader": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "secs": {
+     "type": "number",
+     "description": "Seconds it has taken so far."
+    },
+    "usual": {
+     "type": "number",
+     "description": "Seconds it usually takes."
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false,
+   "description": "A service on its way up: spinner, time taken and the usual time."
+  },
+  "DocList": {
+   "type": "object",
+   "properties": {
+    "groups": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string"
+       },
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "kind": {
+           "type": "string",
+           "description": "notes, sources, plan, explainer, build…"
+          },
+          "state": {
+           "type": "string",
+           "enum": [
+            "draft",
+            "review",
+            "approved",
+            "changes",
+            "published",
+            "none"
+           ]
+          },
+          "meta": {
+           "type": "string",
+           "description": "A short line: a date, a size, a count."
+          }
+         },
+         "required": [
+          "id",
+          "label",
+          "kind"
+         ],
+         "additionalProperties": false
+        }
+       }
+      },
+      "required": [
+       "title",
+       "items"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "filters": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "The kinds to offer as filters, in order."
+    },
+    "selected": {
+     "type": "string",
+     "description": "The id of the open item."
+    }
+   },
+   "required": [
+    "groups"
+   ],
+   "additionalProperties": false,
+   "description": "Documents grouped under headings, with search and kind filters. Each item shows its review state."
+  },
+  "Reader": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "tabs": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "markdown",
+         "html",
+         "json",
+         "text"
+        ]
+       },
+       "content": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "label",
+       "kind",
+       "content"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "crumb": {
+     "type": "string",
+     "description": "Where it lives, e.g. machine-learning / gradient-descent."
+    },
+    "path": {
+     "type": "string",
+     "description": "The file path, offered to copy."
+    }
+   },
+   "required": [
+    "title",
+    "tabs"
+   ],
+   "additionalProperties": false,
+   "description": "One document with tabs: markdown, html (shown in a sandboxed frame), json or text."
+  },
+  "ProvenanceAside": {
+   "type": "object",
+   "properties": {
+    "facts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "label",
+       "value"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "chain": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "done",
+         "current",
+         "todo"
+        ]
+       }
+      },
+      "required": [
+       "label",
+       "state"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "sources": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string"
+       },
+       "url": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "title"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "facts"
+   ],
+   "additionalProperties": false,
+   "description": "Where a document came from: facts, the chain of steps it went through, and its sources."
+  },
+  "ReviewPanel": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "What is being reviewed."
+    },
+    "checks": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string"
+       },
+       "ok": {
+        "type": "boolean"
+       },
+       "detail": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "label",
+       "ok"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "draft",
+      "review",
+      "approved",
+      "changes",
+      "published",
+      "none"
+     ],
+     "description": "The current decision."
+    },
+    "comment": {
+     "type": "string",
+     "description": "A comment already written."
+    }
+   },
+   "required": [
+    "title",
+    "checks"
+   ],
+   "additionalProperties": false,
+   "description": "A decision on one document: the automatic checks, a comment, and Approve, Request changes or Edit."
+  },
+  "KnowledgeGraph": {
+   "type": "object",
+   "properties": {
+    "nodes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "domain",
+         "topic",
+         "doc"
+        ]
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "draft",
+         "review",
+         "approved",
+         "changes",
+         "published",
+         "none"
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "label",
+       "kind"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "edges": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "from": {
+        "type": "string"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "from",
+       "to"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "selected": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "nodes",
+    "edges"
+   ],
+   "additionalProperties": false,
+   "description": "Domains, their topics and each topic's documents, laid out in columns; pick a node to see what it connects to."
+  },
+  "PromptEditor": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string",
+     "description": "What the prompt is for."
+    },
+    "run": {
+     "type": "string",
+     "description": "The Run button's label; leave out for copy only."
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false,
+   "description": "An editable prompt with Copy and an optional Run."
+  }
+ }
+}
