@@ -6,6 +6,7 @@ import (
 	"html"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -117,13 +118,14 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Domain, Topic, Prompt, Provider, Model string
+		Mode, Level                            string // Mode "components": OpenUI Lang + seecode; else free HTML
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
 	dir, ok := topicDir(req.Domain, req.Topic)
-	if !ok || strings.TrimSpace(req.Prompt) == "" {
+	if !ok || (req.Mode != "components" && strings.TrimSpace(req.Prompt) == "") {
 		http.Error(w, "domain, topic and prompt are required", http.StatusBadRequest)
 		return
 	}
@@ -134,6 +136,10 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 	}
 	if rt.effectiveLLM(req.Provider, req.Model).APIKey == "" {
 		http.Error(w, "no API key configured: add one in Settings", http.StatusBadRequest)
+		return
+	}
+	if req.Mode == "components" {
+		rt.explainWithComponents(w, r, req.Domain, req.Topic, req.Level, req.Provider, req.Model, dir, notes)
 		return
 	}
 	msg := req.Prompt + "\n\nYou cannot run skills or open files here: everything you need is below. " +
@@ -156,6 +162,12 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the model wrote a text-only page (no SVG or canvas figure); nothing was written. Try Run with Claude Code, which uses the skill, or a larger model", http.StatusBadGateway)
 		return
 	}
+	rt.writeExplainer(w, req.Domain, req.Topic, dir, page, meta, nil)
+}
+
+// writeExplainer stamps the page with the model that wrote it and adds it as
+// the next version; it never replaces a page.
+func (rt *Runtime) writeExplainer(w http.ResponseWriter, domain, topic, dir, page string, meta callMeta, extra map[string]any) {
 	page = stampPage(page, meta, time.Now())
 	name := nextExplainer(dir)
 	if name == "" {
@@ -175,11 +187,75 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rt.log.Append(events.Event{Ev: "explainer-written", Tool: "learn", Data: map[string]any{"domain": req.Domain, "topic": req.Topic, "file": name, "bytes": len(page),
-		"call": meta.Call, "provider": meta.Provider, "model": meta.Model}})
+	data := map[string]any{"domain": domain, "topic": topic, "file": name, "bytes": len(page),
+		"call": meta.Call, "provider": meta.Provider, "model": meta.Model}
+	resp := map[string]any{"file": name, "bytes": len(page), "model": meta.Model}
+	for k, v := range extra {
+		data[k], resp[k] = v, v
+	}
+	rt.log.Append(events.Event{Ev: "explainer-written", Tool: "learn", Data: data})
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"file": name, "bytes": len(page), "model": meta.Model})
+	_ = json.NewEncoder(w).Encode(resp)
 }
+
+// explainerRounds caps the repair rounds after the first draft.
+const explainerRounds = 3
+
+// explainWithComponents asks the model for the page in OpenUI Lang, compiles
+// it with the seecode skill, and sends the problems back until it is clean.
+func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request, domain, topic, level, provider, model, dir, notes string) {
+	seecode := findSeecode(filepath.Dir(filepath.Dir(dir)))
+	if seecode == "" {
+		http.Error(w, "components mode draws figures with the seecode skill, which is not installed: install it from Learn > Explainer skills", http.StatusBadRequest)
+		return
+	}
+	if _, err := exec.LookPath("node"); err != nil {
+		http.Error(w, errNoNode.Error(), http.StatusBadRequest)
+		return
+	}
+	if level == "" {
+		level = "beginner"
+	}
+	sources := kitSources(readCapped(filepath.Join(dir, "sources.json"), 32<<10))
+	meta := map[string]string{"domain": domain, "topic": topic, "level": level, "date": time.Now().Format("2006-01-02")}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
+	defer cancel()
+	msgs := []llm.Message{{Role: "user", Content: componentsPrompt(seecode, domain, topic, level, notes, sources)}}
+	source, call, err := rt.chatCall(ctx, "explainer", provider, model, compiler.Request{}, msgs)
+	if err != nil {
+		http.Error(w, "the model call failed: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	res, err := compileExplainer(ctx, source, seecode, meta, sources)
+	rounds := 0
+	for err == nil && rounds < explainerRounds && (len(res.Problems) > 0 || !res.Rubric.OK) {
+		rounds++
+		msgs = append(msgs, llm.Message{Role: "assistant", Content: source}, llm.Message{Role: "user", Content: repairPrompt(res)})
+		patch, _, perr := rt.chatCall(ctx, "explainer-repair", provider, model, compiler.Request{}, msgs)
+		if perr != nil {
+			break // keep the best page so far
+		}
+		source += "\n" + strings.TrimSpace(stripFence(patch))
+		msgs[len(msgs)-2].Content = source
+		res, err = compileExplainer(ctx, source, seecode, meta, sources)
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !res.Rubric.OK || res.Page == "" {
+		http.Error(w, "after "+strconv.Itoa(rounds)+" repair rounds the page still lacks "+strings.Join(res.Rubric.Missing, ", ")+"; nothing was written", http.StatusBadGateway)
+		return
+	}
+	rt.writeExplainer(w, domain, topic, dir, res.Page, call, map[string]any{
+		"mode": "components", "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric,
+	})
+}
+
+var fenceRE = regexp.MustCompile("(?m)^```[\\w-]*\\s*$")
+
+// stripFence drops markdown code fences some models put around code.
+func stripFence(s string) string { return fenceRE.ReplaceAllString(s, "") }
 
 // handleCraftPage serves a topic's explainer.html for the Learn tab's preview.
 func (rt *Runtime) handleCraftPage(w http.ResponseWriter, r *http.Request) {

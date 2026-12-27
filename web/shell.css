@@ -1363,3 +1363,15 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .pub-step p, .pub-kit p { margin: 0; }
 .pub-kit .btn { justify-self: start; }
 @media (max-width: 560px) { .pub-node small { display: none; } }
+/* Learn > Explain: how the page is made */
+.seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+.seg-btn { padding: 5px 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.seg-btn.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--fg); font-weight: 600; }
+.seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.make-card { display: grid; gap: 12px; padding: 14px; }
+.make-card > p { margin: 0; }
+.make-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; counter-reset: mk; }
+.make-flow li { counter-increment: mk; display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.make-flow b { font-size: 13px; } .make-flow b::before { content: counter(mk) ". "; color: var(--accent); }
+.make-flow small { color: var(--muted); font-size: 12px; }
+@media (max-width: 640px) { .make-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
