@@ -1358,5 +1358,5 @@
   new MutationObserver(() => document.querySelectorAll(".explainer-frame").forEach((f) => f.contentWindow?.postMessage({ harnessTheme: document.documentElement.dataset.theme }, "*")))
     .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-  window.Learn = { showResearch, showLearn, openStage, openResearch, skillGuide };
+  window.Learn = { showResearch, showLearn, openStage, openResearch, skillGuide, claudePicker, claudeChoice };
 })();

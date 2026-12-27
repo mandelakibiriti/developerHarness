@@ -1,0 +1,21 @@
+{
+  "name": "descent-bench",
+  "title": "Descent bench",
+  "description": "Gradient descent on any f(x), step by step: the curve, a ball at the current x, the slope there, and every step taken. The reader presses Step, Run or Reset; the readout shows x, f(x) and the slope at each step.",
+  "kinds": ["concept", "machine"],
+  "fits": "an algorithm that moves a point along a function by a rule: gradient descent, learning rate, Newton's method, overshoot and divergence",
+  "props": {
+    "type": "object",
+    "required": ["f", "from", "to", "x0", "rate"],
+    "properties": {
+      "f": { "type": "string", "maxLength": 80, "description": "the function of x: numbers, x, + - * / ^, ( ), sqrt exp log abs sin cos tanh" },
+      "from": { "type": "number", "description": "left end of the x range shown" },
+      "to": { "type": "number", "description": "right end of the x range shown" },
+      "x0": { "type": "number", "description": "the starting x" },
+      "rate": { "type": "number", "minimum": 0, "maximum": 10, "description": "the learning rate α in x ← x − α·f′(x)" },
+      "steps": { "type": "integer", "minimum": 1, "maximum": 60, "default": 12, "description": "how many steps the figure computes" },
+      "label": { "type": "string", "maxLength": 60, "default": "", "description": "a short title over the figure" }
+    }
+  },
+  "example": { "f": "(x-2)^2", "from": -1, "to": 5, "x0": 0, "rate": 0.1, "steps": 12, "label": "Learning rate 0.1" }
+}

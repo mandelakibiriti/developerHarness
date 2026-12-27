@@ -23,7 +23,7 @@ import (
 // explainkit/compile.mjs parses it and draws every Diagram with the installed
 // seecode skill, and its problems go back to the model for a few rounds.
 //
-//go:embed explainkit/compile.mjs explainkit/figure.mjs explainkit/figure.md explainkit/library.schema.json explainkit/prompt.txt explainkit/vendor/openui-parser.mjs
+//go:embed explainkit/compile.mjs explainkit/figures explainkit/figure.mjs explainkit/figure.md explainkit/library.schema.json explainkit/prompt.txt explainkit/vendor/openui-parser.mjs
 var explainKit embed.FS
 
 // seecodeTypes are the seecode types the prompt teaches when the kind of
@@ -219,6 +219,9 @@ type kitResult struct {
 	Page     string       `json:"page"`
 	Problems []kitProblem `json:"problems"`
 	Rubric   kitRubric    `json:"rubric"`
+	Stats    struct {
+		Reused []string `json:"reused"` // reusable figures drawn on the page
+	} `json:"stats"`
 }
 
 // kitSources numbers sources.json as s1, s2 ... so the model can cite them
@@ -270,7 +273,7 @@ func topicFigures(dir string) []kitFigure {
 	return out
 }
 
-func componentsPrompt(seecode, kind, domain, topic, level string, notes string, sources []kitSource, figures []kitFigure) string {
+func componentsPrompt(seecode, kind, domain, topic, level string, notes string, sources []kitSource, figures []kitFigure, reuse []reusableFigure) string {
 	k, known := kitKinds[kind]
 	if len(figures) > 0 { // the object is drawn already: no need to teach how to build one
 		k.Docs, k.Figure = nil, false
@@ -311,6 +314,7 @@ func componentsPrompt(seecode, kind, domain, topic, level string, notes string, 
 			fmt.Fprintf(&b, "- %s: %s\n", f.File, f.Title)
 		}
 	}
+	b.WriteString(reusablePrompt(reuse))
 	b.WriteString("\n## SOURCES (cite by id)\n\n")
 	for _, s := range sources {
 		fmt.Fprintf(&b, "- %s: %s (%s, %s)\n", s.ID, s.Title, s.Publisher, s.Date)
@@ -345,7 +349,7 @@ func repairPrompt(r kitResult) string {
 var errNoNode = errors.New("components mode needs Node.js 20 or newer on PATH")
 
 // compileExplainer runs compile.mjs on the model's OpenUI Lang.
-func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource, require [][]string, mapping bool, figures []kitFigure) (kitResult, error) {
+func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource, require [][]string, mapping bool, figures []kitFigure, reuse []reusableFigure) (kitResult, error) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		return kitResult{}, errNoNode
@@ -358,7 +362,7 @@ func compileExplainer(ctx context.Context, source, seecode string, meta map[stri
 	for _, f := range figures {
 		figs[f.File] = f.HTML
 	}
-	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources, "require": require, "mapping": mapping, "figures": figs})
+	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources, "require": require, "mapping": mapping, "figures": figs, "reusable": reusableForCompile(reuse)})
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "compile.mjs"))
