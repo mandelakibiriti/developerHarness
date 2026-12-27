@@ -168,6 +168,11 @@ type topicState struct {
 	Build     bool   `json:"build"` // build/ has something besides .gitkeep
 	// Explainers lists every version, oldest first: explainer.html, explainer-2.html, ...
 	Explainers []string `json:"explainers"`
+	Plan       bool     `json:"plan"` // plan.md is there
+	// Gates are the review decisions from status.json; PublishedURL is where
+	// the publish step put it.
+	Gates        map[string]gate `json:"gates"`
+	PublishedURL string          `json:"published_url,omitempty"`
 }
 
 type domainState struct {
@@ -236,6 +241,11 @@ func listDomains(root string) []domainState {
 				}
 			}
 			st.Explainers = explainerVersions(td)
+			if _, err := os.Stat(filepath.Join(td, "plan.md")); err == nil {
+				st.Plan = true
+			}
+			ts := readStatus(td)
+			st.Gates, st.PublishedURL = ts.Gates, ts.PublishedURL
 			st.Explainer = len(st.Explainers) > 0
 			if bs, err := os.ReadDir(filepath.Join(td, "build")); err == nil {
 				for _, f := range bs {
@@ -259,6 +269,8 @@ func (rt *Runtime) handleCraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.Method == http.MethodPatch || r.Method == http.MethodDelete:
+		rt.handleCraftEdit(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/craft":
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"root": homeRel(root), "domains": listDomains(root)})

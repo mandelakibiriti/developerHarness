@@ -28,6 +28,9 @@
     theme: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 2v2", "M12 20v2", "M4.9 4.9l1.4 1.4", "M17.7 17.7l1.4 1.4", "M2 12h2", "M20 12h2", "M4.9 19.1l1.4-1.4", "M17.7 6.3l1.4-1.4"],
     test: ["M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "M9 12l2 2 4-4"],
     send: ["M22 2 11 13", "M22 2l-7 20-4-9-9-4z"],
+    add: ["M12 5v14", "M5 12h14"],
+    edit: ["M4 20h4L19 9l-4-4L4 16z", "M13 7l4 4"],
+    remove: ["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 13h10l1-13", "M9 7V4h6v3"],
     zoomIn: ["M12 5v14", "M5 12h14"],
     zoomOut: ["M5 12h14"],
     fit: ["M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5"],
@@ -58,6 +61,9 @@
     updates: "Check for updates",
     newSession: "New session",
     start: "Start",
+    add: "Add",
+    edit: "Edit",
+    remove: "Remove",
   };
 
   function icon(name) {

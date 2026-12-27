@@ -1115,6 +1115,12 @@ button.btn.destructive { background: var(--err); color: #fff; }
 /* Research and Learn tabs */
 .learn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .learn-bar .hif-input { flex: 1 1 200px; min-width: 0; }
+/* Research: rename or remove the chosen domain or topic */
+.learn-manage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.learn-manage .hif-input { flex: 1 1 220px; min-width: 0; }
+.learn-manage .hint { flex-basis: 100%; margin: 0; }
+.learn-manage .hint:empty { display: none; }
+.learn-manage button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .learn-steps { margin: 8px 0 12px; padding-left: 20px; font-size: 13px; }
 .learn-steps li { margin: 4px 0; }
 .learn-prompt { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; }
