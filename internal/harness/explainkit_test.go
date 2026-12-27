@@ -80,7 +80,7 @@ root = Page("Gradient descent", "Walk downhill.", [s1, s2, s3], [q1, q2, q3, q4,
 	if !strings.Contains(calls[0], "openui-lang") || !strings.Contains(calls[0], "# loop") || !strings.Contains(calls[0], "- s1: DL book (MIT Press, 2016)") || !strings.Contains(calls[0], "steps against the slope") {
 		t.Errorf("the first prompt lacks the language, the installed seecode types, the sources or the notes:\n%.600s", calls[0])
 	}
-	for _, want := range []string{"d2 [E_TYPE]", "use one of: loop, flowchart", `source "s9" is not in the SOURCES list`} {
+	for _, want := range []string{"d2 [E_TYPE]", "use one of: loop, flowchart, isometric, exploded", `source "s9" is not in the SOURCES list`} {
 		if !strings.Contains(calls[1], want) {
 			t.Errorf("repair prompt lacks %q:\n%s", want, calls[1])
 		}
@@ -134,5 +134,34 @@ func TestComponentsModeNeedsNodeAndSeecode(t *testing.T) {
 	}
 	if len(asked()) != 0 {
 		t.Error("the model was called without a way to draw the page")
+	}
+}
+
+func TestMachinePagesNeedTheirPartsDrawn(t *testing.T) {
+	// a machine page with only a loop is sent back for the isometric and exploded views
+	h, topic, asked := explainRuntime(t, draftPage,
+		`d2 = Diagram({"type": "exploded", "parts": ["Base", "Rotor"]}, "Apart.")
+d3 = Diagram({"type": "isometric", "parts": [{"label": "Base", "x": 0, "y": 0, "z": 0, "w": 10, "d": 10, "h": 2}]}, "Assembled.")
+s3 = Section("Example", [t1, d3])
+root = Page("Gradient descent", "Walk downhill.", [s1, s2, s3], [q1, q2, q3, q4, q5], ["s1"])`)
+	rec := serveJSON(h, http.MethodPost, "/api/craft/explain", `{"domain":"ml","topic":"gd","mode":"components","kind":"machine"}`)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	calls := asked()
+	for _, want := range []string{"# exploded", "# isometric", "# Isometric part grammar", "an exploded view of the same parts"} {
+		if !strings.Contains(calls[0], want) {
+			t.Errorf("machine prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(calls[0], "# loop") {
+		t.Error("machine prompt teaches types it does not use")
+	}
+	if !strings.Contains(calls[1], "a Diagram of type isometric") || !strings.Contains(calls[1], "a Diagram of type exploded") {
+		t.Errorf("repair does not ask for the parts views:\n%s", calls[1])
+	}
+	page, _ := os.ReadFile(filepath.Join(topic, "explainer.html"))
+	if !strings.Contains(string(page), "OpenUI Lang (machine)") {
+		t.Error("page meta does not name the kind")
 	}
 }

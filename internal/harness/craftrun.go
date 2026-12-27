@@ -118,7 +118,7 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Domain, Topic, Prompt, Provider, Model string
-		Mode, Level                            string // Mode "components": OpenUI Lang + seecode; else free HTML
+		Mode, Kind, Level                      string // Mode "components": OpenUI Lang + seecode; else free HTML
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
@@ -139,7 +139,7 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Mode == "components" {
-		rt.explainWithComponents(w, r, req.Domain, req.Topic, req.Level, req.Provider, req.Model, dir, notes)
+		rt.explainWithComponents(w, r, req.Domain, req.Topic, req.Kind, req.Level, req.Provider, req.Model, dir, notes)
 		return
 	}
 	msg := req.Prompt + "\n\nYou cannot run skills or open files here: everything you need is below. " +
@@ -203,7 +203,7 @@ const explainerRounds = 3
 
 // explainWithComponents asks the model for the page in OpenUI Lang, compiles
 // it with the seecode skill, and sends the problems back until it is clean.
-func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request, domain, topic, level, provider, model, dir, notes string) {
+func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request, domain, topic, kind, level, provider, model, dir, notes string) {
 	seecode := findSeecode(filepath.Dir(filepath.Dir(dir)))
 	if seecode == "" {
 		http.Error(w, "components mode draws figures with the seecode skill, which is not installed: install it from Learn > Explainer skills", http.StatusBadRequest)
@@ -217,16 +217,17 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		level = "beginner"
 	}
 	sources := kitSources(readCapped(filepath.Join(dir, "sources.json"), 32<<10))
-	meta := map[string]string{"domain": domain, "topic": topic, "level": level, "date": time.Now().Format("2006-01-02")}
+	meta := map[string]string{"domain": domain, "topic": topic, "level": level, "kind": kind, "date": time.Now().Format("2006-01-02")}
+	require := kitKinds[kind].Require
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 	defer cancel()
-	msgs := []llm.Message{{Role: "user", Content: componentsPrompt(seecode, domain, topic, level, notes, sources)}}
+	msgs := []llm.Message{{Role: "user", Content: componentsPrompt(seecode, kind, domain, topic, level, notes, sources)}}
 	source, call, err := rt.chatCall(ctx, "explainer", provider, model, compiler.Request{}, msgs)
 	if err != nil {
 		http.Error(w, "the model call failed: "+err.Error(), http.StatusBadGateway)
 		return
 	}
-	res, err := compileExplainer(ctx, source, seecode, meta, sources)
+	res, err := compileExplainer(ctx, source, seecode, meta, sources, require)
 	rounds := 0
 	for err == nil && rounds < explainerRounds && (len(res.Problems) > 0 || !res.Rubric.OK) {
 		rounds++
@@ -237,7 +238,7 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		}
 		source += "\n" + strings.TrimSpace(stripFence(patch))
 		msgs[len(msgs)-2].Content = source
-		res, err = compileExplainer(ctx, source, seecode, meta, sources)
+		res, err = compileExplainer(ctx, source, seecode, meta, sources, require)
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -248,7 +249,7 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	rt.writeExplainer(w, domain, topic, dir, res.Page, call, map[string]any{
-		"mode": "components", "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric,
+		"mode": "components", "kind": kind, "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric,
 	})
 }
 

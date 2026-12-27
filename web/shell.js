@@ -409,7 +409,7 @@ function copyCommand(t) {
 function askInstall(t) {
   const dlg = document.getElementById("install-dialog");
   const manager = t.install_cmd.split(" ")[0];
-  const source = { brew: "Homebrew", npm: "the npm registry", pipx: "PyPI" }[manager] || manager;
+  const source = { brew: "Homebrew", npm: "the npm registry", pipx: "PyPI", env: "GitHub (with the skills CLI)" }[manager] || manager;
   document.getElementById("install-title").textContent = "Install " + t.name + "?";
   document.getElementById("install-cmd").textContent = t.install_cmd;
   document.getElementById("install-note").textContent =

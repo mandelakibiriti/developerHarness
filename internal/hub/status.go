@@ -42,6 +42,7 @@ type ToolStatus struct {
 	Kind       string   `json:"kind,omitempty"`
 	Source     string   `json:"source,omitempty"`
 	Caveat     string   `json:"caveat,omitempty"`
+	Purpose    string   `json:"purpose,omitempty"`
 	InstallCmd string   `json:"install_cmd,omitempty"` // exact command, shown for approval
 	InstallErr string   `json:"install_blocked,omitempty"`
 	// Update is set when the last update check found a newer version.
@@ -159,7 +160,7 @@ func statuses(ctx context.Context, sys system, tools []Tool) []ToolStatus {
 func status(ctx context.Context, sys system, t Tool, ps []process, ports map[string][]int) ToolStatus {
 	st := ToolStatus{ID: t.ID, Name: t.Name, Role: t.Role, Note: t.Note, URL: t.URL,
 		Models: t.Models, Data: t.Data, Autostart: t.Autostart, Profiles: t.Profiles,
-		Kind: t.Kind, Source: t.Source, Caveat: t.Caveat}
+		Kind: t.Kind, Source: t.Source, Caveat: t.Caveat, Purpose: t.Purpose}
 	if len(t.Detect.Bins) > 0 {
 		st.Hint = t.Detect.Bins[0]
 	}

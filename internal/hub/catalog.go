@@ -122,6 +122,7 @@ func loadAll(path string, catalog func() ([]Tool, error)) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	cat = append(cat, checkedTools(path, cat)...) // the skills checked and added on the Learn tab
 	known := map[string]bool{}
 	for _, t := range cat {
 		known[t.ID] = true

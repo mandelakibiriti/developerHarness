@@ -24,9 +24,83 @@ import (
 //go:embed explainkit/compile.mjs explainkit/library.schema.json explainkit/prompt.txt explainkit/vendor/openui-parser.mjs
 var explainKit embed.FS
 
-// seecodeTypes are the seecode types the prompt teaches, read from the
-// installed skill so the prompt matches the renderer that will draw them.
+// seecodeTypes are the seecode types the prompt teaches when the kind of
+// topic is unknown, read from the installed skill so the prompt matches the
+// renderer that will draw them.
 var seecodeTypes = []string{"loop", "flowchart", "process", "line", "bar", "tree", "sequence"}
+
+// kitKind is what one kind of topic asks of the page in components mode: the
+// seecode types it teaches (and their docs), its rules, and the diagram types
+// the page must contain (each group is any-of). The kinds match Learn's.
+type kitKind struct {
+	Types   []string
+	Docs    []string // more seecode references, e.g. the isometric part grammar
+	Rules   []string
+	Require [][]string
+}
+
+var kitKinds = map[string]kitKind{
+	// anatomy's idea: explain an idea by building it as a working object. Here
+	// seecode draws the object, so it can never leave its frame.
+	"concept": {
+		Types: []string{"isometric", "loop", "line", "flowchart", "process"},
+		Docs:  []string{"isometric.md"},
+		Rules: []string{
+			"Explain the idea as a working physical object: pick one everyday machine or instrument whose mechanism maps one-to-one onto the idea, and say in Prose which part stands for what and what its motion means.",
+			"Draw that object as an isometric Diagram: 5 to 25 solids, 3 to 7 of them labelled, the part that does the work focal, the detailed face toward the viewer.",
+			"Show the quantity that changes as a line Diagram of the real values from the worked example.",
+		},
+		Require: [][]string{{"isometric"}},
+	},
+	"system": {
+		Types: []string{"architecture", "data-flow", "sequence", "layers", "flowchart"},
+		Rules: []string{
+			"Draw the parts and how data or control moves between them as an architecture or data-flow Diagram: at most 9 nodes, the main path primary, the part the reader must understand focal.",
+			"Follow one request end to end as a sequence Diagram.",
+		},
+		Require: [][]string{{"architecture", "data-flow", "layers"}},
+	},
+	// seecode's own strength: how a process works.
+	"process": {
+		Types: []string{"flowchart", "process", "loop", "state", "sequence", "line"},
+		Rules: []string{
+			"Find the shape of the process first, then pick the type: ordered steps → process; decisions → flowchart; a repeated cycle → loop; actors exchanging messages → sequence; resting states → state; a value changing over the steps → line.",
+			"One Diagram per question the reader has (what happens in one step; how it changes over time), 2 to 4 in all.",
+			"Mark the one step to remember focal and the main path primary; use trace or step motion so it plays one step at a time.",
+			"Put the worked example in a Table next to the Diagram of the same steps.",
+		},
+		Require: [][]string{{"flowchart", "process", "loop", "state", "sequence"}},
+	},
+	// teardown's idea: a device and its parts.
+	"machine": {
+		Types: []string{"isometric", "exploded", "flowchart", "data-flow", "process"},
+		Docs:  []string{"isometric.md"},
+		Rules: []string{
+			"Name the real object and its 2 to 6 main parts, listed bottom to top, each with one line on what it does (its sub).",
+			"Diagram 1: an isometric of the assembled object, 5 to 25 solids, 3 to 7 labelled, the working part focal.",
+			"Diagram 2: an exploded view of the same parts lifted apart, the same part focal.",
+			"Diagram 3: a flowchart or data-flow of how the parts pass energy, signal or material along.",
+			"A Table of each part, its job, and one real number from the notes (a size, rate or rating).",
+		},
+		Require: [][]string{{"isometric"}, {"exploded"}},
+	},
+	"biology": {
+		Types: []string{"process", "sequence", "state", "tree", "isometric"},
+		Docs:  []string{"isometric.md"},
+		Rules: []string{
+			"Show the mechanism step by step as a process or sequence Diagram, and the structure (organ, cell, molecule) as a tree or isometric Diagram.",
+			"Add a Callout of kind note saying the page is for education and is not medical advice.",
+		},
+		Require: [][]string{{"process", "sequence", "state"}},
+	},
+	"flow": {
+		Types: []string{"data-flow", "process", "bar", "line"},
+		Rules: []string{
+			"Draw the stations and queues as a data-flow or process Diagram, queue lengths as a bar Diagram and throughput over time as a line Diagram, all with real numbers from the notes.",
+		},
+		Require: [][]string{{"data-flow", "process"}, {"bar", "line"}},
+	},
+}
 
 // findSeecode returns the seecode skill folder the domain's agents would use:
 // the domain's own install first, then the user's.
@@ -129,6 +203,7 @@ type kitRubric struct {
 	Interactive int      `json:"interactive"`
 	Quiz        int      `json:"quiz"`
 	Sources     int      `json:"sources"`
+	Types       []string `json:"types"`
 }
 
 type kitResult struct {
@@ -150,18 +225,35 @@ func kitSources(raw string) []kitSource {
 
 // componentsPrompt is the OpenUI Lang prompt, the seecode types from the
 // installed skill, and the topic's notes and sources.
-func componentsPrompt(seecode, domain, topic, level string, notes string, sources []kitSource) string {
+func componentsPrompt(seecode, kind, domain, topic, level string, notes string, sources []kitSource) string {
+	k, known := kitKinds[kind]
+	types := seecodeTypes
+	if known {
+		types = k.Types
+	}
 	base, _ := explainKit.ReadFile("explainkit/prompt.txt")
 	var b strings.Builder
 	b.Write(base)
 	b.WriteString("\n## seecode Diagram specs\n\nThe spec object of a Diagram is a seecode spec. Its shared fields:\n\n")
 	b.WriteString(readCapped(filepath.Join(seecode, "references", "spec.md"), 6<<10))
-	for _, t := range seecodeTypes {
+	for _, t := range types {
 		if s := readCapped(filepath.Join(seecode, "references", "types", t+".md"), 4<<10); s != "" {
 			b.WriteString("\n\n" + s)
 		}
 	}
-	fmt.Fprintf(&b, "\n\n## Your task\n\nWrite the explainer for the topic %q in the domain %q, for a %s learner. Reply with only OpenUI Lang, starting with root = Page(...).\n\n## SOURCES (cite by id)\n\n", topic, domain, level)
+	for _, d := range k.Docs {
+		if s := readCapped(filepath.Join(seecode, "references", d), 8<<10); s != "" {
+			b.WriteString("\n\n" + s)
+		}
+	}
+	fmt.Fprintf(&b, "\n\n## Your task\n\nWrite the explainer for the topic %q in the domain %q, for a %s learner. Reply with only OpenUI Lang, starting with root = Page(...).\n", topic, domain, level)
+	if known {
+		b.WriteString("\nFor this kind of topic:\n")
+		for _, r := range k.Rules {
+			b.WriteString("- " + r + "\n")
+		}
+	}
+	b.WriteString("\n## SOURCES (cite by id)\n\n")
 	for _, s := range sources {
 		fmt.Fprintf(&b, "- %s: %s (%s, %s)\n", s.ID, s.Title, s.Publisher, s.Date)
 	}
@@ -195,7 +287,7 @@ func repairPrompt(r kitResult) string {
 var errNoNode = errors.New("components mode needs Node.js 20 or newer on PATH")
 
 // compileExplainer runs compile.mjs on the model's OpenUI Lang.
-func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource) (kitResult, error) {
+func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource, require [][]string) (kitResult, error) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		return kitResult{}, errNoNode
@@ -204,7 +296,7 @@ func compileExplainer(ctx context.Context, source, seecode string, meta map[stri
 	if err != nil {
 		return kitResult{}, err
 	}
-	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources})
+	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources, "require": require})
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "compile.mjs"))
