@@ -472,8 +472,10 @@
       const status = msg("");
       const draft = async (comment, b) => {
         if (b) b.disabled = true;
-        status.textContent = comment ? "Redrafting the plan with your comment…" : "The model is drafting the plan…";
-        try { await post("/api/craft/plan", { comment: comment || "" }); Kit.toast("Plan drafted"); await redraw(true); }
+        const m = H.currentModel(); // the model in the top bar, as Learn uses
+        if (!m.model) { status.textContent = "Choose a model in the top bar first (Settings adds a key)."; if (b) b.disabled = false; return; }
+        status.textContent = (comment ? "Redrafting the plan with your comment on " : "Drafting the plan on ") + m.model + "…";
+        try { await post("/api/craft/plan", { comment: comment || "", provider: m.provider || "", model: m.model }); Kit.toast("Plan drafted"); await redraw(true); }
         catch (e) { status.textContent = "Could not draft it: " + e.message; if (b) b.disabled = false; }
       };
       if (!doc.exists || !doc.text.trim()) {
