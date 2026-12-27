@@ -1552,6 +1552,57 @@ async function renderSettings() {
   resetSteps();
   await loadAvailable();
   renderConnected();
+  pane.appendChild(await visionCard());
+}
+
+// visionCard chooses the model that looks at each explainer figure (the
+// image check). Off until a model is chosen; it uses that provider's key.
+async function visionCard() {
+  const card = el("div", "harness-input-form");
+  card.appendChild(el("div", "hif-form-title", "Check figures with a model that can see"));
+  let v = { provider: "", model: "", browser: "" };
+  try { v = await fetchJSON("/api/llm/vision"); } catch (e) { /* shown as off */ }
+  card.appendChild(el("p", "hint", "After an explainer compiles, each figure is photographed in a headless browser and shown to this model with its caption: what is missing, hidden, cut off or wrong goes back to the writer for one repair round. It costs one call per figure (at most 4). Leave the model empty to turn it off."));
+  const ok = (state.available || []).filter((p) => p.ok);
+  const prov = el("select", "hif-select");
+  prov.setAttribute("aria-label", "Vision provider");
+  for (const p of ok) { const o = el("option", "", p.label || p.provider); o.value = p.provider; prov.appendChild(o); }
+  if (v.provider) prov.value = v.provider;
+  const model = el("input", "hif-input");
+  model.setAttribute("aria-label", "Vision model");
+  model.placeholder = "e.g. a vision-language (VL) model";
+  model.value = v.model || "";
+  const list = el("datalist", "");
+  list.id = "vision-models";
+  model.setAttribute("list", list.id);
+  const fill = () => {
+    list.innerHTML = "";
+    const p = ok.find((x) => x.provider === prov.value);
+    // models whose names say they see come first
+    const ms = ((p && p.models) || []).slice().sort((a, b) => (/vl|vision|vlm/i.test(b) ? 1 : 0) - (/vl|vision|vlm/i.test(a) ? 1 : 0));
+    for (const m of ms.slice(0, 80)) { const o = el("option", ""); o.value = m; list.appendChild(o); }
+  };
+  prov.onchange = fill;
+  fill();
+  const status = el("p", "hint", "");
+  status.setAttribute("aria-live", "polite");
+  const show = (d) => {
+    status.textContent = !d.model ? "Off." : "On: " + d.model + (d.browser ? " · pictures with " + d.browser : " · no Chrome, Edge or Chromium found, so figures are not checked");
+  };
+  show(v);
+  const save = Kit.button("save", "vision model", async () => {
+    try {
+      const d = await fetchJSON("/api/llm/vision", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: prov.value, model: model.value.trim() }) });
+      show(d);
+      Kit.toast(d.model ? "Figures are checked by " + d.model : "Image check off");
+    } catch (e) { status.textContent = "✗ " + e.message; }
+  }, "Save");
+  const row = el("div", "vision-row");
+  if (ok.length) row.appendChild(prov);
+  row.append(model, list, save);
+  if (!ok.length && !v.model) { card.appendChild(el("p", "hint", "Add a working key above first; then choose the model here.")); return card; }
+  card.append(row, status);
+  return card;
 }
 
 let fieldSeq = 0;

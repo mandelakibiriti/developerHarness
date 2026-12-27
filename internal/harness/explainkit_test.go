@@ -48,11 +48,19 @@ func explainRuntime(t *testing.T, replies ...string) (h http.Handler, topic stri
 	var got []string
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Messages []struct{ Role, Content string } `json:"messages"`
+			Messages []struct {
+				Role    string
+				Content json.RawMessage
+			} `json:"messages"`
 		}
 		json.NewDecoder(r.Body).Decode(&in)
+		last := in.Messages[len(in.Messages)-1].Content
+		var text string
+		if json.Unmarshal(last, &text) != nil {
+			text = string(last) // text and image parts, as sent to a model that can see
+		}
 		mu.Lock()
-		got = append(got, in.Messages[len(in.Messages)-1].Content)
+		got = append(got, text)
 		reply := replies[min(len(got), len(replies))-1]
 		mu.Unlock()
 		enc, _ := json.Marshal(reply)

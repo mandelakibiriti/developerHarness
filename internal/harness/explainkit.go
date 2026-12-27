@@ -215,10 +215,21 @@ type kitRubric struct {
 	Types       []string `json:"types"`
 }
 
+type kitShot struct {
+	Statement string   `json:"statement"`
+	N         int      `json:"n"`
+	Caption   string   `json:"caption"`
+	Kind      string   `json:"kind"`
+	Labels    []string `json:"labels"`
+	HTML      string   `json:"html"`
+}
+
 type kitResult struct {
 	Page     string       `json:"page"`
 	Problems []kitProblem `json:"problems"`
 	Rubric   kitRubric    `json:"rubric"`
+	Shots    []kitShot    `json:"shots"` // each figure's own page, for the image check
+	Rows     [][]any      `json:"rows"`
 	Stats    struct {
 		Reused []string `json:"reused"` // reusable figures drawn on the page
 	} `json:"stats"`

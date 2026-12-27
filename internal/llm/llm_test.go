@@ -141,3 +141,18 @@ func TestChatStreamCutOffIsAnError(t *testing.T) {
 		t.Fatal("a cut-off stream gave an answer")
 	}
 }
+
+func TestAMessageWithImagesIsSentAsParts(t *testing.T) {
+	plain, _ := json.Marshal(Message{Role: "user", Content: "hi"})
+	if string(plain) != `{"role":"user","content":"hi"}` {
+		t.Errorf("plain: %s", plain)
+	}
+	b, _ := json.Marshal(Message{Role: "user", Content: "look", Images: [][]byte{{1, 2, 3}}})
+	if string(b) != `{"role":"user","content":[{"type":"text","text":"look"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AQID"}}]}` {
+		t.Errorf("openai: %s", b)
+	}
+	a, _ := json.Marshal(anthropicTurns([]Message{{Role: "user", Content: "look", Images: [][]byte{{1, 2, 3}}}}))
+	if string(a) != `[{"content":[{"source":{"data":"AQID","media_type":"image/png","type":"base64"},"type":"image"},{"text":"look","type":"text"}],"role":"user"}]` {
+		t.Errorf("anthropic: %s", a)
+	}
+}

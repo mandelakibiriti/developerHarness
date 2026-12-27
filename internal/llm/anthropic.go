@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,7 +27,7 @@ func (c *Client) chatAnthropic(ctx context.Context, base string, messages []Mess
 		}
 		turns = append(turns, m)
 	}
-	body := map[string]any{"model": c.cfg.Model, "max_tokens": maxTokens, "messages": turns, "stream": true}
+	body := map[string]any{"model": c.cfg.Model, "max_tokens": maxTokens, "messages": anthropicTurns(turns), "stream": true}
 	if len(system) > 0 {
 		body["system"] = strings.Join(system, "\n\n")
 	}
@@ -158,4 +159,23 @@ func hint(status int, url string) string {
 		return " (the key was refused: check it, and that it belongs to this provider)"
 	}
 	return ""
+}
+
+// anthropicTurns writes turns in the Messages form: a string, or image blocks
+// then the text.
+func anthropicTurns(turns []Message) []any {
+	out := make([]any, 0, len(turns))
+	for _, m := range turns {
+		if len(m.Images) == 0 {
+			out = append(out, map[string]string{"role": m.Role, "content": m.Content})
+			continue
+		}
+		var blocks []map[string]any
+		for _, img := range m.Images {
+			blocks = append(blocks, map[string]any{"type": "image", "source": map[string]string{"type": "base64", "media_type": "image/png", "data": base64.StdEncoding.EncodeToString(img)}})
+		}
+		blocks = append(blocks, map[string]any{"type": "text", "text": m.Content})
+		out = append(out, map[string]any{"role": m.Role, "content": blocks})
+	}
+	return out
 }

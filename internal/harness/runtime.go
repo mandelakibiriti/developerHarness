@@ -381,6 +381,7 @@ func (rt *Runtime) Handler() http.Handler {
 	})
 	mux.HandleFunc("/api/craft/library", rt.handleLibrary)
 	mux.HandleFunc("/api/craft/autopilot", rt.handleAutopilot)
+	mux.HandleFunc("/api/llm/vision", rt.handleVision)
 	mux.HandleFunc("/api/craft/figures", rt.handleFigures)
 	mux.HandleFunc("/api/craft/figures/", rt.handleFigures)
 	mux.HandleFunc("/api/craft/plan", rt.handleResearch)

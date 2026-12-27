@@ -13,6 +13,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -148,10 +149,42 @@ func (cfg Config) CostUSD(u Usage) (usd float64, ok bool) {
 	return (float64(u.PromptTokens)*cfg.USDPerMTokIn + float64(u.CompletionTokens)*cfg.USDPerMTokOut) / 1e6, true
 }
 
-// Message is one chat turn.
+// Message is one chat turn. Images (PNG bytes) go with the text to a model
+// that can see: as image_url parts on OpenAI-compatible APIs, as image blocks
+// on Anthropic's. A message without images is sent as plain text.
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role    string   `json:"role"`
+	Content string   `json:"content"`
+	Images  [][]byte `json:"-"`
+}
+
+type contentPart struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	ImageURL *struct {
+		URL string `json:"url"`
+	} `json:"image_url,omitempty"`
+}
+
+// MarshalJSON writes the OpenAI form: a string, or text and image parts.
+func (m Message) MarshalJSON() ([]byte, error) {
+	if len(m.Images) == 0 {
+		return json.Marshal(struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		}{m.Role, m.Content})
+	}
+	parts := []contentPart{{Type: "text", Text: m.Content}}
+	for _, img := range m.Images {
+		p := contentPart{Type: "image_url", ImageURL: &struct {
+			URL string `json:"url"`
+		}{"data:image/png;base64," + base64.StdEncoding.EncodeToString(img)}}
+		parts = append(parts, p)
+	}
+	return json.Marshal(struct {
+		Role    string        `json:"role"`
+		Content []contentPart `json:"content"`
+	}{m.Role, parts})
 }
 
 // Client calls one provider's OpenAI-compatible endpoint.
