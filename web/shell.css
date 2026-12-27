@@ -1426,3 +1426,21 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .tele-scroll:focus-visible, .tr-table-wrap:focus-visible, .tr-log:focus-visible { outline: 2px solid var(--ring, var(--accent)); outline-offset: 2px; }
 .learn-sub { margin-top: 10px; }
 .learn-sub > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+
+/* Library */
+.lib-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+.lib-head .ov-title { margin: 0; }
+.lib-head .hint { margin: 4px 0 0; }
+.lib-tools { display: flex; gap: 8px; align-items: center; }
+.lib-queue { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 10px 14px; margin-bottom: 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); border-radius: var(--radius); background: color-mix(in srgb, var(--warn) 8%, var(--card)); }
+.lib-queue-items { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.lib-split { align-items: start; }
+.lib-split .k-doclist { position: sticky; top: 0; max-height: calc(100vh - 140px); overflow: auto; }
+.lib-reader { display: grid; gap: 10px; min-width: 0; }
+.lib-reader .k-reader-body { max-height: 70vh; overflow: auto; }
+.lib-reader .k-frame { height: 70vh; }
+.lib-actions { justify-content: flex-start; flex-wrap: wrap; }
+.rail-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--warn); color: #111; font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; }
+.tab:has(.rail-badge) { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 767px) { .lib-split .k-doclist { position: static; max-height: none; } }
+@media (max-width: 560px) { .lib-queue-items { flex-basis: 100%; order: 3; } }

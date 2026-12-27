@@ -109,7 +109,7 @@ async function renderSecurity() {
 // The left rail: Overview, three groups that fold, and Settings on its own.
 const TABS = [
   { id: "overview", label: "Overview" },
-  { group: "Research & learning", tabs: [["research", "Research"], ["learn", "Learn"], ["telemetry", "Telemetry"], ["trail", "Trail"]] },
+  { group: "Research & learning", tabs: [["research", "Research"], ["learn", "Learn"], ["library", "Library"], ["telemetry", "Telemetry"], ["trail", "Trail"]] },
   { group: "Build", tabs: [["architect", "Architect"], ["map", "Map"], ["explorer", "Explorer"], ["graph", "Graph"]] },
   { group: "Assurance", tabs: [["evals", "Evals"], ["qe", "Quality"], ["security", "Cybersecurity"]] },
   { id: "settings", label: "Settings" },
@@ -147,6 +147,8 @@ function showPane(id, btn) {
   }
   if (id === "research" && window.Learn) window.Learn.showResearch(document.getElementById("pane-research"));
   if (id === "learn" && window.Learn) window.Learn.showLearn(document.getElementById("pane-learn"));
+  if (id === "library" && window.Library) window.Library.show(document.getElementById("pane-library"));
+  if ((id === "research" || id === "learn") && window.Library) window.Library.refresh().catch(() => {}); // decisions change the badge
   if (id === "telemetry" && window.Telemetry) window.Telemetry.show(document.getElementById("pane-telemetry"));
   if (id === "architect") renderArchitect();
   if (id === "map") renderMap();

@@ -1236,9 +1236,16 @@
     document.querySelector('.tab[data-tab="learn"]')?.click();
   }
 
+  // openResearch opens a topic's Research step, e.g. the plan or notes review.
+  function openResearch(domain, topic, step) {
+    S.domain = domain; S.topic = topic; S.step = step;
+    localStorage.setItem("learn-domain", domain);
+    document.querySelector('.tab[data-tab="research"]')?.click();
+  }
+
   // keep previews in step with the harness theme
   new MutationObserver(() => document.querySelectorAll(".explainer-frame").forEach((f) => f.contentWindow?.postMessage({ harnessTheme: document.documentElement.dataset.theme }, "*")))
     .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-  window.Learn = { showResearch, showLearn, openStage, skillGuide };
+  window.Learn = { showResearch, showLearn, openStage, openResearch, skillGuide };
 })();

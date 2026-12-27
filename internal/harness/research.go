@@ -117,11 +117,11 @@ func (rt *Runtime) handleResearch(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/craft/doc" && r.Method == http.MethodGet:
 		f := r.URL.Query().Get("file")
-		if _, ok := editable[f]; !ok {
-			http.Error(w, "only plan.md, notes.md and sources.json", http.StatusBadRequest)
+		if _, ok := editable[f]; !ok && f != "build/README.md" {
+			http.Error(w, "only plan.md, notes.md, sources.json and build/README.md", http.StatusBadRequest)
 			return
 		}
-		b, err := os.ReadFile(filepath.Join(tdir, f))
+		b, err := os.ReadFile(filepath.Join(tdir, filepath.FromSlash(f)))
 		if errors.Is(err, os.ErrNotExist) {
 			reply(map[string]any{"file": f, "text": "", "exists": false, "path": homeRel(filepath.Join(tdir, f))})
 			return
