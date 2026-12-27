@@ -363,6 +363,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/llm/calls/", rt.handleLLMCall)
 	mux.HandleFunc("/api/review", rt.handleReview)
 	mux.HandleFunc("/api/llm/test", rt.handleLLMTest)
+	mux.HandleFunc("/api/llm/connections", rt.handleConnections)
 	mux.HandleFunc("/api/llm/models", rt.handleLLMModels)
 	mux.HandleFunc("/api/llm/available", rt.handleLLMAvailable)
 	mux.HandleFunc("/api/files", rt.handleFiles)

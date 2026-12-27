@@ -21,7 +21,11 @@ func (c *Client) Models(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
+	if c.cfg.Protocol == "anthropic" {
+		setAnthropicHeaders(req, c.cfg.APIKey)
+	} else {
+		req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
@@ -29,7 +33,7 @@ func (c *Client) Models(ctx context.Context) ([]string, error) {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(raw, 200))
+		return nil, fmt.Errorf("GET %s answered HTTP %d: %s%s", req.URL, resp.StatusCode, truncate(raw, 120), hint(resp.StatusCode, req.URL.String()))
 	}
 	var out struct {
 		Data []struct {
