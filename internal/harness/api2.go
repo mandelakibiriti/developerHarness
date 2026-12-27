@@ -156,6 +156,7 @@ func lastUserPreview(msgs []llm.Message) string {
 // maxTokensFor gives whole-document generations room; reasoning models spend
 // much of the budget thinking before they answer. Unlisted purposes use the default.
 var maxTokensFor = map[string]int{
+	"research-plan":      4096,
 	"docs-generate":      16384,
 	"floorplan-generate": 16384,
 	"qe-propose":         16384,
