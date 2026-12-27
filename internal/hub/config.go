@@ -57,10 +57,13 @@ type Tool struct {
 	// Kind is "skill" for an agent skill; those are listed on the Learn tab,
 	// not among the tools. Source is where it comes from; Caveat is the thing to
 	// know before using it.
-	Kind      string `json:"kind,omitempty"`
-	Source    string `json:"source,omitempty"`
-	Caveat    string `json:"caveat,omitempty"`
-	Data      string `json:"data,omitempty"` // where prompts go
+	Kind   string `json:"kind,omitempty"`
+	Source string `json:"source,omitempty"`
+	Caveat string `json:"caveat,omitempty"`
+	Data   string `json:"data,omitempty"` // where prompts go
+	// Purpose is the Learn step a checked skill was added for (research,
+	// writing, coding, publish); built-in skills leave it empty.
+	Purpose   string `json:"purpose,omitempty"`
 	Autostart bool   `json:"autostart,omitempty"`
 }
 

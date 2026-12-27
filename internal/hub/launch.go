@@ -26,6 +26,7 @@ type launcher struct {
 	token  string
 	root   func() string // the open project's folder, for editors; may be nil
 	inst   *installer
+	scout  *scout // proposes, checks and adds skills
 
 	mu      sync.Mutex
 	procs   map[string]*supervisor.Process
@@ -37,7 +38,7 @@ func newLauncher(logDir string) *launcher {
 	if _, err := rand.Read(b); err != nil {
 		panic(err) // no randomness: refuse to run rather than use a guessable token
 	}
-	return &launcher{logDir: logDir, open: "open", token: hex.EncodeToString(b), inst: newInstaller(logDir, installDirs()),
+	return &launcher{logDir: logDir, open: "open", token: hex.EncodeToString(b), inst: newInstaller(logDir, installDirs()), scout: newScout(),
 		upd:   newUpdateStore(logDir, Updates),
 		procs: map[string]*supervisor.Process{}, started: map[string]bool{}}
 }

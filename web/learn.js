@@ -18,13 +18,17 @@
     synth: ["Synthesis and planning", "Claude on the notes you already have. Use it to turn sources into a learning path, not to find the sources."],
   };
   // Each kind names the skill and the main figure the page is built around.
+  // agent: the skill builds and checks its figure with its own tools (npm,
+  // Chrome, many rounds), so only an agent like Claude Code can run it; a chat
+  // model gets the same kind of figure through Components. parts: what
+  // Components mode draws for the kind (the server holds the rules).
   const KINDS = [
-    { id: "concept", label: "An idea or concept", skill: "anatomy", visual: "an isometric SVG figure that shows the idea as a physical object with labelled parts; if the idea has a formula, also plot it and let a slider change its parameters" },
-    { id: "system", label: "How parts fit together (architecture)", skill: "seecode", visual: "an architecture diagram in SVG: a box per part, arrows for data flow, a dot animated along each arrow, and a click on a part that shows what it does" },
-    { id: "process", label: "A process, algorithm or state machine", skill: "seecode", visual: "a flowchart or state machine in SVG with Step and Reset buttons that walk through it, highlighting the current step and the values it changes" },
-    { id: "machine", label: "A physical machine or mechanism", skill: "teardown", visual: "a cutaway of the mechanism in SVG with a slider that moves the parts, plus a button for an exploded view with every part labelled" },
-    { id: "biology", label: "Biology or medicine", skill: "anima", visual: "a labelled anatomical or cellular SVG diagram with the mechanism animated one step at a time" },
-    { id: "flow", label: "Queues, throughput or a pipeline", skill: "factory", visual: "a pipeline of stations in SVG with items moving through queues, and sliders for arrival and service rates that change the queue lengths live" },
+    { id: "concept", label: "An idea or concept", skill: "anatomy", agent: true, parts: "the idea as a working object (isometric), plus a line of its values", visual: "an isometric SVG figure that shows the idea as a physical object with labelled parts; if the idea has a formula, also plot it and let a slider change its parameters" },
+    { id: "system", label: "How parts fit together (architecture)", skill: "seecode", parts: "architecture or data-flow, plus a sequence of one request", visual: "an architecture diagram in SVG: a box per part, arrows for data flow, a dot animated along each arrow, and a click on a part that shows what it does" },
+    { id: "process", label: "A process, algorithm or state machine", skill: "seecode", parts: "process, flowchart, loop, state or sequence, stepped one at a time", visual: "a flowchart or state machine in SVG with Step and Reset buttons that walk through it, highlighting the current step and the values it changes" },
+    { id: "machine", label: "A physical machine or mechanism", skill: "teardown", agent: true, parts: "the assembled object (isometric), its exploded view, and how the parts pass energy along", visual: "a cutaway of the mechanism in SVG with a slider that moves the parts, plus a button for an exploded view with every part labelled" },
+    { id: "biology", label: "Biology or medicine", skill: "anima", parts: "the mechanism step by step, and the structure as a tree or isometric", visual: "a labelled anatomical or cellular SVG diagram with the mechanism animated one step at a time" },
+    { id: "flow", label: "Queues, throughput or a pipeline", skill: "factory", agent: true, parts: "the stations as a data-flow, queue lengths as bars, throughput as a line", visual: "a pipeline of stations in SVG with items moving through queues, and sliders for arrival and service rates that change the queue lengths live" },
   ];
   // The theme every explainer uses, given word for word: light by default,
   // dark from the system, a choice from the page, the URL or the harness.
@@ -79,6 +83,12 @@
     const go = Kit.decorate(n("button", "btn"), "generate", undefined, runLabel);
     go.type = "button";
     go.disabled = !m.model;
+    if (!run) { // agent only: copy it, or start the agent
+      chip.textContent = "for Claude Code";
+      foot.append(chip, n("span", "spacer"), Kit.button("copy", "prompt", () => copy(ta.value, "Prompt"), "Copy prompt"));
+      box.append(ta, foot);
+      return [box, status];
+    }
     if (!m.model) status.textContent = "Choose a model in the top bar (Settings adds a key) to run it here.";
     go.onclick = async () => {
       go.disabled = true;
@@ -190,11 +200,48 @@
       "2. notes.md with these sections: What it is; Why it matters; Prerequisites; Core ideas (3 to 7); Common mistakes; One worked example; Check yourself (5 questions with answers); Further reading.",
       "",
       "Every factual claim cites a source from sources.json by title. Mark anything you could not source as UNSOURCED. Do not invent references.",
+      ...useSkills("research"),
     ].join("\n");
   }
 
   function explainerPrompt(d, t, sk) {
     const k = KINDS.find((x) => x.skill === sk.id && x.id === S.kind) || KINDS.find((x) => x.skill === sk.id) || KINDS[0];
+    const notes = "topics/" + t.id + "/notes.md", save = "Save it as topics/" + t.id + "/explainer.html or, if that exists, as the next free explainer-2.html, explainer-3.html ...: never overwrite a page.";
+    const tail = [
+      ...useSkills("writing").slice(1).map((x) => "- " + x),
+      "- A meta tag in the head with domain, topic, level, the skill and model used, and today's date, and the same in a small footer.",
+      ...THEME.map((x) => "- " + x),
+      "- Ends with the five check-yourself questions and the list of sources from topics/" + t.id + "/sources.json, with links. Every number traceable to a source.",
+    ];
+    // The skills that build and check their own figure get the skill's own way of working.
+    if (sk.id === "anatomy") return [
+      "Use the anatomy skill at Figure size to explain \"" + t.title + "\" (domain: " + d.domain + ") as a real, working object, from " + notes + " only. " + save,
+      "",
+      "1. In one sentence, name the physical object whose mechanism maps one to one onto the idea, and what each of its motions means.",
+      "2. Write the truth model first: a pure module that computes the idea, with the numbers from the notes. Nothing on the page may compute anything else.",
+      "3. Write the part list (40 to 80 parts) before any geometry.",
+      "4. Drive the readout and every motion from the model. Frame it as a \"Fig 1\" card with a title, a hint and a live readout; add the controls the idea needs (step, run, reset, a slider per parameter).",
+      "5. Around the figure, short sections: what you see, the formula, a worked example table computed by the model.",
+      "6. Check it at 4× zoom in both themes and run the skill's audit until it reports nothing.",
+      "",
+      "Page rules:", ...tail,
+    ].join("\n");
+    if (sk.id === "teardown") return [
+      "Use the teardown skill to build a teardown simulator of \"" + t.title + "\" (domain: " + d.domain + ") from " + notes + " only, as one offline page. " + save,
+      "",
+      "1. Name the real object and its subsystems, and the one degree of freedom that drives them all (crank angle, stroke, rotation…).",
+      "2. A pure model computes every part's position and every number from that one value.",
+      "3. A button per subsystem that opens its cutaway, live panels that read their numbers from the same model, an exploded view, and an auto tour.",
+      "4. Screenshot it at rest, exploded, and at 390 px wide, and fix any part that leaves the camera frame or overlaps a label.",
+      "",
+      "Page rules:", ...tail,
+    ].join("\n");
+    if (sk.id === "factory") return [
+      "Use the factory skill to build a live factory of \"" + t.title + "\" (domain: " + d.domain + ") from " + notes + " only, as one offline page. " + save,
+      "Drive the stations, queues and throughput from a real queue model with the rates in the notes, with sliders for arrival and service rates, and say on the page what each station stands for in the idea.",
+      "",
+      "Page rules:", ...tail,
+    ].join("\n");
     return [
       "Use the " + sk.id + " skill to make a single-file, visual HTML explainer for \"" + t.title + "\" (domain: " + d.domain + ").",
       "Base it only on topics/" + t.id + "/notes.md and topics/" + t.id + "/sources.json. Save it as topics/" + t.id + "/explainer.html or, if that exists, as the next free explainer-2.html, explainer-3.html ...: never overwrite a page.",
@@ -211,6 +258,7 @@
       "- Ends with the five check-yourself questions and the list of sources with links.",
       "- Keep every number on the page traceable to a source. Nothing from private notes that should not be public.",
       sk.id === "anima" ? "- This is a health topic: add a clear line that it is for education and is not medical advice." : "",
+      ...useSkills("writing").slice(1).map((x) => "- " + x),
     ].filter((x) => x !== "").join("\n");
   }
 
@@ -228,6 +276,7 @@
       "2. Write the failing test first and show me it failing. Commit it before the code.",
       "3. Write the least code that passes. Then refactor.",
       "4. Save the raw, unfiltered test output in build/evidence/ and write build/README.md: what it does, how to run it, and what it taught me about the idea.",
+      ...useSkills("coding"),
     ].join("\n");
   }
 
@@ -404,7 +453,7 @@
       if (i === 1) {
         const kindSel = n("select", "hif-select");
         kindSel.setAttribute("aria-label", "Kind of topic");
-        for (const k of KINDS) { const o = n("option", "", k.label + " → " + k.skill); o.value = k.id; kindSel.append(o); }
+        for (const k of KINDS) { const o = n("option", "", k.label + (S.make === "components" ? "" : " → " + k.skill + (k.agent ? " (Claude Code)" : ""))); o.value = k.id; kindSel.append(o); }
         kindSel.value = S.kind;
         kindSel.onchange = () => { S.kind = kindSel.value; draw(); };
         const k = KINDS.find((x) => x.id === S.kind), sk = skill(k.skill) || { id: k.skill, name: k.skill, state: "missing" };
@@ -463,7 +512,7 @@
             const t0 = Date.now(), label = "Writing on " + m.model + ", then drawing and repairing… ";
             const tick = setInterval(() => (status.textContent = label + Math.round((Date.now() - t0) / 1000) + "s"), 1000);
             status.textContent = label + "0s";
-            try { status.textContent = await explain({ mode: "components", level: H.state.level }); }
+            try { status.textContent = await explain({ mode: "components", kind: k.id, level: H.state.level }); }
             catch (e) { status.textContent = "✗ " + e.message; }
             finally { clearInterval(tick); go.disabled = false; }
           };
@@ -475,12 +524,16 @@
           }
           const foot = n("div", "pc-foot");
           foot.append(n("span", "hint mono", "model: " + (m.model || "none chosen")), n("span", "spacer"), go);
-          card.append(n("p", "hint", "The model never writes HTML or SVG. It fills a page from fixed parts (prose, formulas, tables, diagrams, a quiz and the topic's sources), and the harness draws every diagram with the installed seecode skill, so any model gets the skill's figures."), flow, foot);
+          card.append(n("p", "hint", "The model never writes HTML or SVG. It fills a page from fixed parts (prose, formulas, tables, diagrams, a quiz and the topic's sources), and the harness draws every diagram with the installed seecode skill, so any model gets the skill's figures."),
+            n("p", "hint", "For this kind it draws " + k.parts + "."), flow, foot);
           const note = sc.state === "missing" ? [msg("Components mode draws with the seecode skill, which is not installed:"), skillRow(sc)] : [];
           show();
-          return [lead("Run makes the next version of the page. It appears below."), make, card, status, ...note, preview, skillGuide("writing", t.title)];
+          return [lead("Pick the kind of topic, then Run makes the next version of the page. It appears below."), make, kindSel, card, status, ...note, preview, skillGuide("writing", t.title, k.id)];
         }
-        const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run a new version" : "Run", (text) => explain({ prompt: text }));
+        // anatomy, teardown and factory build and check their figure with their own
+        // tools: a chat model would hand-draw it blind, so only an agent runs those.
+        const [box, status] = runBox(explainerPrompt(d, t, sk), t.explainer ? "Run a new version" : "Run", k.agent ? null : (text) => explain({ prompt: text }));
+        const agentOnly = k.agent ? [msg("The " + sk.name + " skill builds its figure with its own tools (npm, Chrome, several rounds of checks), so a chat model cannot run it. Run it with Claude Code, or switch to Components to have any model draw " + k.parts + ".")] : [];
         show();
         // Run with an agent in the domain folder, where the skill is installed.
         const agentRow = n("div", "learn-bar");
@@ -505,9 +558,9 @@
         recheck.onclick = async () => { await load(); draw(); }; // stay on Explain
         agentRow.append(viaAgent, recheck);
         const skillNote = sk.state === "missing"
-          ? [msg("The " + sk.name + " skill is not installed, so only Run (the model in the top bar, without the skill) is available. Install it for the skill's own figures:"), skillRow(sk)]
-          : [msg("Run with Claude Code uses the " + sk.name + " skill itself and makes the richest figures. Run uses the model in the top bar, without the skill; a page with no figure is not saved. Or paste the prompt into your agent yourself:"), folderLine()];
-        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), make, kindSel, box, status, agentRow, agentStatus, preview, ...skillNote, skillGuide("writing", t.title)];
+          ? [msg("The " + sk.name + " skill is not installed. " + (k.agent ? "Install it to run it with Claude Code:" : "Only Run (the model in the top bar, without the skill) is available. Install it for the skill's own figures:")), skillRow(sk)]
+          : [msg("Run with Claude Code uses the " + sk.name + " skill itself and makes the richest figures." + (k.agent ? "" : " Run uses the model in the top bar, without the skill; a page with no figure is not saved.") + " Or paste the prompt into your agent yourself:"), folderLine()];
+        return [lead("Pick the kind of topic, then run the prompt. The page appears below."), make, kindSel, box, status, ...agentOnly, agentRow, agentStatus, preview, ...skillNote, skillGuide("writing", t.title, k.id)];
       }
       if (i === 2) {
         const build = d.path + "/topics/" + t.id + "/build";
@@ -519,7 +572,7 @@
         return [lead("Run switches the working folder to " + build + " and hands this goal to Architect, which writes the brief. Then Map lays out the components, Explorer shows the files and Graph the relationships."),
           box, status, n("p", "hint", "Or build it with your agent, test first:"), folderLine(), promptBox(buildPrompt(d, t)), skillGuide("coding", t.title)];
       }
-      return [publishBody(d)];
+      return [publishBody(d), skillGuide("publish", t.title)];
     }
 
     function draw() {
@@ -687,12 +740,32 @@
       { name: "Agent Skills (Addy Osmani)", repo: "addyosmani/agent-skills", plugin: "/plugin marketplace add addyosmani/agent-skills\n/plugin install agent-skills@addy-agent-skills", why: "25 engineering skills: spec, TDD, code review, debugging, security, performance", note: "MIT. A Claude Code plugin: paste both lines into Claude Code." },
     ],
   };
-  const PURPOSE = { research: "research", writing: "writing and explaining", coding: "coding and testing" };
+  const PURPOSE = { research: "research", writing: "writing and explaining", coding: "coding and testing", publish: "publishing" };
+  // What Propose searches SkillNet for at each step, before the topic.
+  const SEARCH = { research: "research report", writing: "explainer diagrams", coding: "test driven development", publish: "static site deploy" };
+
+  // The skills checked and installed for a step: the step's agent prompt names them.
+  const stepSkills = (purpose) => (S.hub.skills || []).filter((s) => s.purpose === purpose && s.state !== "missing");
+  const useSkills = (purpose) => {
+    const list = stepSkills(purpose);
+    return list.length ? ["", "Also use these installed skills where they help: " + list.map((s) => s.id + " (" + s.role + ")").join("; ") + "."] : [];
+  };
 
   function skillGuide(purpose, query) {
     const box = n("details", "skill-guide");
     box.append(n("summary", "", "Skills for " + PURPOSE[purpose]));
-    for (const s of CURATED[purpose]) {
+    const mine = (S.hub.skills || []).filter((s) => s.purpose === purpose);
+    if (mine.length) {
+      box.append(n("p", "hint", "Checked and added for this step" + (stepSkills(purpose).length ? "; the installed ones are named in this step's agent prompt:" : ":")));
+      for (const s of mine) {
+        const row = skillRow(s);
+        if (s.state === "missing" && s.install_cmd && !s.install_blocked) row.querySelector(".app-actions").append(installButton(s));
+        box.append(row);
+      }
+    }
+    box.append(proposer(purpose, query));
+    if ((CURATED[purpose] || []).length) box.append(n("p", "hint", "Reviewed by hand:"));
+    for (const s of CURATED[purpose] || []) {
       const row = n("div", "app-row");
       const text = n("div", "app-text");
       const a = n("a", "tool-name", s.name);
@@ -706,11 +779,106 @@
     }
     const more = n("p", "hint");
     const link = (href, text) => { const x = n("a", "", text); x.href = href; x.target = "_blank"; x.rel = "noopener noreferrer"; return x; };
-    more.append("Find more: browse ", link("https://agenticskills.io/skills", "AgenticSkills"), " (curated, ranked by editors) or search ", link("https://skillnet.openkg.cn/", "SkillNet"), " (OpenKG) from a terminal, then check a skill before you use it:");
+    more.append("Or browse ", link("https://agenticskills.io/skills", "AgenticSkills"), " yourself, or search ", link("https://skillnet.openkg.cn/", "SkillNet"), " (OpenKG) from a terminal:");
     box.append(more,
       promptBox("pip install skillnet-ai\nskillnet search \"" + query.replace(/"/g, "") + " " + PURPOSE[purpose] + "\"\nskillnet download <the GitHub folder URL it lists>\nskillnet evaluate <the downloaded folder>", true),
       n("p", "hint", "A skill is instructions your agent follows. Neither catalogue audits each skill line by line: read its SKILL.md and scripts before installing, and pick one made for this step."));
     return box;
+  }
+
+  // ---- propose, check, install: skills for a step from the two catalogues ----
+
+  const installButton = (tool) => Kit.button("install", tool.name, () => askInstall(tool)); // the hub's approval dialog: the exact command, then it runs
+
+  function proposer(purpose, query) {
+    const wrap = n("div", "scout");
+    const q = n("input", "hif-input");
+    q.type = "search";
+    q.value = (query ? query + " " : "") + SEARCH[purpose];
+    q.setAttribute("aria-label", "Words to search SkillNet for");
+    const go = Kit.decorate(n("button", "btn"), "suggest", undefined, "Propose skills");
+    go.type = "button";
+    const status = msg(""), list = n("div", "apps");
+    const bar = n("div", "learn-bar");
+    bar.append(q, go);
+    wrap.append(n("p", "hint", "Propose lists AgenticSkills' editor-ranked picks for this step and SkillNet's search for these words. SkillNet answers on plain HTTP, so the words are visible on the way: leave out anything private. Check reads a skill's files on GitHub at one commit, without running them."), bar, status, list);
+    go.onclick = async () => {
+      go.disabled = true;
+      status.textContent = "Asking AgenticSkills and SkillNet…";
+      try {
+        const r = await fetchJSON("/hub/api/skills/propose?purpose=" + encodeURIComponent(purpose) + "&q=" + encodeURIComponent(q.value.trim()));
+        list.replaceChildren(...r.candidates.slice(0, 24).map((c) => candidateRow(c, purpose)));
+        status.textContent = (r.candidates.length ? r.candidates.length + " found." : "Nothing found.") + ((r.problems || []).length ? " " + r.problems.join(" · ") : "");
+      } catch (e) { status.textContent = "✗ " + e.message; }
+      go.disabled = false;
+    };
+    return wrap;
+  }
+
+  function candidateRow(c, purpose) {
+    const row = n("div", "app-row scout-row");
+    const text = n("div", "app-text");
+    const a = n("a", "tool-name", c.name);
+    a.href = c.page; a.target = "_blank"; a.rel = "noopener noreferrer";
+    const review = c.review ? Object.entries(c.review).filter(([, v]) => v && v.level).map(([k, v]) => k.replace("_", " ") + " " + v.level.toLowerCase()).join(", ") : "";
+    const by = [c.from === "agenticskills" ? "AgenticSkills" + (c.rank ? " · " + c.rank + "-rank" : "") : "SkillNet",
+      c.author && "by " + c.author, c.stars && "★ " + c.stars, review && "its review: " + review].filter(Boolean).join(" · ");
+    text.append(a, n("span", "hint", by), n("span", "hint", c.description || ""));
+    const act = n("div", "app-actions");
+    const report = n("div", "scout-report");
+    const check = Kit.button("check", c.name, async () => {
+      check.disabled = true;
+      report.replaceChildren(msg("Reading it on GitHub…"));
+      try { report.replaceChildren(...checkReport(await hubPost("skills/check", c), purpose)); }
+      catch (e) { report.replaceChildren(msg("✗ " + e.message)); }
+      check.disabled = false;
+    });
+    act.append(check);
+    row.append(n("span", "status-dot idle"), text, act, report);
+    return row;
+  }
+
+  function checkReport(r, purpose) {
+    const verdict = { ok: "✓ Nothing to flag. Still read SKILL.md: it is what your agent will follow.",
+      review: "Read the points below before you install it.", blocked: "✗ Not installed from here: " + ((r.findings.find((f) => f.level === "block") || {}).what || "") + "." }[r.verdict];
+    const kb = (b) => (b < 1024 ? b + " B" : Math.round(b / 1024) + " KB");
+    const src = n("a", "mono", r.repo + " @ " + r.sha.slice(0, 12));
+    src.href = r.source; src.target = "_blank"; src.rel = "noopener noreferrer";
+    const meta = n("p", "hint");
+    meta.append(src, " · " + r.license + " · " + r.files.length + " files, " + kb(r.bytes) + " · ★ " + r.stars + " · installs as " + r.skill);
+    const out = [n("p", "scout-verdict " + r.verdict, verdict), meta];
+    if (r.findings.length) {
+      const ul = n("ul", "scout-findings");
+      for (const f of r.findings) {
+        const li = n("li", f.level);
+        li.append(n("b", "", { block: "✗ ", warn: "! ", info: "i " }[f.level] + f.what), f.file ? n("span", "mono", " " + f.file + (f.line ? ":" + f.line : "")) : "");
+        if (f.text) li.append(n("code", "", f.text));
+        ul.append(li);
+      }
+      out.push(ul);
+    }
+    const md = n("details");
+    md.append(n("summary", "", "SKILL.md"), n("pre", "scout-md", r.skill_md));
+    const files = n("details");
+    files.append(n("summary", "", "Files"), n("pre", "scout-md", r.files.map((f) => f.path + "  " + kb(f.size) + (f.exec ? "  (executable)" : "")).join("\n")));
+    out.push(md, files);
+    if (r.verdict !== "blocked") {
+      const status = msg("");
+      const add = Kit.button("install", r.skill, async () => {
+        add.disabled = true;
+        try {
+          const tool = await hubPost("skills/add", { repo: r.repo, sha: r.sha, skill: r.skill, name: r.skill, purpose });
+          if (tool.state !== "missing") status.textContent = "✓ Already installed. It is now named in this step's prompt.";
+          else if (tool.install_blocked) status.textContent = "Added, but it cannot be installed here: " + tool.install_blocked;
+          else { status.textContent = "Added at " + r.sha.slice(0, 12) + ". Approve the command to install it; then reopen this tab."; askInstall(tool); }
+        } catch (e) { status.textContent = "✗ " + e.message; }
+        add.disabled = false;
+      });
+      const bar = n("div", "learn-bar");
+      bar.append(add, n("span", "hint", "Installs exactly this commit, with the pinned skills CLI, telemetry off."));
+      out.push(bar, status);
+    }
+    return out;
   }
 
   // openStage opens the Learn tab on one topic's stage, e.g. Publish after a build.

@@ -48,9 +48,9 @@ addEventListener("message",function(e){var t=e.data&&e.data.harnessTheme;if(t===
 addEventListener("load",function(){h();setTimeout(h,300);setTimeout(h,1200);parent.postMessage({harnessFigReady:id},"*")});
 if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)})()</script>`;
 
-export async function compile({ source, seecode, meta = {}, sources = [] }) {
+export async function compile({ source, seecode, meta = {}, sources = [], require = [] }) {
   const problems = [];
-  const stats = { diagrams: 0, diagramsFailed: 0, warnings: 0, interactive: 0 };
+  const stats = { diagrams: 0, diagramsFailed: 0, warnings: 0, interactive: 0, types: [] };
   const result = createParser(schema, "Page").parse(String(source || "").replace(/^```[\w-]*\n|```\s*$/gm, ""));
   for (const e of result.meta.errors) {
     if (e.severity === "warning") continue;
@@ -89,6 +89,7 @@ export async function compile({ source, seecode, meta = {}, sources = [] }) {
         }
         if (!r.ok || !r.html) { stats.diagramsFailed++; return ""; }
         if ((spec.motion || "auto") !== "none") stats.interactive++;
+        stats.types.push(String(spec.type));
         const id = "fig-" + ++figN;
         const doc = r.html.replace(/<\/body>/i, FIG_BRIDGE.replace("<script>", `<script data-fig="${id}">`) + "</body>");
         return `<figure class="diagram"><iframe id="${id}" title="${esc(spec.title || p.caption || "Figure")}" srcdoc="${esc(doc)}" loading="lazy"></iframe><figcaption><span class="fign">Fig ${figN}</span> ${md(p.caption || "")}</figcaption></figure>`;
@@ -113,11 +114,13 @@ export async function compile({ source, seecode, meta = {}, sources = [] }) {
     rubric.interactive < 1 && "at least 1 diagram with motion",
     rubric.quiz !== 5 && "exactly 5 quiz questions",
     rubric.sources < 1 && "at least 1 source from the list",
+    ...(require || []).filter((any) => !any.some((t) => stats.types.includes(t))).map((any) => "a Diagram of type " + any.join(" or ")),
   ].filter(Boolean);
+  rubric.types = stats.types;
   rubric.ok = rubric.missing.length === 0;
 
   const title = root.props.title || meta.topic || "Explainer";
-  const explainerMeta = `domain: ${meta.domain}; topic: ${meta.topic}; level: ${meta.level || "beginner"}; skill: seecode via OpenUI Lang; date: ${meta.date || ""}`;
+  const explainerMeta = `domain: ${meta.domain}; topic: ${meta.topic}; level: ${meta.level || "beginner"}; skill: seecode via OpenUI Lang${meta.kind ? " (" + meta.kind + ")" : ""}; date: ${meta.date || ""}`;
   const page = `<!DOCTYPE html>
 <html lang="en">
 <head>

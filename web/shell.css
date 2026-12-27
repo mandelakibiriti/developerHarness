@@ -1375,3 +1375,18 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .make-flow b { font-size: 13px; } .make-flow b::before { content: counter(mk) ". "; color: var(--accent); }
 .make-flow small { color: var(--muted); font-size: 12px; }
 @media (max-width: 640px) { .make-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* skill scout: propose, check, install */
+.scout { margin: 4px 0 10px; }
+.scout input[type="search"] { flex: 1 1 220px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background: var(--bg); color: var(--fg); font-size: 13px; }
+.scout-report { flex-basis: 100%; min-width: 0; }
+.scout-report:empty { display: none; }
+.scout-verdict { margin: 6px 0 2px; font-size: 13px; font-weight: 600; }
+.scout-verdict.ok { color: var(--ok); }
+.scout-verdict.review { color: var(--warn); }
+.scout-verdict.blocked { color: var(--err); }
+.scout-findings { margin: 4px 0 6px; padding-left: 18px; font-size: 12px; }
+.scout-findings li { margin: 3px 0; }
+.scout-findings li.block b { color: var(--err); }
+.scout-findings li.warn b { color: var(--warn); }
+.scout-findings code { display: block; margin-top: 2px; overflow-wrap: anywhere; color: var(--muted-fg, inherit); }
+.scout-md { max-height: 260px; overflow: auto; margin: 4px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--secondary); font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

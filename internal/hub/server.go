@@ -126,6 +126,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 	mux.Handle("/uikit/", uikit.Handler())
 	mux.HandleFunc("/api/updates", func(w http.ResponseWriter, r *http.Request) { updates(w, r, path, sys, l) })
 	mux.HandleFunc("/api/install", func(w http.ResponseWriter, r *http.Request) { install(w, r, path, sys, l) })
+	mux.HandleFunc("/api/skills/", func(w http.ResponseWriter, r *http.Request) { skills(w, r, path, sys, l) })
 	mux.HandleFunc("/api/start", func(w http.ResponseWriter, r *http.Request) { act(w, r, path, sys, l, true) })
 	mux.HandleFunc("/api/stop", func(w http.ResponseWriter, r *http.Request) { act(w, r, path, sys, l, false) })
 
@@ -138,7 +139,8 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 			http.Error(w, "unknown host", http.StatusForbidden)
 			return
 		}
-		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop" || r.URL.Path == "/api/install" || r.URL.Path == "/api/updates")
+		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop" || r.URL.Path == "/api/install" || r.URL.Path == "/api/updates" ||
+			r.URL.Path == "/api/skills/check" || r.URL.Path == "/api/skills/add")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !write {
 			http.Error(w, "read only", http.StatusMethodNotAllowed)
 			return
@@ -307,4 +309,85 @@ func CheckUpdatesWeekly(path string) {
 		}
 		return c.Tools
 	})
+}
+
+// skills proposes skills for a Learn step (GET /api/skills/propose), checks
+// one (POST /api/skills/check) and adds a checked one to the catalog (POST
+// /api/skills/add), answering with what the Install button needs.
+func skills(w http.ResponseWriter, r *http.Request, path string, sys system, l *launcher) {
+	w.Header().Set("Content-Type", "application/json")
+	fail := func(code int, err error) { http.Error(w, err.Error(), code) }
+	if r.Method == http.MethodGet && r.URL.Path == "/api/skills/propose" {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		q := r.URL.Query()
+		list, problems := l.scout.propose(ctx, q.Get("purpose"), q.Get("q"))
+		_ = json.NewEncoder(w).Encode(map[string]any{"candidates": list, "problems": problems})
+		return
+	}
+	if r.Method != http.MethodPost {
+		fail(http.StatusMethodNotAllowed, errors.New("use POST"))
+		return
+	}
+	if !l.tokenOK(r.Header.Get("X-Hub-Token")) {
+		fail(http.StatusForbidden, errors.New("missing or wrong token: reload the page"))
+		return
+	}
+	c, err := loadAll(path, sys.catalog)
+	if c == nil {
+		fail(http.StatusInternalServerError, err)
+		return
+	}
+	switch r.URL.Path {
+	case "/api/skills/check":
+		var cand Candidate
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&cand); err != nil {
+			fail(http.StatusBadRequest, errors.New("bad json"))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		defer cancel()
+		rep, err := l.scout.check(ctx, cand)
+		if err != nil {
+			fail(http.StatusBadGateway, err)
+			return
+		}
+		for _, t := range c.Tools {
+			if t.ID == rep.Skill && t.Kind == "skill" {
+				rep.Findings = append([]Finding{{Level: "info", What: "a skill named " + rep.Skill + " is already in the catalog: that one is used"}}, rep.Findings...)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(rep)
+	case "/api/skills/add":
+		var req struct{ Repo, SHA, Skill, Name, Purpose string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+			fail(http.StatusBadRequest, errors.New("bad json"))
+			return
+		}
+		builtin, err := sys.catalog()
+		if err != nil {
+			fail(http.StatusInternalServerError, err)
+			return
+		}
+		added, err := l.scout.addChecked(path, builtin, req.Repo, req.SHA, req.Skill, req.Name, req.Purpose)
+		if err != nil {
+			fail(http.StatusConflict, err)
+			return
+		}
+		if c, _ = loadAll(path, sys.catalog); c == nil {
+			fail(http.StatusInternalServerError, errors.New("could not read the catalog"))
+			return
+		}
+		for _, t := range c.Tools {
+			if t.ID == added.ID {
+				st := statuses(r.Context(), sys, []Tool{t})[0]
+				st.InstallCmd, _, st.InstallErr = installCommand(t, sys.dirs, skillAgents(c.Tools, sys.dirs))
+				_ = json.NewEncoder(w).Encode(st)
+				return
+			}
+		}
+		fail(http.StatusInternalServerError, errors.New("added, but not found in the catalog"))
+	default:
+		fail(http.StatusNotFound, errors.New("unknown"))
+	}
 }
