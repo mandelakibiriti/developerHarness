@@ -227,7 +227,7 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		http.Error(w, "the model call failed: "+err.Error(), http.StatusBadGateway)
 		return
 	}
-	res, err := compileExplainer(ctx, source, seecode, meta, sources, require)
+	res, err := compileExplainer(ctx, source, seecode, meta, sources, require, kitKinds[kind].Mapping)
 	rounds := 0
 	for err == nil && rounds < explainerRounds && (len(res.Problems) > 0 || !res.Rubric.OK) {
 		rounds++
@@ -238,7 +238,7 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		}
 		source += "\n" + strings.TrimSpace(stripFence(patch))
 		msgs[len(msgs)-2].Content = source
-		res, err = compileExplainer(ctx, source, seecode, meta, sources, require)
+		res, err = compileExplainer(ctx, source, seecode, meta, sources, require, kitKinds[kind].Mapping)
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

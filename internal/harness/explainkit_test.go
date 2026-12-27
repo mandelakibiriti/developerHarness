@@ -142,7 +142,8 @@ func TestMachinePagesNeedTheirPartsDrawn(t *testing.T) {
 	h, topic, asked := explainRuntime(t, draftPage,
 		`d2 = Diagram({"type": "exploded", "parts": ["Base", "Rotor"]}, "Apart.")
 d3 = Diagram({"type": "isometric", "parts": [{"label": "Base", "x": 0, "y": 0, "z": 0, "w": 10, "d": 10, "h": 2}]}, "Assembled.")
-s3 = Section("Example", [t1, d3])
+t2 = Table(["Part", "Stands for"], [["Base", "the frame"]])
+s3 = Section("Example", [t1, d3, t2])
 root = Page("Gradient descent", "Walk downhill.", [s1, s2, s3], [q1, q2, q3, q4, q5], ["s1"])`)
 	rec := serveJSON(h, http.MethodPost, "/api/craft/explain", `{"domain":"ml","topic":"gd","mode":"components","kind":"machine"}`)
 	if rec.Code != 200 {
@@ -163,5 +164,32 @@ root = Page("Gradient descent", "Walk downhill.", [s1, s2, s3], [q1, q2, q3, q4,
 	page, _ := os.ReadFile(filepath.Join(topic, "explainer.html"))
 	if !strings.Contains(string(page), "OpenUI Lang (machine)") {
 		t.Error("page meta does not name the kind")
+	}
+}
+
+func TestConceptFiguresArePlacedByTheirNumbers(t *testing.T) {
+	// the rider is put on the curve by the harness; its row must show the same x
+	bench := `d4 = Diagram({"type": "isometric", "parts": [{"label": "Rail", "curve": "(x-2)^2", "from": 0, "to": 4}, {"label": "Rider", "on": 0, "w": 10, "d": 10, "h": 8}, {"label": "Slope bar", "tangent": 0, "len": 1}, {"drop": 0.4}]}, "Step 0.")
+t3 = Table(["Part", "Stands for", "Value shown"], [["Rail", "the loss", "0 to 4"], ["Rider", "the guess x", "x = 1"]])
+s4 = Section("Bench", [d4, t3])
+root = Page("Gradient descent", "Walk downhill.", [s1, s2, s4], [q1, q2, q3, q4, q5], ["s1"])`
+	fixed := `t3 = Table(["Part", "Stands for", "Value shown"], [["Rail", "the loss", "0 to 4"], ["Rider", "the guess x", "x = 0"], ["Slope bar", "f'(x)", "at x = 0: -4"]])`
+	h, topic, asked := explainRuntime(t, draftPage+"\n"+bench, fixed)
+	rec := serveJSON(h, http.MethodPost, "/api/craft/explain", `{"domain":"ml","topic":"gd","mode":"components","kind":"concept"}`)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	calls := asked()
+	if !strings.Contains(calls[0], "Placing parts by the numbers") {
+		t.Error("the concept prompt does not teach curve, on, tangent and drop")
+	}
+	for _, want := range []string{`"Rider" sits at x = 0`, `"Slope bar" is labelled in the figure but no Table row`} {
+		if !strings.Contains(calls[1], want) {
+			t.Errorf("repair lacks %q:\n%s", want, calls[1])
+		}
+	}
+	page, _ := os.ReadFile(filepath.Join(topic, "explainer.html"))
+	if !strings.Contains(string(page), "fig-") {
+		t.Error("no figure on the page")
 	}
 }

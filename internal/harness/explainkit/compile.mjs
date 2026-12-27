@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { createParser } = await import(pathToFileURL(join(here, "vendor", "openui-parser.mjs")).href);
+const { expand, mapping: checkMapping } = await import(pathToFileURL(join(here, "figure.mjs")).href);
 const schema = JSON.parse(readFileSync(join(here, "library.schema.json"), "utf8"));
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -48,7 +49,7 @@ addEventListener("message",function(e){var t=e.data&&e.data.harnessTheme;if(t===
 addEventListener("load",function(){h();setTimeout(h,300);setTimeout(h,1200);parent.postMessage({harnessFigReady:id},"*")});
 if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)})()</script>`;
 
-export async function compile({ source, seecode, meta = {}, sources = [], require = [] }) {
+export async function compile({ source, seecode, meta = {}, sources = [], require = [], mapping = false }) {
   const problems = [];
   const stats = { diagrams: 0, diagramsFailed: 0, warnings: 0, interactive: 0, types: [] };
   const result = createParser(schema, "Page").parse(String(source || "").replace(/^```[\w-]*\n|```\s*$/gm, ""));
@@ -67,6 +68,7 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
 
   const byId = new Map(sources.map((s) => [s.id, s]));
   let figN = 0;
+  const figures = [], rows = []; // object figures and every Table row, to check one against the other
   const block = (b) => {
     if (!b || b.type !== "element") return "";
     const p = b.props;
@@ -75,11 +77,18 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
       case "Callout": return `<aside class="callout ${esc(p.kind)}"><b>${{ tip: "Tip", warning: "Watch out", note: "Note" }[p.kind] || "Note"}</b>${md(p.md)}</aside>`;
       case "Formula": return `<figure class="formula"><div class="eq">${esc(p.text)}</div>${p.caption ? `<figcaption>${md(p.caption)}</figcaption>` : ""}</figure>`;
       case "Steps": return `<ol class="steps">${(p.items || []).map((i) => `<li>${inline(esc(i))}</li>`).join("")}</ol>`;
-      case "Table": return `<figure class="table"><table><thead><tr>${(p.columns || []).map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${(p.rows || []).map((r) => `<tr>${(Array.isArray(r) ? r : []).map((c) => `<td${typeof c === "number" ? ' class="num"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>${p.caption ? `<figcaption>${md(p.caption)}</figcaption>` : ""}</figure>`;
+      case "Table": for (const r of p.rows || []) if (Array.isArray(r)) rows.push(r);
+        return `<figure class="table"><table><thead><tr>${(p.columns || []).map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${(p.rows || []).map((r) => `<tr>${(Array.isArray(r) ? r : []).map((c) => `<td${typeof c === "number" ? ' class="num"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>${p.caption ? `<figcaption>${md(p.caption)}</figcaption>` : ""}</figure>`;
       case "Diagram": {
         stats.diagrams++;
         if (!render) { stats.diagramsFailed++; return ""; }
-        const spec = { ...(p.spec || {}), fonts: "system", watermark: false };
+        const x = expand({ ...(p.spec || {}), fonts: "system", watermark: false }); // curve, on, tangent, drop: placed by the numbers
+        for (const q of x.problems) problems.push({ statement: b.statementId || "", code: q.code, msg: `${q.at}: ${q.msg}`, fix: q.fix });
+        const spec = x.spec;
+        if (["isometric", "exploded"].includes(spec.type)) {
+          figures.push({ statement: b.statementId || "", placed: x.placed,
+            labels: [...new Set((spec.parts || []).map((q) => q && q.label).filter(Boolean))] });
+        }
         delete spec.skin; delete spec.out; delete spec.data; delete spec.links; // no files, no fixed skin
         let r;
         try { r = render(spec, {}); } catch (e) { r = { ok: false, problems: [{ code: "E_RENDER", at: "(root)", msg: e.message, fix: "simplify the spec" }] }; }
@@ -105,6 +114,8 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
     if (byId.has(sid)) { if (!used.includes(sid)) used.push(sid); }
     else problems.push({ statement: "root", code: "unknown-source", msg: `source "${sid}" is not in the SOURCES list`, fix: `use only these ids: ${[...byId.keys()].join(", ")}` });
   }
+  const unmapped = mapping ? checkMapping(figures, rows) : [];
+  problems.push(...unmapped);
   const rubric = {
     sections: sections.length, diagrams: figN, interactive: stats.interactive, quiz: quiz.length, sources: used.length,
   };
@@ -114,6 +125,7 @@ export async function compile({ source, seecode, meta = {}, sources = [], requir
     rubric.interactive < 1 && "at least 1 diagram with motion",
     rubric.quiz !== 5 && "exactly 5 quiz questions",
     rubric.sources < 1 && "at least 1 source from the list",
+    unmapped.length > 0 && "a parts Table whose rows match the figure's labels and values",
     ...(require || []).filter((any) => !any.some((t) => stats.types.includes(t))).map((any) => "a Diagram of type " + any.join(" or ")),
   ].filter(Boolean);
   rubric.types = stats.types;
