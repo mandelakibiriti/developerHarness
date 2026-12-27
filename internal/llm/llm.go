@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,11 @@ type Provider struct {
 	EmbedModel string `json:"embed_model,omitempty"`
 	// EmbedInputType marks APIs (NVIDIA NIM) that need input_type query|passage.
 	EmbedInputType bool `json:"-"`
+	// Protocol is "openai" (POST {base}/chat/completions, Bearer key; the
+	// default) or "anthropic" (POST {base}/messages, x-api-key).
+	Protocol string `json:"protocol,omitempty"`
+	// Custom marks a connection the user added in Settings.
+	Custom bool `json:"custom,omitempty"`
 }
 
 // Providers is the catalog. Base URLs and model names are defaults; both are
@@ -49,9 +55,35 @@ var Providers = []Provider{
 	{ID: "gemini", Label: "Google Gemini", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
 		Models:     []string{"gemini-2.5-flash", "gemini-2.5-pro"},
 		EmbedModel: "gemini-embedding-001"},
-	{ID: "opencode", Label: "OpenCode", BaseURL: "https://opencode.ai/v1",
-		Models: []string{"gpt-4o", "claude-sonnet-4-5"}},
+	// OpenCode Zen: its API is under /zen/v1 (opencode.ai/v1 answers 405).
+	{ID: "opencode", Label: "OpenCode Zen", BaseURL: "https://opencode.ai/zen/v1",
+		Models: []string{"big-pickle"}},
 }
+
+var (
+	connMu      sync.RWMutex
+	connections []Provider
+)
+
+// SetConnections replaces the user's custom connections (from llm.json).
+func SetConnections(list []Provider) {
+	connMu.Lock()
+	defer connMu.Unlock()
+	connections = append([]Provider(nil), list...)
+	for i := range connections {
+		connections[i].Custom = true
+	}
+}
+
+// Connections returns the user's custom connections.
+func Connections() []Provider {
+	connMu.RLock()
+	defer connMu.RUnlock()
+	return append([]Provider(nil), connections...)
+}
+
+// All is the catalog followed by the custom connections.
+func All() []Provider { return append(append([]Provider(nil), Providers...), Connections()...) }
 
 // ReadSaved loads .harness/llm.json: the active config and one API key per
 // provider. A missing file is an empty config. A file from before per-provider
@@ -73,9 +105,9 @@ func ReadSaved(path string) (Config, map[string]string) {
 	return f.Config, f.Keys
 }
 
-// Lookup returns a provider by id.
+// Lookup returns a provider or custom connection by id.
 func Lookup(id string) (Provider, bool) {
-	for _, p := range Providers {
+	for _, p := range All() {
 		if p.ID == id {
 			return p, true
 		}
@@ -89,6 +121,8 @@ type Config struct {
 	Model    string `json:"model"`
 	BaseURL  string `json:"base_url,omitempty"` // override the provider default
 	APIKey   string `json:"api_key,omitempty"`  // never echoed back in responses
+	// Protocol overrides the provider's ("openai" or "anthropic"); per call, not saved.
+	Protocol string `json:"-"`
 	// Optional prices (USD per million tokens). When set, each call also emits
 	// a cost event so the budget sees this agent's spend; unset means tokens only.
 	USDPerMTokIn  float64 `json:"usd_per_mtok_in,omitempty"`
@@ -130,6 +164,11 @@ type Client struct {
 func New(cfg Config) *Client {
 	// Long generations on reasoning models can run for minutes; callers bound
 	// each call with their context (the UI's Stop button cancels it).
+	if cfg.Protocol == "" {
+		if p, ok := Lookup(cfg.Provider); ok {
+			cfg.Protocol = p.Protocol
+		}
+	}
 	return &Client{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}}
 }
 
@@ -184,6 +223,9 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 	if maxTokens <= 0 {
 		maxTokens = DefaultMaxTokens
 	}
+	if c.cfg.Protocol == "anthropic" {
+		return c.chatAnthropic(ctx, base, messages, maxTokens)
+	}
 	body := chatRequest{Model: c.cfg.Model, Messages: messages, MaxTokens: maxTokens, Temperature: 0.7,
 		Stream: true, StreamOptions: &streamOptions{IncludeUsage: true}}
 	b, err := json.Marshal(body)
@@ -212,14 +254,14 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 	}
 	var out chatResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return "", Usage{}, fmt.Errorf("provider returned non-JSON (HTTP %d): %s", resp.StatusCode, truncate(raw, 200))
+		return "", Usage{}, fmt.Errorf("provider returned non-JSON (HTTP %d) from POST %s: %s%s", resp.StatusCode, req.URL, truncate(raw, 120), hint(resp.StatusCode, req.URL.String()))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg := fmt.Sprintf("HTTP %d", resp.StatusCode)
 		if out.Error != nil && out.Error.Message != "" {
 			msg = out.Error.Message
 		}
-		return "", Usage{}, fmt.Errorf("provider error (%d): %s", resp.StatusCode, msg)
+		return "", Usage{}, fmt.Errorf("provider error (%d): %s%s", resp.StatusCode, msg, hint(resp.StatusCode, req.URL.String()))
 	}
 	if len(out.Choices) == 0 {
 		return "", Usage{}, fmt.Errorf("provider returned no choices")

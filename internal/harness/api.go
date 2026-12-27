@@ -32,6 +32,10 @@ func (rt *Runtime) graphFile() string {
 // before per-provider keys has only api_key; it becomes the active provider's key.
 func (rt *Runtime) readLLMFromDisk() (*llm.Config, map[string]string) {
 	cfg, keys := llm.ReadSaved(rt.llmConfigPath())
+	var f llmFile
+	if b, err := os.ReadFile(rt.llmConfigPath()); err == nil && json.Unmarshal(b, &f) == nil {
+		llm.SetConnections(f.Connections)
+	}
 	return &cfg, keys
 }
 
@@ -62,7 +66,7 @@ func (rt *Runtime) handleLLM(w http.ResponseWriter, r *http.Request) {
 		cfg := rt.currentLLM()
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(llmStatus{
-			Providers:  llm.Providers,
+			Providers:  llm.All(),
 			Provider:   cfg.Provider,
 			Model:      cfg.Model,
 			BaseURL:    cfg.BaseURL,
@@ -115,7 +119,7 @@ func (rt *Runtime) handleLLM(w http.ResponseWriter, r *http.Request) {
 		if key != "" {
 			keys[req.Provider] = key
 		}
-		b, _ := json.MarshalIndent(llmFile{Config: *cfg, Keys: keys}, "", "  ")
+		b, _ := json.MarshalIndent(llmFile{Config: *cfg, Keys: keys, Connections: llm.Connections()}, "", "  ")
 		if err := os.WriteFile(rt.llmConfigPath(), b, 0o600); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -127,7 +131,7 @@ func (rt *Runtime) handleLLM(w http.ResponseWriter, r *http.Request) {
 		rt.llmMu.Unlock()
 		rt.log.Append(events.Event{Ev: "llm-configured", Data: map[string]any{"provider": cfg.Provider, "model": cfg.Model}})
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(llmStatus{Providers: llm.Providers, Provider: cfg.Provider, Model: cfg.Model, BaseURL: cfg.BaseURL,
+		json.NewEncoder(w).Encode(llmStatus{Providers: llm.All(), Provider: cfg.Provider, Model: cfg.Model, BaseURL: cfg.BaseURL,
 			HasKey: cfg.APIKey != "", Configured: rt.configuredProviders()})
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

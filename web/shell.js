@@ -1313,6 +1313,32 @@ async function renderSettings() {
   const provider = el("select", "hif-select");
   provider.setAttribute("aria-label", "Provider");
   s1.appendChild(provider);
+  // a custom connection: any OpenAI- or Anthropic-compatible endpoint
+  const custom = el("div", "conn-fields");
+  const cName = el("input", "hif-input");
+  cName.placeholder = "e.g. My gateway";
+  cName.maxLength = 60;
+  const cBase = el("input", "hif-input");
+  cBase.placeholder = "https://api.example.com/v1";
+  cBase.inputMode = "url";
+  cBase.spellcheck = false;
+  const cProto = el("select", "hif-select");
+  for (const [v, t] of [["openai", "OpenAI-compatible"], ["anthropic", "Anthropic-compatible"]]) {
+    const o = el("option", "", t); o.value = v; cProto.appendChild(o);
+  }
+  const cModel = el("input", "hif-input");
+  cModel.placeholder = "Only if it has no model list";
+  cModel.spellcheck = false;
+  custom.appendChild(field("Name", cName));
+  custom.appendChild(field("Base URL", cBase));
+  custom.appendChild(field("Protocol", cProto));
+  custom.appendChild(field("Model (optional)", cModel));
+  custom.appendChild(el("p", "hint", "OpenAI-compatible calls …/chat/completions; Anthropic-compatible calls …/messages. Paste either the base or a full endpoint URL: it is trimmed to the base. https only, except localhost."));
+  const connActions = el("div", "row");
+  const removeBtn = Kit.decorate(el("button", "btn secondary", ""), "remove", undefined, "Remove connection");
+  connActions.appendChild(removeBtn);
+  custom.appendChild(connActions);
+  s1.appendChild(custom);
 
   // 2. API key + test
   const s2 = step(2, "API key");
@@ -1357,6 +1383,9 @@ async function renderSettings() {
   pane.appendChild(el("p", "hint", "Use the Skill selector in the top bar to change level at any time."));
 
   function isSaved(id) { return (state.llm.configured || []).includes(id); }
+  const NEW = "__new";
+  const custConn = () => state.providers.find((p) => p.id === provider.value && p.custom);
+  const isCustom = () => provider.value === NEW || !!custConn();
 
   function fillProviders() {
     const cur = provider.value || state.llm.provider;
@@ -1366,7 +1395,10 @@ async function renderSettings() {
       o.value = p.id;
       provider.appendChild(o);
     }
-    if (cur) provider.value = cur;
+    const add = el("option", "", "＋ Add a connection (OpenAI- or Anthropic-compatible)…");
+    add.value = NEW;
+    provider.appendChild(add);
+    if (cur && [...provider.options].some((o) => o.value === cur)) provider.value = cur;
   }
 
   function setStatus(text, cls) {
@@ -1378,6 +1410,13 @@ async function renderSettings() {
     s3.hidden = true;
     key.value = "";
     setStatus("");
+    const c = custConn();
+    custom.hidden = !isCustom();
+    removeBtn.hidden = !c;
+    cName.value = c ? c.label : "";
+    cBase.value = c ? c.base_url : "";
+    cProto.value = (c && c.protocol) || "openai";
+    cModel.value = "";
     key.placeholder = isSaved(provider.value) ? "Key saved. Leave blank to test it, or paste a new one" : "Paste your API key";
   }
 
@@ -1409,18 +1448,23 @@ async function renderSettings() {
 
   testBtn.onclick = async () => {
     if (!key.value && !isSaved(provider.value)) { setStatus("Enter an API key first.", "err"); key.focus(); return; }
+    if (isCustom() && (!cName.value.trim() || !cBase.value.trim())) { setStatus("Give the connection a name and a base URL.", "err"); (cName.value ? cBase : cName).focus(); return; }
     testBtn.disabled = true;
     s3.hidden = true;
     setStatus("Testing…");
     try {
+      const body = { provider: provider.value === NEW ? "" : provider.value, api_key: key.value };
+      if (isCustom()) Object.assign(body, { base_url: cBase.value.trim(), protocol: cProto.value, model: cModel.value.trim() });
       const d = await fetchJSON("/api/llm/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: provider.value, api_key: key.value }),
+        body: JSON.stringify(body),
       });
       if (!d.ok) { setStatus("✗ " + d.error, "err"); return; }
       const catalog = (state.providers.find((x) => x.id === provider.value) || {}).models || [];
-      const list = d.models && d.models.length ? d.models : catalog;
+      let list = d.models && d.models.length ? d.models : catalog;
+      if (cModel.value.trim() && !list.includes(cModel.value.trim())) list = [cModel.value.trim(), ...list];
+      if (!list.length) { setStatus("✓ Key works, but the endpoint lists no models: type a model id above and test again.", "err"); cModel.focus(); return; }
       setStatus("✓ Key works · " + list.length + " models available", "ok");
       showModels(list);
       model.focus();
@@ -1434,21 +1478,62 @@ async function renderSettings() {
   save.onclick = async () => {
     save.disabled = true;
     try {
+      let id = provider.value;
+      if (isCustom()) {
+        const c = await fetchJSON("/api/llm/connections", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: id === NEW ? "" : id, label: cName.value.trim(), base_url: cBase.value.trim(),
+            protocol: cProto.value, api_key: key.value, models: [...model.options].map((o) => o.value) }),
+        });
+        id = c.connection.id;
+      }
       const d = await fetchJSON("/api/llm", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: provider.value, model: model.value, api_key: key.value }),
+        body: JSON.stringify({ provider: id, model: model.value, api_key: isCustom() ? "" : key.value }),
       });
+      state.providers = d.providers || state.providers;
+      provider.value = id;
       state.llm = d;
       fillProviders();
       resetSteps();
-      setStatus("✓ Saved. " + d.provider + " / " + d.model + " is now active.", "ok");
+      const label = ((state.providers.find((x) => x.id === d.provider) || {}).label) || d.provider;
+      setStatus("✓ Saved. " + label + " / " + d.model + " is now active.", "ok");
       await loadAvailable();
       renderConnected();
     } catch (e) {
       setStatus("✗ Save failed: " + e.message, "err");
     } finally {
       save.disabled = false;
+    }
+  };
+
+  removeBtn.onclick = async () => {
+    const c = custConn();
+    if (!c) return;
+    // ask in place: the first press names what goes, the second removes it
+    if (!removeBtn.dataset.armed) {
+      removeBtn.dataset.armed = "1";
+      Kit.decorate(removeBtn, "remove", undefined, "Remove " + c.label + " and its key?");
+      removeBtn.classList.add("danger");
+      setTimeout(() => { delete removeBtn.dataset.armed; removeBtn.classList.remove("danger"); Kit.decorate(removeBtn, "remove", undefined, "Remove connection"); }, 4000);
+      return;
+    }
+    delete removeBtn.dataset.armed;
+    try {
+      await fetchJSON("/api/llm/connections?id=" + encodeURIComponent(c.id), { method: "DELETE" });
+      const d = await fetchJSON("/api/llm");
+      state.providers = d.providers || [];
+      state.llm = d;
+      provider.value = "";
+      fillProviders();
+      resetSteps();
+      Kit.toast("Removed " + c.label);
+      await loadAvailable(true);
+      renderConnected();
+    } catch (e) {
+      setStatus("✗ " + e.message, "err");
     }
   };
 
@@ -1467,9 +1552,13 @@ async function renderSettings() {
   renderConnected();
 }
 
+let fieldSeq = 0;
 function field(label, input) {
   const f = el("div", "field");
-  f.appendChild(el("label", "", label));
+  const l = el("label", "", label);
+  if (!input.id) input.id = "fld-" + (++fieldSeq);
+  l.htmlFor = input.id;
+  f.appendChild(l);
   f.appendChild(input);
   return f;
 }

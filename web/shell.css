@@ -1390,3 +1390,10 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .scout-findings li.warn b { color: var(--warn); }
 .scout-findings code { display: block; margin-top: 2px; overflow-wrap: anywhere; color: var(--muted-fg, inherit); }
 .scout-md { max-height: 260px; overflow: auto; margin: 4px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--secondary); font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Settings: a custom connection's fields, two columns where there is room */
+.conn-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-top: 12px; }
+.conn-fields > .hint, .conn-fields > .row { grid-column: 1 / -1; }
+.conn-fields[hidden] { display: none; }
+@media (max-width: 640px) { .conn-fields { grid-template-columns: 1fr; } }
+button.btn.secondary.danger { color: var(--err); border-color: var(--err); }

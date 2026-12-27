@@ -166,6 +166,7 @@ var maxTokensFor = map[string]int{
 // --- /api/llm/test ---
 
 func (rt *Runtime) handleLLMTest(w http.ResponseWriter, r *http.Request) {
+	var err0 error
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -175,10 +176,17 @@ func (rt *Runtime) handleLLMTest(w http.ResponseWriter, r *http.Request) {
 		Model    string `json:"model"`
 		BaseURL  string `json:"base_url"`
 		APIKey   string `json:"api_key"`
+		Protocol string `json:"protocol"` // for a connection not saved yet
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
+	}
+	if req.BaseURL != "" {
+		if req.BaseURL, err0 = cleanBase(req.BaseURL); err0 != nil {
+			http.Error(w, err0.Error(), http.StatusBadRequest)
+			return
+		}
 	}
 	key := req.APIKey
 	if key == "" {
@@ -206,7 +214,7 @@ func (rt *Runtime) handleLLMTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	client := llm.New(llm.Config{Provider: req.Provider, Model: model, BaseURL: base, APIKey: key})
+	client := llm.New(llm.Config{Provider: req.Provider, Model: model, BaseURL: base, APIKey: key, Protocol: req.Protocol})
 	start := time.Now()
 	models, err := client.Test(ctx)
 	rt.logKeyCheck(req.Provider, len(models), time.Since(start), err)

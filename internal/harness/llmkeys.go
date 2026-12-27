@@ -17,6 +17,8 @@ import (
 type llmFile struct {
 	llm.Config
 	Keys map[string]string `json:"keys,omitempty"`
+	// Connections are endpoints the user added (OpenAI- or Anthropic-compatible).
+	Connections []llm.Provider `json:"connections,omitempty"`
 }
 
 // availEntry caches one provider's key check so page loads don't re-test keys.
@@ -85,10 +87,10 @@ func (rt *Runtime) handleLLMAvailable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refresh := r.URL.Query().Get("refresh") == "1"
-	out := make([]providerAvail, 0, len(llm.Providers))
+	out := make([]providerAvail, 0, len(llm.All()))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	for _, p := range llm.Providers {
+	for _, p := range llm.All() {
 		key := rt.keyFor(p.ID)
 		if key == "" {
 			continue
@@ -116,7 +118,7 @@ func (rt *Runtime) handleLLMAvailable(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 	order := map[string]int{}
-	for i, p := range llm.Providers {
+	for i, p := range llm.All() {
 		order[p.ID] = i
 	}
 	sort.Slice(out, func(i, j int) bool { return order[out[i].Provider] < order[out[j].Provider] })
@@ -154,7 +156,7 @@ func (rt *Runtime) sessionKeys() []providerKey {
 	cfg := rt.currentLLM()
 	for _, id := range rt.configuredProviders() {
 		p, ok := llm.Lookup(id)
-		if !ok {
+		if !ok || p.Protocol == "anthropic" { // agent sessions are wired for OpenAI-compatible APIs
 			continue
 		}
 		k := providerKey{ID: id, Label: p.Label, BaseURL: rt.baseFor(p), Key: rt.keyFor(id), Catalog: p.Models}
