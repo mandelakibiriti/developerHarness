@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -259,16 +260,12 @@ func (rt *Runtime) handleDocsGenerate(w http.ResponseWriter, r *http.Request) {
 		`{"files":[{"name":"architecture.md","content":"..."},{"name":"functional-requirements.md","content":"..."}]}. ` +
 		"Split it into at least these files: architecture.md (components, boundaries, data flow, trust/security), " +
 		"functional-requirements.md (user stories and acceptance criteria), and api-contract.md (endpoints, request/response, " +
-		"versioning). Keep each file focused Markdown."
+		"versioning). Keep each file focused Markdown. Write the JSON object once, escaping newlines as \\n, and stop: " +
+		"do not check, explain or rewrite it afterwards."
 	reply, err := rt.chat(r.Context(), "docs-generate", req.Provider, req.Model,
 		compiler.Request{Mode: "architect", Level: req.Level}, []llm.Message{{Role: "user", Content: prompt}})
 	if err != nil {
 		http.Error(w, "generate failed: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-	raw, err := extractJSON(reply)
-	if err != nil {
-		http.Error(w, "could not parse model output as JSON", http.StatusBadGateway)
 		return
 	}
 	var parsed struct {
@@ -277,8 +274,13 @@ func (rt *Runtime) handleDocsGenerate(w http.ResponseWriter, r *http.Request) {
 			Content string `json:"content"`
 		} `json:"files"`
 	}
-	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Files) == 0 {
-		http.Error(w, "model returned no files", http.StatusBadGateway)
+	raw, err := extractJSON(reply)
+	if err == nil {
+		err = json.Unmarshal(raw, &parsed)
+	}
+	if err != nil || len(parsed.Files) == 0 {
+		http.Error(w, "the model's reply ("+strconv.Itoa(len(reply))+" characters) has no complete {\"files\": [...]} object, so nothing was written. "+
+			"It may have run out of tokens: try again, or pick another model in the top bar", http.StatusBadGateway)
 		return
 	}
 	if err := os.MkdirAll(rt.docsDir(), 0o755); err != nil {
@@ -304,19 +306,33 @@ func (rt *Runtime) handleDocsGenerate(w http.ResponseWriter, r *http.Request) {
 
 func extractJSON(s string) ([]byte, error) {
 	s = strings.TrimSpace(s)
-	s = strings.TrimPrefix(s, "```json")
-	s = strings.TrimPrefix(s, "```")
-	s = strings.TrimSuffix(s, "```")
-	s = strings.TrimSpace(s)
-	start := strings.Index(s, "{")
-	end := strings.LastIndex(s, "}")
-	if start >= 0 && end > start {
-		s = s[start : end+1]
+	// Take the largest complete JSON object in the reply. Reasoning models
+	// may write the answer, then second-guess it in prose and write it
+	// again, or run out of tokens part way through a later copy: the text
+	// from the first { to the last } is then not JSON, but each complete
+	// copy is.
+	var best []byte
+	for i := 0; i < len(s); {
+		j := strings.IndexByte(s[i:], '{')
+		if j < 0 {
+			break
+		}
+		i += j
+		dec := json.NewDecoder(strings.NewReader(s[i:]))
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			i++ // not an object that closes here; try the next {
+			continue
+		}
+		if len(raw) > len(best) {
+			best = raw
+		}
+		i += int(dec.InputOffset())
 	}
-	if !strings.Contains(s, "{") {
-		return nil, fmt.Errorf("no JSON object in output")
+	if best == nil {
+		return nil, fmt.Errorf("no complete JSON object in output")
 	}
-	return []byte(s), nil
+	return best, nil
 }
 
 // --- /api/level ---
