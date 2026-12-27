@@ -31,6 +31,9 @@ const explainerCSP = "sandbox allow-scripts; default-src 'none'; script-src 'uns
 // is published, and explainer-2.html, explainer-3.html ... written after it.
 var explainerRE = regexp.MustCompile(`^explainer(-[0-9]{1,4})?\.html$`)
 
+// figureFileRE names a skill-drawn figure in a topic's figures folder.
+var figureFileRE = regexp.MustCompile(`^figures/[a-z0-9][a-z0-9._-]{0,60}\.html$`)
+
 // explainerVersions lists a topic's pages oldest first: explainer.html, explainer-2.html, ...
 // publish.sh orders them the same way, so "version N" means the same page everywhere.
 func explainerVersions(dir string) []string {
@@ -277,11 +280,11 @@ func (rt *Runtime) handleCraftPage(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "explainer.html"
 	}
-	if !explainerRE.MatchString(name) {
+	if !explainerRE.MatchString(name) && !figureFileRE.MatchString(name) {
 		http.Error(w, "bad file name", http.StatusBadRequest)
 		return
 	}
-	b, err := os.ReadFile(filepath.Join(dir, name))
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 	if err != nil {
 		http.Error(w, "no "+name+" yet", http.StatusNotFound)
 		return

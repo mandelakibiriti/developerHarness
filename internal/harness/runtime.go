@@ -379,6 +379,7 @@ func (rt *Runtime) Handler() http.Handler {
 		}
 		rt.handleCraftEdit(w, r)
 	})
+	mux.HandleFunc("/api/craft/library", rt.handleLibrary)
 	mux.HandleFunc("/api/craft/plan", rt.handleResearch)
 	mux.HandleFunc("/api/craft/research", rt.handleResearch)
 	mux.HandleFunc("/api/craft/research/import", rt.handleResearch)
