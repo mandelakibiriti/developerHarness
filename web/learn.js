@@ -105,6 +105,21 @@
     return [box, status];
   }
 
+  // claudePicker chooses the model Claude Code runs on, for Research and
+  // Learn alike. Sonnet is the default: it costs a fraction of Opus.
+  const CLAUDE_MODELS = [["sonnet", "Sonnet · default, lower cost"], ["haiku", "Haiku · cheapest, simple pages"], ["opus", "Opus · most capable, most expensive"]];
+  const claudeChoice = () => { const m = localStorage.getItem("claude-model"); return CLAUDE_MODELS.some((x) => x[0] === m) ? m : "sonnet"; };
+  function claudePicker() {
+    const label = n("label", "level-label", "Claude model ");
+    const sel = n("select", "hif-select");
+    sel.setAttribute("aria-label", "Claude Code model");
+    for (const [id, text] of CLAUDE_MODELS) { const o = n("option", "", text); o.value = id; sel.append(o); }
+    sel.value = claudeChoice();
+    sel.onchange = () => localStorage.setItem("claude-model", sel.value);
+    label.append(sel);
+    return label;
+  }
+
   const plural = (k, w) => k + " " + w + (k === 1 ? "" : "s");
   function msg(text) { const m = n("p", "hint", text); m.setAttribute("role", "status"); return m; }
 
@@ -264,6 +279,20 @@
       "",
       "Prefer primary sources, textbooks and official documentation. Quote at most 15 words from any one. Every factual claim cites a source as [s1], [s2]. Mark anything you could not source as UNSOURCED. Do not invent references.",
       ...useSkills("research"),
+    ].join("\n");
+  }
+
+  // figurePrompt: Claude Code draws only the main figure with the skill; the
+  // model in the top bar then writes the page around it (Components), so the
+  // costly model spends its tokens on the drawing alone.
+  function figurePrompt(d, t, sk, k) {
+    return [
+      "Use the " + sk.id + " skill to draw only the main figure for \"" + t.title + "\" (domain: " + d.domain + "), from topics/" + t.id + "/notes.md and nothing else: " + k.visual + ".",
+      "Save it as topics/" + t.id + "/figures/" + k.id + ".html: one standalone, offline HTML file (inline CSS and JS, no network), under 400 KB, with a <title> that names what it shows.",
+      "Only the figure: its title, labels, a one-line hint and a live readout. No sections, prose, quiz or sources: another model writes the page around it and embeds this file.",
+      "Every number shown comes from the notes' worked example. Run the skill's own checks once and fix what they find, then stop. Do not write explainer.html or change any other file.",
+      "It is shown in a sandboxed frame inside a page with its own theme: follow the theme below so it matches in light and dark.",
+      ...THEME.slice(1).map((x) => "- " + x),
     ].join("\n");
   }
 
@@ -536,6 +565,7 @@
       if (job.state === "done") parts.push(msg("The last run finished: the notes are waiting for review."));
       const [label, why] = ROUTES[tool.route];
       parts.push(n("p", "hint", runsHere ? RUNS[S.tool] + " " + label + ": " + why : label + ": " + why + " " + tool.how + " Then paste its report under Import."));
+      if (S.tool === "claude") { const row = n("div", "learn-bar"); row.append(claudePicker()); parts.push(row); }
       if (S.tool === "deer-flow") parts.push(await deerFlowAccess());
       else if (!runsHere) parts.push(toolRow(S.tool));
       if (comment) parts.push(n("p", "hint", "Your review comment is added to the prompt: " + comment));
@@ -543,7 +573,7 @@
       const prompt = Kit.ui.render("PromptEditor", { label: "Research prompt", text: researchPrompt(d, t, tool.route, plan.text, comment, S.tool === "claude"), run: runsHere ? "Start research" : undefined }, {
         run: async (text) => {
           status.textContent = "";
-          try { await post("/api/craft/research", { tool: S.tool, prompt: text }); Kit.toast("Research started"); await redraw(true); }
+          try { await post("/api/craft/research", { tool: S.tool, prompt: text, model: S.tool === "claude" ? claudeChoice() : "" }); Kit.toast("Research started"); await redraw(true); }
           catch (e) { status.textContent = "Could not start it: " + e.message; }
         },
       });
@@ -567,23 +597,51 @@
       const c = await fetchJSON("/api/craft/deerflow").catch(() => ({ has_token: false }));
       const box = n("details", "learn-manage-box");
       box.open = !c.has_token;
-      box.append(n("summary", "", c.has_token ? "DeerFlow access: token saved · " + c.base_url : "DeerFlow access: add a token first"));
-      const steps = n("ol", "learn-steps");
-      for (const line of ["Open DeerFlow and sign in.", "Create a personal access token (POST /api/v1/auth/pats) with the scopes threads:read, threads:write, runs:create and runs:read.", "Paste it here. It is kept in this project's .harness folder, readable only by you, and never shown again."]) steps.append(n("li", "", line));
+      box.append(n("summary", "", c.has_token ? "DeerFlow is connected · " + c.base_url : "Connect DeerFlow first"));
+      box.append(toolRow("deer-flow"));
+      // Connect: sign in once; the harness makes a token with only the scopes research needs
+      box.append(n("p", "hint", "Sign in with your DeerFlow account. The harness makes an access token that can only start and read research threads, then signs out. It keeps the token in this project's .harness folder, readable only by you; your password goes to DeerFlow and is not kept."));
+      const email = n("input", "hif-input");
+      email.type = "email";
+      email.autocomplete = "username";
+      email.placeholder = "DeerFlow email";
+      email.setAttribute("aria-label", "DeerFlow email");
+      const pass = n("input", "hif-input");
+      pass.type = "password";
+      pass.autocomplete = "current-password";
+      pass.placeholder = "DeerFlow password";
+      pass.setAttribute("aria-label", "DeerFlow password");
+      const status = msg("");
+      const connect = Kit.button("add", "DeerFlow", async () => {
+        connect.disabled = true;
+        status.textContent = "Signing in to DeerFlow…";
+        try {
+          const r = await fetchJSON("/api/craft/deerflow/connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email.value, password: pass.value }) });
+          pass.value = "";
+          Kit.toast("DeerFlow connected" + (r.expires_at ? " · token valid until " + new Date(r.expires_at).toLocaleDateString() : ""));
+          draw();
+        } catch (e) { pass.value = ""; status.textContent = "Could not connect: " + e.message; connect.disabled = false; }
+      }, c.has_token ? "Reconnect DeerFlow" : "Connect DeerFlow");
+      pass.addEventListener("keydown", (e) => { if (e.key === "Enter") connect.click(); });
+      const row = n("div", "learn-bar");
+      row.append(email, pass, connect);
+      // Or paste a token made by hand
+      const more = n("details", "learn-sub");
+      more.append(n("summary", "", "Or paste a token you made yourself"));
       const tok = n("input", "hif-input");
       tok.type = "password";
       tok.autocomplete = "off";
-      tok.placeholder = c.has_token ? "replace the saved token" : "dfp_…";
+      tok.placeholder = "dfp_…";
       tok.setAttribute("aria-label", "DeerFlow access token");
-      const status = msg("");
       const save = Kit.button("save", "DeerFlow token", async () => {
         save.disabled = true;
         try { await fetchJSON("/api/craft/deerflow", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok.value }) }); tok.value = ""; Kit.toast("DeerFlow token saved"); draw(); }
         catch (e) { status.textContent = e.message; save.disabled = false; }
       });
-      const row = n("div", "learn-bar");
-      row.append(tok, save);
-      box.append(steps, toolRow("deer-flow"), row, status);
+      const trow = n("div", "learn-bar");
+      trow.append(tok, save);
+      more.append(n("p", "hint", "It needs the scopes threads:read, threads:write, runs:create and runs:read."), trow);
+      box.append(row, status, more);
       return box;
     }
 
@@ -788,11 +846,37 @@
           }
           const foot = n("div", "pc-foot");
           foot.append(n("span", "hint mono", "model: " + (m.model || "none chosen")), n("span", "spacer"), go);
+          // Split: Claude Code draws the figure with the skill; this model writes the rest
+          const figs = t.figures || [];
+          const ks = skill(k.skill) || { id: k.skill, name: k.skill, state: "missing" };
+          const split = n("details", "learn-manage-box");
+          split.open = !!k.agent && !figs.length;
+          split.append(n("summary", "", figs.length ? "Claude's figure is ready: " + figs.join(", ") + " · Run places it" : "Optional: Claude Code draws the figure, this model writes the page"));
+          const draw1 = Kit.decorate(n("button", "btn secondary"), "launch", undefined, figs.length ? "Redraw the figure with Claude Code" : "Draw the figure with Claude Code");
+          draw1.type = "button";
+          draw1.disabled = ks.state === "missing";
+          const figStatus = msg(ks.state === "missing" ? "Install the " + ks.name + " skill to draw it." : "");
+          draw1.onclick = async () => {
+            draw1.disabled = true;
+            try {
+              const r = await fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "start", source: "claude", model: claudeChoice(), name: "figure " + t.id, task: figurePrompt(d, t, ks, k), dir: d.path }) });
+              await fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open", id: r.id }) }).catch(() => {});
+              figStatus.textContent = "✓ Claude Code is drawing topics/" + t.id + "/figures/" + k.id + ".html in a Terminal. When it is saved, press Check for figures, then Run.";
+            } catch (e) { figStatus.textContent = "✗ " + e.message; }
+            draw1.disabled = false;
+          };
+          const recheckFig = Kit.decorate(n("button", "btn secondary"), "rescan", undefined, "Check for figures");
+          recheckFig.type = "button";
+          recheckFig.onclick = async () => { await load(); draw(); };
+          const srow = n("div", "learn-bar");
+          srow.append(claudePicker(), draw1, recheckFig);
+          split.append(n("p", "hint", "Claude Code spends its tokens on the drawing only, with the " + ks.name + " skill; " + (m.model || "the model in the top bar") + " writes the sections, worked example, quiz and sources around it and places the figure. Much cheaper than Claude writing the whole page."), srow, figStatus);
           card.append(n("p", "hint", "The model never writes HTML or SVG. It fills a page from fixed parts (prose, formulas, tables, diagrams, a quiz and the topic's sources), and the harness draws every diagram with the installed seecode skill, so any model gets the skill's figures."),
             n("p", "hint", "For this kind it draws " + k.parts + "."), flow, foot);
           const note = sc.state === "missing" ? [msg("Components mode draws with the seecode skill, which is not installed:"), skillRow(sc)] : [];
           show();
-          return [lead("Pick the kind of topic, then Run makes the next version of the page. It appears below."), make, kindSel, card, status, ...note, preview, skillGuide("writing", t.title, k.id)];
+          return [lead("Pick the kind of topic, then Run makes the next version of the page. It appears below."), make, kindSel, card, status, split, ...note, preview, skillGuide("writing", t.title, k.id)];
         }
         // anatomy, teardown and factory build and check their figure with their own
         // tools: a chat model would hand-draw it blind, so only an agent runs those.
@@ -811,7 +895,7 @@
           try {
             const text = box.querySelector("textarea").value;
             const r = await fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "start", source: "claude", name: "explain " + t.id, task: text, dir: d.path }) });
+              body: JSON.stringify({ action: "start", source: "claude", model: claudeChoice(), name: "explain " + t.id, task: text, dir: d.path }) });
             await fetchJSON("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open", id: r.id }) }).catch(() => {});
             agentStatus.textContent = "✓ Claude Code is running in " + d.path + " (a Terminal opened; confirm the folder if it asks). When it says the page is saved, press Check for new pages.";
           } catch (e) { agentStatus.textContent = "✗ " + e.message; }
@@ -820,7 +904,7 @@
         const recheck = Kit.decorate(n("button", "btn secondary"), "rescan", undefined, "Check for new pages");
         recheck.type = "button";
         recheck.onclick = async () => { await load(); draw(); }; // stay on Explain
-        agentRow.append(viaAgent, recheck);
+        agentRow.append(claudePicker(), viaAgent, recheck);
         const skillNote = sk.state === "missing"
           ? [msg("The " + sk.name + " skill is not installed. " + (k.agent ? "Install it to run it with Claude Code:" : "Only Run (the model in the top bar, without the skill) is available. Install it for the skill's own figures:")), skillRow(sk)]
           : [msg("Run with Claude Code uses the " + sk.name + " skill itself and makes the richest figures." + (k.agent ? "" : " Run uses the model in the top bar, without the skill; a page with no figure is not saved.") + " Or paste the prompt into your agent yourself:"), folderLine()];

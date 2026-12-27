@@ -218,16 +218,20 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 	}
 	sources := kitSources(readCapped(filepath.Join(dir, "sources.json"), 32<<10))
 	meta := map[string]string{"domain": domain, "topic": topic, "level": level, "kind": kind, "date": time.Now().Format("2006-01-02")}
-	require := kitKinds[kind].Require
+	require, mapping := kitKinds[kind].Require, kitKinds[kind].Mapping
+	figures := topicFigures(dir)
+	if len(figures) > 0 { // Claude drew the object; the model writes the page around it
+		require, mapping = nil, false
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 	defer cancel()
-	msgs := []llm.Message{{Role: "user", Content: componentsPrompt(seecode, kind, domain, topic, level, notes, sources)}}
+	msgs := []llm.Message{{Role: "user", Content: componentsPrompt(seecode, kind, domain, topic, level, notes, sources, figures)}}
 	source, call, err := rt.chatCall(ctx, "explainer", provider, model, compiler.Request{}, msgs)
 	if err != nil {
 		http.Error(w, "the model call failed: "+err.Error(), http.StatusBadGateway)
 		return
 	}
-	res, err := compileExplainer(ctx, source, seecode, meta, sources, require, kitKinds[kind].Mapping)
+	res, err := compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures)
 	rounds := 0
 	for err == nil && rounds < explainerRounds && (len(res.Problems) > 0 || !res.Rubric.OK) {
 		rounds++
@@ -238,7 +242,7 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		}
 		source += "\n" + strings.TrimSpace(stripFence(patch))
 		msgs[len(msgs)-2].Content = source
-		res, err = compileExplainer(ctx, source, seecode, meta, sources, require, kitKinds[kind].Mapping)
+		res, err = compileExplainer(ctx, source, seecode, meta, sources, require, mapping, figures)
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -249,7 +253,7 @@ func (rt *Runtime) explainWithComponents(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	rt.writeExplainer(w, domain, topic, dir, res.Page, call, map[string]any{
-		"mode": "components", "kind": kind, "rounds": rounds, "problems_left": len(res.Problems), "rubric": res.Rubric,
+		"mode": "components", "kind": kind, "rounds": rounds, "figures": len(figures), "problems_left": len(res.Problems), "rubric": res.Rubric,
 	})
 }
 

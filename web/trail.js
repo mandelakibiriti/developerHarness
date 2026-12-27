@@ -147,6 +147,8 @@
     }
     table.append(thead, tb);
     const wrap = el("div", "tr-table-wrap");
+    wrap.tabIndex = 0; // scrollable by keyboard
+    wrap.setAttribute("aria-label", "Sessions");
     wrap.appendChild(table);
     return [kpis, wrap];
   }
@@ -246,6 +248,8 @@
       matches([c.purpose, c.model, c.preview, c.error].join(" ")));
     if (!rows.length) return [el("p", "hint tr-empty", calls.length ? "No request matches." : "No requests yet. They appear here as you chat or generate.")];
     const ol = el("ol", "tr-log");
+    ol.tabIndex = 0; // scrollable by keyboard
+    ol.setAttribute("aria-label", "Activity log");
     rows.forEach((c, i) => {
       const li = el("li", "tr-log-row " + (c.status || "ok"));
       const mark = el("span", "tr-log-mark", c.status === "error" ? "✕" : c.status === "cancelled" ? "–" : "✓");

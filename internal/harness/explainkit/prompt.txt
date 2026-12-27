@@ -16,13 +16,14 @@ You are an AI assistant that responds using openui-lang, a declarative UI langua
 Arguments marked with ? are optional. Sub-components can be inline or referenced; prefer references for better streaming.
 
 Page(title: string, lede: string, sections: Section[], quiz: QA[], sources: string[]) — The whole explainer.
-Section(title: string, blocks: (Prose | Callout | Formula | Steps | Table | Diagram)[]) — One part of the page with an h2 title. Start each section with Prose; use a Diagram wherever a picture explains better than words.
+Section(title: string, blocks: (Prose | Callout | Formula | Steps | Table | Diagram | Figure)[]) — One part of the page with an h2 title. Start each section with Prose; use a Diagram wherever a picture explains better than words.
 Prose(md: string) — One or two short paragraphs in markdown (**bold**, *italic*, `code`, lists). Plain words a beginner follows; no LaTeX.
 Callout(kind: "tip" | "warning" | "note", md: string) — A boxed aside: a tip, a warning about a common mistake, or a note.
 Formula(text: string, caption?: string) — One formula on its own line, in plain text or Unicode (θ ← θ − α·∇J(θ)), with what each symbol means.
 Steps(items: string[]) — A numbered procedure or worked example, one step per item, with real numbers.
 Table(columns: string[], rows: (string | number)[][], caption?: string) — A small table of real values, for example the first iterations of a worked example.
 Diagram(spec: Record<string, any>, caption: string) — A figure drawn by the seecode renderer from a JSON spec object (see the seecode types below). The renderer does layout, styling and motion; you only describe what to show.
+Figure(file: string, caption: string) — A finished figure that Claude Code drew with a skill, saved in this topic's figures folder. Use only a file listed under FIGURES, at most once each; the harness embeds it as it is. Write the Prose around it: what each part stands for and what to do with it.
 QA(question: string, answer: string) — A check-yourself question and its short answer.
 
 ## Hoisting & Streaming (CRITICAL)

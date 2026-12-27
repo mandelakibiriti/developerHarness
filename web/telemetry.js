@@ -178,8 +178,12 @@
     split.appendChild(m);
     body.appendChild(split);
 
-    const rc = card('Recent LLM calls', 'newest first · every call is also in the Overview timeline');
-    rc.appendChild(d.recent.length ? table([
+    const rc = card('Recent LLM calls', 'newest first, the last ' + d.recent.length + ' · scroll for more · every call is also in the Overview timeline');
+    const scroll = el('div', 'tele-scroll');
+    scroll.tabIndex = 0; // scrollable by keyboard
+    scroll.setAttribute('aria-label', 'Recent LLM calls');
+    rc.appendChild(scroll);
+    scroll.appendChild(d.recent.length ? table([
       { label: 'When', get: (r) => timeLabel(r.t) },
       { label: 'Feature', get: (r) => r.purpose },
       { label: 'Model', get: (r) => r.model },

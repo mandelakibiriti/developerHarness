@@ -1419,3 +1419,10 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .step-body > p.hint:empty, .step-panel > p.hint:empty { display: none; }
 .step-body { display: grid; gap: 12px; margin: 12px 0; min-width: 0; }
 .step-body > .k-pipeline, .step-panel .k-prompt-box { min-width: 0; }
+
+/* Long lists scroll inside their card, with the header kept in view */
+.tele-scroll, .tr-table-wrap, .tr-log { max-height: min(70vh, 760px); overflow: auto; overscroll-behavior: contain; }
+.tele-scroll .tele-table thead th, .tr-table-wrap thead th { position: sticky; top: 0; z-index: 1; background: var(--card); box-shadow: inset 0 -1px 0 var(--border); }
+.tele-scroll:focus-visible, .tr-table-wrap:focus-visible, .tr-log:focus-visible { outline: 2px solid var(--ring, var(--accent)); outline-offset: 2px; }
+.learn-sub { margin-top: 10px; }
+.learn-sub > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
