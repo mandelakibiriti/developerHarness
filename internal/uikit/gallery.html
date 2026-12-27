@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit.ui gallery</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  /* the harness's colour tokens; a page that already has --fg, --bg … skips this */
+  :root { --bg: hsl(240 10% 3.9%); --card: hsl(240 10% 5.5%); --secondary: hsl(240 3.7% 15.9%); --input: hsl(240 3.7% 15.9%);
+    --primary: hsl(0 0% 98%); --primary-fg: hsl(240 5.9% 10%); --radius: .5rem; --border: hsl(240 3.7% 15.9%); --fg: hsl(0 0% 98%);
+    --muted: hsl(240 5% 64.9%); --accent: hsl(217.2 91.2% 59.8%); --ok: hsl(142 71% 45%); --warn: hsl(38 92% 50%); --err: hsl(0 72% 51%); color-scheme: dark; }
+  :root[data-theme="light"] { --bg: hsl(0 0% 100%); --card: hsl(0 0% 100%); --secondary: hsl(240 4.8% 95.9%); --input: hsl(240 5.9% 90%);
+    --primary: hsl(240 5.9% 10%); --primary-fg: hsl(0 0% 98%); --border: hsl(240 5.9% 90%); --fg: hsl(240 10% 3.9%); --muted: hsl(240 3.8% 46.1%);
+    --accent: hsl(221.2 83.2% 53.3%); --ok: hsl(142 72% 29%); --warn: hsl(32 95% 40%); --err: hsl(0 72% 45%); color-scheme: light; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font: 13px/1.5 Geist, Inter, system-ui, -apple-system, sans-serif; }
+  main { display: grid; gap: 24px; max-width: 1280px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 18px; } h2.g { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 767px) { .two { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { body { padding: 16px; } }
+</style>
+</head>
+<body>
+<main class="k-root">
+  <header><h1>Kit.ui</h1><button class="k-btn" id="theme" type="button">Theme</button></header>
+  <p class="k-muted" id="count"></p>
+  <section><h2 class="g">Pipeline</h2><div id="pipeline"></div></section>
+  <section><h2 class="g">Badge · Loader · EmptyState</h2><div class="row" id="small"></div></section>
+  <section><h2 class="g">Library: DocList · Reader · ProvenanceAside</h2><div class="k-split" id="library"></div></section>
+  <section><h2 class="g">ReviewPanel · PromptEditor</h2><div class="two" id="review"></div></section>
+  <section><h2 class="g">KnowledgeGraph</h2><div id="graph"></div></section>
+  <section><h2 class="g">Card, composed</h2><div id="card"></div></section>
+</main>
+<script src="icons.js"></script>
+<script src="components.js"></script>
+<script>
+  const { render } = Kit.ui;
+  const put = (id, ...nodes) => document.getElementById(id).append(...nodes);
+  const say = (what) => (...a) => Kit.toast(what + (a[0] ? ": " + a[0] : ""));
+  document.getElementById("count").textContent = Object.keys(Kit.ui.components).length + " components, each a JSON Schema and a render function. See README.md.";
+  document.getElementById("theme").onclick = () => {
+    const r = document.documentElement;
+    r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light";
+  };
+  put("pipeline", render("Pipeline", { steps: [
+    { label: "Domain", value: "machine-learning", state: "done" }, { label: "Topic", value: "Gradient descent", state: "done" },
+    { label: "Plan", value: "plan.md approved", state: "done" }, { label: "Research", value: "DeerFlow", state: "current" }, { label: "Review", state: "todo" }] }, { pick: say("Step") }));
+  put("small", render("Badge", { text: "review", tone: "accent" }), render("Badge", { text: "approved", tone: "ok" }), render("Badge", { text: "changes", tone: "warn" }),
+    render("Badge", { text: "draft" }), render("Loader", { name: "DeerFlow", secs: 72, usual: 180 }));
+  put("small", render("EmptyState", { title: "No topics in this domain yet", hint: "A topic is one idea: it gets notes, sources and an explainer.", action: "Add topic" }, { act: say("Add topic") }));
+  const notes = "# Gradient descent\n\n## What it is\nAn algorithm that walks **downhill** on a loss surface, one step at a time [s1].\n\n## Core ideas\n- The gradient points uphill; step the other way.\n- The learning rate α sets the step size [s2].\n\n| step | x | f(x) |\n|---|---|---|\n| 0 | 0 | 4 |\n| 1 | 0.4 | 2.56 |";
+  put("library",
+    render("DocList", { selected: "gd-notes", filters: ["notes", "sources", "plan", "explainer"], groups: [
+      { title: "Gradient descent", items: [{ id: "gd-plan", label: "plan.md", kind: "plan", state: "approved", meta: "Dec 26" }, { id: "gd-notes", label: "notes.md", kind: "notes", state: "review", meta: "9 sources" },
+        { id: "gd-x", label: "explainer-10.html", kind: "explainer", state: "draft", meta: "Nemotron · 200 s" }] },
+      { title: "Loss functions", items: [{ id: "lf-notes", label: "notes.md", kind: "notes", state: "approved" }, { id: "lf-x", label: "explainer.html", kind: "explainer", state: "published", meta: "live" }] }] }, { open: say("Open") }),
+    render("Reader", { title: "notes.md", crumb: "machine-learning / gradient-descent", path: "~/knowledge/machine-learning/topics/gradient-descent/notes.md",
+      tabs: [{ label: "Document", kind: "text", content: notes }, { label: "Sources", kind: "json", content: '[{"id":"s1","title":"An overview of gradient descent optimization algorithms","url":"https://arxiv.org/abs/1609.04747"}]' }] }),
+    render("ProvenanceAside", { facts: [{ label: "Tool", value: "DeerFlow" }, { label: "Model", value: "Nemotron 3.5 Super" }, { label: "Run", value: "Dec 27, 4 min" }, { label: "File", value: "topics/gradient-descent/notes.md" }],
+      chain: [{ label: "Planned", state: "done" }, { label: "Researched", state: "done" }, { label: "Checked", state: "done" }, { label: "Approved", state: "current" }],
+      sources: [{ title: "Ruder, An overview of gradient descent (2016)", url: "https://arxiv.org/abs/1609.04747" }, { title: "Goodfellow et al., Deep Learning, ch. 4" }] }));
+  put("review",
+    render("ReviewPanel", { title: "notes.md", state: "review", checks: [
+      { label: "Every section is there", ok: true }, { label: "Every claim cites a source", ok: true },
+      { label: "No UNSOURCED left", ok: false, detail: "1 in Common mistakes" }, { label: "Sources answer", ok: true, detail: "9 of 9" }, { label: "5 check-yourself questions", ok: true }] },
+      { approve: say("Approved"), changes: say("Changes"), edit: say("Edit") }),
+    render("PromptEditor", { label: "Research prompt", run: "Start research", text: "Research \"Gradient descent\" for the machine-learning domain, following plan.md.\nWrite sources.json and notes.md in topics/gradient-descent/.\nOnly sources you actually opened; mark anything you could not source UNSOURCED." },
+      { run: say("Run") }));
+  const nodes = [], edges = [];
+  for (const [d, label, topics] of [["ml", "Machine learning", [["gd", "Gradient descent", "approved"], ["lf", "Loss functions", "published"], ["bp", "Backpropagation", "draft"]]], ["math", "Math", [["la", "Linear algebra", "review"]]]]) {
+    nodes.push({ id: d, label, kind: "domain" });
+    for (const [t, tl, st] of topics) {
+      nodes.push({ id: d + "/" + t, label: tl, kind: "topic", state: st });
+      edges.push({ from: d, to: d + "/" + t });
+      for (const f of st === "draft" ? ["plan.md"] : ["notes.md", "explainer.html"]) { nodes.push({ id: d + "/" + t + "/" + f, label: f, kind: "doc", state: st }); edges.push({ from: d + "/" + t, to: d + "/" + t + "/" + f }); }
+    }
+  }
+  put("graph", render("KnowledgeGraph", { nodes, edges, selected: "ml/gd" }, { select: say("Selected") }));
+  put("card", render("Card", { eyebrow: "machine-learning", title: "Gradient descent is ready for review", lede: "Research finished in 4 minutes with DeerFlow.",
+    body: ["Approve the notes to start the explainer on its own.", { type: "element", typeName: "Badge", props: { text: "review", tone: "accent" } }] }));
+</script>
+</body>
+</html>
