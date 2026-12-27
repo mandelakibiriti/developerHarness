@@ -120,6 +120,29 @@
     return label;
   }
 
+  // Autopilot: with it on, approving a gate runs the next step by itself on
+  // the model in the top bar (notes -> explainer, explainer -> publish gate,
+  // publish -> push). It is sent with each decision; off sends nothing.
+  const autopilotOn = () => localStorage.getItem("autopilot") !== "off";
+  function autoChoice(domain) {
+    if (!autopilotOn()) return undefined;
+    const m = H.currentModel();
+    if (!m.model) return undefined;
+    return { provider: m.provider || "", model: m.model, level: (H.state && H.state.level) || "", host: localStorage.getItem("vercel-host:" + domain) || "" };
+  }
+  function autopilotToggle(what) {
+    const label = n("label", "auto-toggle");
+    const box = n("input");
+    box.type = "checkbox";
+    box.checked = autopilotOn();
+    box.onchange = () => { localStorage.setItem("autopilot", box.checked ? "on" : "off"); hint.textContent = text(); };
+    const m = H.currentModel();
+    const text = () => box.checked ? (m.model ? "Autopilot: then " + what + " on " + m.model + " by itself" : "Autopilot is on, but no model is chosen in the top bar") : "Autopilot off: you start the next step yourself";
+    const hint = n("span", "", text());
+    label.append(box, hint);
+    return label;
+  }
+
   const plural = (k, w) => k + " " + w + (k === 1 ? "" : "s");
   function msg(text) { const m = n("p", "hint", text); m.setAttribute("role", "status"); return m; }
 
@@ -675,7 +698,14 @@
       const reader = Kit.ui.render("Reader", { title: "notes.md", crumb: d.domain + " / " + t.id, path: notes.path, tabs: [
         { label: "Notes", kind: "markdown", content: notes.text }, { label: "Sources (" + (Array.isArray(list) ? list.length : 0) + ")", kind: "json", content: sources.text || "[]" }] });
       const review = Kit.ui.render("ReviewPanel", { title: "notes.md", checks: checked.checks, state: g.state || "review", comment: g.state === "changes" ? g.comment || "" : "" }, {
-        approve: async () => { try { await decide("notes", "approved"); Kit.toast("Notes approved"); await redraw(true); } catch (e) { status.textContent = "Could not approve them: " + e.message; } },
+        approve: async () => {
+          try {
+            const ap = autoChoice(S.domain);
+            await post("/api/craft/gate", { gate: "notes", state: "approved", comment: "", autopilot: ap });
+            Kit.toast(ap ? "Notes approved · autopilot is writing the explainer on " + ap.model : "Notes approved");
+            await redraw(true);
+          } catch (e) { status.textContent = "Could not approve them: " + e.message; }
+        },
         changes: async (c) => { try { await decide("notes", "changes", c); S.step = 3; Kit.toast("Changes requested: the prompt now carries your comment"); await redraw(true); } catch (e) { status.textContent = e.message; } },
         edit: () => box.replaceChildren(...editor("notes.md", notes.text, async (saved) => { if (saved) await decide("notes", "review", "edited by hand"); await redraw(saved); })),
       });
@@ -684,11 +714,13 @@
         sources: (Array.isArray(list) ? list : []).filter((s) => s && s.title).slice(0, 12).map((s) => ({ title: String(s.title), url: String(s.url || "") })) });
       const side = n("div", "learn-review-side");
       side.append(review, aside);
+      if (g.state !== "approved") review.append(autopilotToggle("write the explainer"));
       const grid = n("div", "learn-review");
       grid.append(reader, side);
       const parts = [grid, status];
       if (g.state === "approved") {
         const go = n("button", "btn", "Open the Learn tab →");
+        parts.push(n("p", "hint", "The notes are approved. If autopilot was on, the explainer is being written: Learn › Explain shows its progress, and the Library badge counts it once it waits for you."));
         go.type = "button";
         go.onclick = () => document.querySelector('.tab[data-tab="learn"]')?.click();
         parts.push(n("div", "step-nav"));
@@ -734,7 +766,8 @@
   // A topic moves Research -> Explain -> Build -> Publish; each stage is one panel.
   const STAGES = [["Research", "notes · sources"], ["Explain", "explainer.html"], ["Build", "test first"], ["Publish", "vercel"]];
   const stageDone = (t) => [!!t.notes, !!t.explainer, !!t.build, false];
-  const nextStage = (t) => Math.max(0, stageDone(t).indexOf(false));
+  // the stage whose gate waits for you comes first, then the first not done
+  const nextStage = (t) => gateOf(t, "publish").state === "review" ? 3 : gateOf(t, "explainer").state === "review" ? 1 : Math.max(0, stageDone(t).indexOf(false));
 
   async function showLearn(pane) {
     pane.replaceChildren(msg("Loading…"));
@@ -761,6 +794,84 @@
         table.append(tr);
       }
       return card("Your curriculum", ...bar, table);
+    }
+
+    // autoStatus shows the topic's last automatic step and the gate waiting
+    // for you at this stage; it fills in after the stage draws.
+    function autoStatus(d, t, i) {
+      const box = n("div", "auto-status");
+      (async () => {
+        const j = await fetchJSON("/api/craft/autopilot?" + new URLSearchParams({ domain: d.domain, topic: t.id })).catch(() => ({ state: "none" }));
+        const parts = [];
+        const mine = j.step === (i === 1 ? "explainer" : "publish"); // only this stage's step
+        if (!mine) j.state = "none";
+        if (j.state === "running") {
+          parts.push(Kit.ui.render("Loader", { name: "Autopilot is " + (j.detail || (j.step === "publish" ? "publishing" : "writing the explainer")), secs: Math.round((Date.now() - new Date(j.started)) / 1000), usual: j.step === "publish" ? 20 : 240 }));
+          setTimeout(() => { if (pane.isConnected && !pane.hidden && S.topic === t.id) redraw(true); }, 4000);
+        } else if (j.state === "failed") {
+          parts.push(Kit.ui.render("Card", { eyebrow: "Autopilot · " + j.step, title: "It stopped", lede: j.error || "" }));
+        } else if (j.state === "done" && j.step === "publish" && t.published_url) {
+          parts.push(msg("✓ Pushed. Vercel deploys it in a minute or two."));
+        }
+        const g = (t.gates || {})[i === 1 ? "explainer" : "publish"] || {};
+        const newest = (t.explainers || [])[(t.explainers || []).length - 1];
+        if (i === 1 && g.state === "review" && ((g.files || [])[0] || newest)) {
+          const file = (g.files || [])[0] || newest;
+          const auto = /^written on autopilot by /.test(g.comment || "");
+          const checks = auto ? [
+            { label: "Sections, figures, quiz and sources", ok: true, detail: "the page compiler's checks passed before it was saved" },
+            { label: "Written on autopilot", ok: true, detail: "by " + g.comment.replace(/^written on autopilot by /, "") }]
+            : [{ label: "Read it below before you approve", ok: true, detail: "this version was not checked by the page compiler" }];
+          const panel = Kit.ui.render("ReviewPanel", { title: file, state: "review", checks }, {
+            approve: async () => {
+              const ap = autoChoice(d.domain);
+              await fetchJSON("/api/craft/gate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: d.domain, topic: t.id, gate: "explainer", state: "approved", version: file, autopilot: ap }) });
+              Kit.toast("Approved " + file + (ap ? " · publishing waits for you" : ""));
+              S.stage = 3;
+              await load(); draw();
+            },
+            changes: async (c) => {
+              const ap = autoChoice(d.domain);
+              await fetchJSON("/api/craft/gate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: d.domain, topic: t.id, gate: "explainer", state: "changes", comment: c, autopilot: ap }) });
+              Kit.toast(ap ? "Autopilot is writing a new version with your comment" : "Changes noted: run a new version below");
+              await redraw(true);
+            },
+            edit: () => box.parentElement?.querySelector("select")?.focus(),
+          });
+          panel.append(autopilotToggle("open the publish step"));
+          parts.push(n("p", "hint", "This version waits for you. It is shown below; approve it, or ask for changes and a new version is written."), panel);
+        }
+        if (i === 3 && g.state === "review") {
+          const host = localStorage.getItem("vercel-host:" + d.domain) || "";
+          const approved = (((t.gates || {}).explainer || {}).files || [])[0] || "";
+          const panel = Kit.ui.render("ReviewPanel", { title: "Publish " + (approved || "the explainer"), state: "review", checks: [
+            { label: "The domain is a GitHub repository", ok: !!d.remote, detail: d.remote || "see step 1 below" },
+            { label: "Vercel address known", ok: !!host, detail: host || "paste it in step 3 below" },
+            { label: "Only explainer pages are public", ok: true, detail: "publish.sh copies the pages and the reader; notes, sources and builds stay private" }] }, {
+            approve: async () => {
+              const ap = autoChoice(d.domain) || (host ? { host } : undefined);
+              const r = await fetchJSON("/api/craft/gate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: d.domain, topic: t.id, gate: "publish", state: "approved", autopilot: ap }) });
+              Kit.toast(ap && ap.model ? "Publishing: pushing to GitHub" : "Publish approved · push it with step 2 below");
+              t.published_url = r.published_url;
+              await redraw(true);
+            },
+            changes: async (c) => {
+              await fetchJSON("/api/craft/gate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: d.domain, topic: t.id, gate: "publish", state: "changes", comment: c }) });
+              await redraw(true);
+            },
+            edit: () => { S.stage = 1; draw(); },
+          });
+          panel.append(autopilotToggle("push it to GitHub"));
+          parts.push(panel);
+        }
+        if (i === 3 && t.published_url && /^https:\/\//.test(t.published_url)) {
+          const live = n("div", "step-nav lib-actions");
+          live.append(n("span", "hint", "Live at " + t.published_url), Kit.link("launch", "published page", t.published_url, "Open the published page"));
+          parts.push(live);
+        }
+        box.replaceChildren(...parts);
+      })();
+      return box;
     }
 
     function stage(d, t, i) {
@@ -931,7 +1042,7 @@
         const done = stageDone(t);
         const panel = n("section", "ov-card step-panel");
         panel.setAttribute("aria-live", "polite");
-        panel.append(n("h2", "ov-title", (S.stage + 1) + ". " + STAGES[S.stage][0] + " · " + t.title), ...stage(d, t, S.stage),
+        panel.append(n("h2", "ov-title", (S.stage + 1) + ". " + STAGES[S.stage][0] + " · " + t.title), ...(S.stage === 1 || S.stage === 3 ? [autoStatus(d, t, S.stage)] : []), ...stage(d, t, S.stage),
           stepNav(S.stage, 3, (i) => { S.stage = i; draw(); }));
         parts.push(steps(STAGES.map((x) => x[0]), S.stage, (i) => done[i], () => true, (i) => STAGES[i][1], (i) => { S.stage = i; draw(); }), panel);
       }

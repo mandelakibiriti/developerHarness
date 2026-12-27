@@ -1444,3 +1444,13 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .tab:has(.rail-badge) { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 767px) { .lib-split .k-doclist { position: static; max-height: none; } }
 @media (max-width: 560px) { .lib-queue-items { flex-basis: 100%; order: 3; } }
+
+/* Autopilot */
+.auto-toggle { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.auto-toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
+.auto-status { display: grid; gap: 12px; margin: 8px 0 12px; }
+.auto-status:empty { display: none; }
+.auto-status .k-review { max-width: 640px; }
+/* narrow screens: long commands and the curriculum table scroll inside their card */
+.pub, .pub-steps, .pub-step { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 560px) { .main { min-width: 0; width: 100%; box-sizing: border-box; } .learn-table { display: block; overflow-x: auto; } }
