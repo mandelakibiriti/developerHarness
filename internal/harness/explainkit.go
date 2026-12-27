@@ -21,7 +21,7 @@ import (
 // explainkit/compile.mjs parses it and draws every Diagram with the installed
 // seecode skill, and its problems go back to the model for a few rounds.
 //
-//go:embed explainkit/compile.mjs explainkit/library.schema.json explainkit/prompt.txt explainkit/vendor/openui-parser.mjs
+//go:embed explainkit/compile.mjs explainkit/figure.mjs explainkit/figure.md explainkit/library.schema.json explainkit/prompt.txt explainkit/vendor/openui-parser.mjs
 var explainKit embed.FS
 
 // seecodeTypes are the seecode types the prompt teaches when the kind of
@@ -37,20 +37,26 @@ type kitKind struct {
 	Docs    []string // more seecode references, e.g. the isometric part grammar
 	Rules   []string
 	Require [][]string
+	Figure  bool // teach curve, on, tangent and drop (explainkit/figure.md)
+	Mapping bool // every labelled part of an object figure needs a Table row: what it stands for, the value it shows
 }
 
 var kitKinds = map[string]kitKind{
 	// anatomy's idea: explain an idea by building it as a working object. Here
 	// seecode draws the object, so it can never leave its frame.
 	"concept": {
-		Types: []string{"isometric", "loop", "line", "flowchart", "process"},
+		Types: []string{"isometric", "line", "loop", "flowchart", "process"},
 		Docs:  []string{"isometric.md"},
 		Rules: []string{
-			"Explain the idea as a working physical object: pick one everyday machine or instrument whose mechanism maps one-to-one onto the idea, and say in Prose which part stands for what and what its motion means.",
-			"Draw that object as an isometric Diagram: 5 to 25 solids, 3 to 7 of them labelled, the part that does the work focal, the detailed face toward the viewer.",
+			"Explain the idea as a working instrument made of straight and round parts (a bench, a gauge, a rail with a rider, a ruler with pins) whose motion maps one to one onto the idea. Say in Prose which part stands for what and what its motion means.",
+			"If the idea has a function, it is the instrument's curve, and every part that shows a value (where it stands now, the slope, the steps taken, the next stop) is placed with on, tangent or drop at the worked example's numbers: see \"Placing parts by the numbers\". Never draw a sphere, bowl, hill or surface: they cannot be drawn.",
+			"Right after the object Diagram, a parts Table with columns Part, Stands for, Value shown: one row per labelled part, its first cell the part's exact label. The caption says which step of the worked example the figure shows.",
+			"Every part you mention in the caption or the Prose is labelled and visible, not hidden inside another part.",
 			"Show the quantity that changes as a line Diagram of the real values from the worked example.",
 		},
 		Require: [][]string{{"isometric"}},
+		Mapping: true,
+		Figure:  true,
 	},
 	"system": {
 		Types: []string{"architecture", "data-flow", "sequence", "layers", "flowchart"},
@@ -83,6 +89,7 @@ var kitKinds = map[string]kitKind{
 			"A Table of each part, its job, and one real number from the notes (a size, rate or rating).",
 		},
 		Require: [][]string{{"isometric"}, {"exploded"}},
+		Mapping: true,
 	},
 	"biology": {
 		Types: []string{"process", "sequence", "state", "tree", "isometric"},
@@ -246,6 +253,10 @@ func componentsPrompt(seecode, kind, domain, topic, level string, notes string, 
 			b.WriteString("\n\n" + s)
 		}
 	}
+	if k.Figure {
+		fig, _ := explainKit.ReadFile("explainkit/figure.md")
+		b.WriteString("\n\n" + string(fig))
+	}
 	fmt.Fprintf(&b, "\n\n## Your task\n\nWrite the explainer for the topic %q in the domain %q, for a %s learner. Reply with only OpenUI Lang, starting with root = Page(...).\n", topic, domain, level)
 	if known {
 		b.WriteString("\nFor this kind of topic:\n")
@@ -287,7 +298,7 @@ func repairPrompt(r kitResult) string {
 var errNoNode = errors.New("components mode needs Node.js 20 or newer on PATH")
 
 // compileExplainer runs compile.mjs on the model's OpenUI Lang.
-func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource, require [][]string) (kitResult, error) {
+func compileExplainer(ctx context.Context, source, seecode string, meta map[string]string, sources []kitSource, require [][]string, mapping bool) (kitResult, error) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		return kitResult{}, errNoNode
@@ -296,7 +307,7 @@ func compileExplainer(ctx context.Context, source, seecode string, meta map[stri
 	if err != nil {
 		return kitResult{}, err
 	}
-	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources, "require": require})
+	in, _ := json.Marshal(map[string]any{"source": source, "seecode": seecode, "meta": meta, "sources": sources, "require": require, "mapping": mapping})
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "compile.mjs"))
