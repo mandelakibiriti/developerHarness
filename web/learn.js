@@ -754,8 +754,7 @@
         panel.append(...head("Review the notes", "Nothing goes on to Learn until you approve. Request changes sends your comment into the next research run."), body, nav(false));
         later(reviewStep);
       }
-      const intro = n("p", "hint", "Five steps from a subject to sourced, reviewed notes. You decide at the plan and at the notes; the rest runs on its own.");
-      pane.replaceChildren(intro, stepper(), panel);
+      pane.replaceChildren(stepper(), panel);
     }
     draw();
   }

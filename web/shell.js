@@ -106,7 +106,6 @@ async function renderSecurity() {
   const steps = (...xs) => { const ol = el("ol", "learn-steps"); ol.append(...xs.map((x) => el("li", "", x))); return ol; };
   let artex = el("p", "hint", "Looking for ARTEX…");
   pane.replaceChildren(
-    el("p", "hint", "Two kinds of protection: a guard on what the agent may do on this machine, and penetration tests you run against your own apps."),
     card("Agent guard",
       el("p", "hint", "harness guard runs before every agent tool call. It refuses edits to gates and evals, reading secrets, and dangerous commands. Score its rules on the test cases:"),
       cmd("harness guard eval")),
@@ -150,6 +149,57 @@ function renderTabs() {
     d.append(el("summary", "", t.group), ...t.tabs.map(([id, label]) => tab(id, label)));
     return d;
   }));
+}
+
+// ---- tab heroes: the Overview's opening card, on each working tab ----
+
+// Each tab opens like the Overview: the blue kicker, a headline, one line on
+// what it does, and its steps. The panes redraw themselves often, so a small
+// observer keeps the hero as the first child whatever a tab puts in.
+const HEROES = {
+  research: { kicker: "Research · sourced notes", title: "Turn a subject into notes you can trust.",
+    lead: "Pick a domain and a topic, approve a plan, and a research tool writes notes with a source for every claim. Nothing goes on to Learn until you approve them." },
+  learn: { kicker: "Learn · explainers", title: "From approved notes to a page that teaches.",
+    lead: "An explainer is written from the notes you approved, checked against them and against its own figures, then waits for your review before it is published." },
+  architect: { kicker: "Architect · the specification", title: "Write down what you are building before anyone builds it.",
+    lead: "Describe the idea and the model writes the architecture, requirements and API contract into docs/. Discuss them with the agent until they say what you mean.",
+    steps: [["Describe", "the idea, in a line"], ["Generate", "three docs in docs/"], ["Discuss", "gaps, risks, trade-offs"], ["Review", "with Plannotator"], ["Hand on", "Map builds from it"]] },
+  map: { kicker: "Map · the build order", title: "See how it fits together, then the order to build it.",
+    lead: "The blueprint turns the spec into components and tracks; seecode draws the process flow and the sequence of a request, from any model.",
+    steps: [["Blueprint", "components and tracks"], ["Process flow", "what talks to what"], ["Sequence", "one request, step by step"], ["Tracks", "agent sessions to run"], ["Build", "in Explorer or a session"]] },
+  explorer: { kicker: "Explorer · the code", title: "Generate it, test it, open it where you work.",
+    lead: "Code is written test first from the spec and the map, into one folder of the project. Run the tests here, send failures back, and open the project in your IDE.",
+    steps: [["Generate", "tests, then code"], ["Run tests", "on this machine"], ["Fix", "failures go back"], ["Open", "in your IDE"], ["Ship", "what passes"]] },
+  security: { kicker: "Cybersecurity · guard and pentest", title: "Know what the agent may touch, and test what you ship.",
+    lead: "A guard checks every agent tool call on this machine; ARTEX runs penetration tests against apps you own, and each finding becomes a test.",
+    steps: [["Guard", "rules on every tool call"], ["Score", "harness guard eval"], ["Scope", "hosts you own"], ["Scan", "with ARTEX"], ["Test", "each finding"]] },
+};
+
+function pageHero(id) {
+  const h = HEROES[id];
+  const box = el("section", "ov-hero page-hero");
+  box.dataset.hero = id;
+  const title = el("h2", "page-hero-title", h.title);
+  title.id = "hero-" + id;
+  box.setAttribute("aria-labelledby", title.id);
+  box.append(el("p", "ov-kicker", h.kicker), title, el("p", "", h.lead));
+  if (h.steps) {
+    const ol = el("ol", "ov-flow");
+    ol.append(...h.steps.map(([name, what]) => { const li = el("li", "", what); li.prepend(el("b", "", name)); return li; }));
+    box.append(ol);
+  }
+  return box;
+}
+
+function keepHeroes() {
+  for (const id of Object.keys(HEROES)) {
+    const pane = document.getElementById("pane-" + id);
+    if (!pane) continue;
+    const hero = pageHero(id);
+    const keep = () => { if (pane.firstElementChild !== hero) pane.prepend(hero); };
+    keep();
+    new MutationObserver(keep).observe(pane, { childList: true });
+  }
 }
 
 function showPane(id, btn) {
@@ -2070,6 +2120,7 @@ async function init() {
     try { await setLevel(e.target.value); } catch (err) { alert("level change failed: " + err.message); }
   };
   renderTabs();
+  keepHeroes();
   await ensureProviders();
   document.getElementById("model-select").onchange = (e) => {
     if (!state.llm || !e.target.value) return;
