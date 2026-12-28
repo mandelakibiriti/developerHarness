@@ -115,6 +115,38 @@
     fixBtn.hidden = true;
     const loop = el('div', 'code-gen-row');
     loop.append(testBtn, fixBtn);
+    // open the folder the code went into in an IDE on this machine
+    (async () => {
+      let list = [];
+      try { list = (await fetchJSON('/api/ide')).ides || []; } catch (e) { return; }
+      if (!list.length) return;
+      let pick = list.find((a) => a.id === localStorage.getItem('code-ide')) || list[0];
+      const open = Kit.decorate(el('button', 'btn secondary', ''), 'launch', undefined, 'Open in ' + pick.name);
+      open.title = 'Opens the folder above in ' + pick.name + ' (the project, if the folder does not exist yet)';
+      if (list.length > 1) {
+        const sel = el('select', '', '');
+        sel.setAttribute('aria-label', 'IDE');
+        for (const a of list) { const o = el('option', '', a.name); o.value = a.id; sel.appendChild(o); }
+        sel.value = pick.id;
+        sel.onchange = () => {
+          pick = list.find((a) => a.id === sel.value);
+          localStorage.setItem('code-ide', pick.id);
+          Kit.decorate(open, 'launch', undefined, 'Open in ' + pick.name);
+        };
+        loop.append(sel);
+      }
+      open.onclick = async () => {
+        open.disabled = true;
+        try {
+          const d = await fetchJSON('/api/ide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: pick.id, dir: dir.value.trim() }) });
+          Kit.toast('Opened ' + d.dir + ' in ' + d.opened);
+        } catch (e) {
+          Kit.toast('Could not open ' + pick.name + ': ' + e.message, true);
+        }
+        open.disabled = false;
+      };
+      loop.append(open);
+    })();
     let failed = '';
     testBtn.onclick = async () => {
       testBtn.disabled = true;
