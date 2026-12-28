@@ -45,7 +45,7 @@ func TestChatEmptyContentFailsLoud(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := New(Config{Provider: "test", BaseURL: srv.URL, APIKey: "k"})
-	if _, _, err := c.Chat(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "budget reasoning") {
+	if _, _, err := c.Chat(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "token budget reasoning") {
 		t.Fatalf("expected reasoning_content error, got %v", err)
 	}
 }

@@ -1412,6 +1412,15 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .learn-review-side { display: grid; gap: 16px; min-width: 0; }
 .learn-review .k-reader-body { max-height: 70vh; overflow: auto; }
 @media (max-width: 899px) { .learn-review { grid-template-columns: minmax(0, 1fr); } }
+/* Side by side, the reader ends level with the review and provenance column
+   and scrolls inside it: its own length no longer sets the row's height. */
+@media (min-width: 900px) {
+  .learn-review { align-items: stretch; }
+  .learn-review > .k-reader { contain: size; display: flex; flex-direction: column; gap: 10px; min-height: 360px; }
+  .learn-review > .k-reader .k-reader-body { flex: 1 1 0; min-height: 0; max-height: none; overflow: auto; }
+}
+/* A pane's pipeline keeps the stepper's spacing to the panel below it */
+.pane > .k-pipeline { margin: 12px 0; }
 .learn-editor { width: 100%; min-height: 240px; font-family: "Geist Mono", ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
 .learn-manage-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin: 12px 0; background: var(--card); }
 .learn-manage-box > summary { cursor: pointer; font-weight: 500; }

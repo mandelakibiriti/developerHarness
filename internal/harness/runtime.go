@@ -75,6 +75,7 @@ type Runtime struct {
 	reviewMu   sync.Mutex
 	review     reviewState // latest Plannotator spec review
 	llmMu      sync.Mutex
+	jobs       jobs // long model calls, kept past a reload
 	workMu     sync.Mutex
 	work       string        // the folder the Build tabs and Explorer use; "" is the project root
 	qeRunning  atomic.Bool   // a quality test run is in progress
@@ -350,10 +351,10 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/llm", rt.handleLLM)
 	mux.HandleFunc("/api/chat", rt.handleChat)
 	mux.HandleFunc("/api/docs", rt.handleDocs)
-	mux.HandleFunc("/api/docs/generate", rt.handleDocsGenerate)
+	mux.HandleFunc("/api/docs/generate", rt.lasting("docs-generate", rt.handleDocsGenerate))
 	mux.HandleFunc("/api/level", rt.handleLevel)
 	mux.HandleFunc("/api/floorplan", rt.handleFloorplan)
-	mux.HandleFunc("/api/floorplan/generate", rt.handleFloorplanGenerate)
+	mux.HandleFunc("/api/floorplan/generate", rt.lasting("floorplan-generate", rt.handleFloorplanGenerate))
 	mux.HandleFunc("/api/graph", rt.handleGraph)
 	mux.HandleFunc("/graph/view", rt.handleGraphView)
 	mux.HandleFunc("/api/graph/query", rt.handleGraphQuery)
@@ -382,6 +383,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/craft/library", rt.handleLibrary)
 	mux.HandleFunc("/api/craft/autopilot", rt.handleAutopilot)
 	mux.HandleFunc("/api/llm/vision", rt.handleVision)
+	mux.HandleFunc("/api/jobs", rt.handleJobs)
 	mux.HandleFunc("/api/craft/figures", rt.handleFigures)
 	mux.HandleFunc("/api/craft/figures/", rt.handleFigures)
 	mux.HandleFunc("/api/craft/plan", rt.handleResearch)
@@ -391,13 +393,13 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/craft/deerflow", rt.handleResearch)
 	mux.HandleFunc("/api/craft/deerflow/connect", rt.handleResearch)
 	mux.HandleFunc("/api/craft/gate", rt.handleCraftEdit)
-	mux.HandleFunc("/api/craft/explain", rt.handleCraftExplain)
+	mux.HandleFunc("/api/craft/explain", rt.lasting("explain", rt.handleCraftExplain))
 	mux.HandleFunc("/api/craft/kit", rt.handleCraftKit)
 	mux.HandleFunc("/api/craft/page", rt.handleCraftPage)
 	mux.HandleFunc("/api/workdir", rt.handleWorkdir)
 	mux.HandleFunc("/api/qe", rt.handleQE)
 	mux.HandleFunc("/api/qe/run", rt.handleQERun)
-	mux.HandleFunc("/api/qe/propose", rt.handleQEPropose)
+	mux.HandleFunc("/api/qe/propose", rt.lasting("qe-propose", rt.handleQEPropose))
 	mux.HandleFunc("/api/evals", rt.handleEvals)
 	mux.HandleFunc("/api/telemetry", rt.handleTelemetry)
 	if rt.sessions == nil {
