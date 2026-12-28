@@ -150,5 +150,11 @@
       onOpenCb = typeof onOpen === "function" ? onOpen : null;
       renderTree(rootEl, "");
     },
+    // refresh redraws the tree from the top, after files were written
+    refresh() {
+      if (!rootEl) return;
+      rootEl.replaceChildren();
+      renderTree(rootEl, "");
+    },
   };
 })();

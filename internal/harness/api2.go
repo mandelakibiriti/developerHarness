@@ -167,6 +167,7 @@ var maxTokensFor = map[string]int{
 	"research-plan":      4096,
 	"docs-generate":      16384,
 	"floorplan-generate": 16384,
+	"code-generate":      16384,
 	"qe-propose":         16384,
 	"explainer":          32768,
 	"explainer-repair":   8192,

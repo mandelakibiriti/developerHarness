@@ -63,6 +63,165 @@
     };
   }
 
+  // generateCard writes code from Architect's docs/, Map's blueprint and
+  // diagrams and the proposed tests, test first: any model returns the
+  // files and the hub writes them into one folder, or Claude Code does it.
+  function generateCard(print) {
+    const card = el('section', 'gen-card');
+    const head = el('div', 'gen-head');
+    head.append(el('span', 'gen-title', 'Generate code'), el('span', 'hint', 'From the Architect spec (docs/), the Map blueprint and diagrams, and the proposed tests. Tests first.'));
+    const uses = el('p', 'hint', 'Reading what there is to build from…');
+    const dir = el('input', 'hif-input', '');
+    dir.value = localStorage.getItem('code-dir') || 'src';
+    dir.setAttribute('aria-label', 'Folder to write the code in');
+    dir.placeholder = 'Folder, e.g. src';
+    const lang = el('select', '', '');
+    lang.setAttribute('aria-label', 'Language');
+    for (const l of ['', 'Go', 'Python', 'JavaScript', 'TypeScript']) { const o = el('option', '', l || 'Language from the spec'); o.value = l; lang.appendChild(o); }
+    lang.value = localStorage.getItem('code-lang') || '';
+    const over = el('label', 'hint code-over', '');
+    const overBox = el('input', '', '');
+    overBox.type = 'checkbox';
+    over.append(overBox, document.createTextNode(' Replace files that exist'));
+    let how = localStorage.getItem('code-how') || 'model';
+    const seg = el('div', 'seg');
+    seg.setAttribute('role', 'radiogroup');
+    seg.setAttribute('aria-label', 'Who writes the code');
+    for (const [id, label] of [['model', 'Any model'], ['claude', 'Claude Code']]) {
+      const b = el('button', 'seg-btn', label);
+      b.type = 'button';
+      b.dataset.id = id;
+      b.setAttribute('role', 'radio');
+      b.onclick = () => { how = id; localStorage.setItem('code-how', id); paint(); };
+      seg.appendChild(b);
+    }
+    const go = Kit.decorate(el('button', 'btn', ''), 'generate', undefined, 'Generate code');
+    function paint() {
+      seg.querySelectorAll('.seg-btn').forEach((b) => { const on = b.dataset.id === how; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+      over.hidden = how === 'claude';
+      go.title = how === 'claude' ? 'Starts Claude Code in the project with this prompt, in a Terminal: it writes the files, runs the tests and fixes the code' : 'The model in the top bar writes the files; the hub writes them into the folder';
+    }
+    paint();
+    const row = el('div', 'code-gen-row');
+    row.append(dir, lang, over, seg, go);
+    const status = el('p', 'test-out', '');
+    status.setAttribute('role', 'status');
+    const files = el('ul', 'code-gen-files');
+    // the loop, a click each: run the folder's tests, send a failure back
+    const testBtn = Kit.decorate(el('button', 'btn secondary', ''), 'test', undefined, 'Run tests');
+    testBtn.title = 'Runs go test, npm test or pytest in the folder, on this machine, and shows the output below';
+    const fixBtn = Kit.decorate(el('button', 'btn secondary', ''), 'reset', undefined, 'Fix the failures');
+    fixBtn.title = 'Sends the failing output and the files back to the model, which changes what it must';
+    fixBtn.hidden = true;
+    const loop = el('div', 'code-gen-row');
+    loop.append(testBtn, fixBtn);
+    let failed = '';
+    testBtn.onclick = async () => {
+      testBtn.disabled = true;
+      fixBtn.hidden = true;
+      status.className = 'test-out';
+      status.textContent = 'Running the tests…';
+      try {
+        const d = await fetchJSON('/api/code/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dir: dir.value.trim() }) });
+        print('$ ' + d.command + '\n' + d.output + (d.timed_out ? '\n(timed out after 2 minutes)' : ''));
+        const ok = d.exit_code === 0 && !d.timed_out;
+        status.className = 'test-out ' + (ok ? 'ok' : 'err');
+        status.textContent = ok ? '✓ The tests pass (' + d.command + ')' : '✗ The tests fail (exit ' + d.exit_code + '): the output is below';
+        failed = ok ? '' : d.output;
+        fixBtn.hidden = ok || how === 'claude';
+      } catch (e) { status.className = 'test-out err'; status.textContent = '✗ ' + e.message; }
+      testBtn.disabled = false;
+    };
+    fixBtn.onclick = () => write({ fix: failed });
+    card.append(head, uses, row, status, files, loop);
+
+    const q = () => '?dir=' + encodeURIComponent(dir.value.trim()) + '&language=' + encodeURIComponent(lang.value);
+    (async () => {
+      try {
+        const d = await fetchJSON('/api/code/sources' + q());
+        const s = d.sources, parts = [];
+        if ((s.docs || []).length) parts.push((s.docs.length === 1 ? '1 doc' : s.docs.length + ' docs') + ' (' + s.docs.slice(0, 3).join(', ') + (s.docs.length > 3 ? '…' : '') + ')');
+        if (s.plan) parts.push('the blueprint');
+        if ((s.diagrams || []).length) parts.push(s.diagrams.map((k) => (k === 'flow' ? 'process flow' : 'sequence diagram')).join(' and '));
+        if (s.tests) parts.push(s.tests + ' proposed tests');
+        uses.textContent = parts.length ? 'Builds from ' + parts.join(' · ') + '.' : 'Nothing to build from yet: write the spec in Architect, or a blueprint in Map, first.';
+        go.disabled = !parts.length;
+      } catch (e) { uses.textContent = '✗ ' + e.message; }
+    })();
+
+    function openable(path) {
+      const li = el('li', '');
+      const b = el('button', 'fp-crumb', path);
+      b.type = 'button';
+      b.onclick = async () => {
+        try { const d = await fetchJSON('/api/files?path=' + encodeURIComponent(path) + '&mode=read'); if (api) api.open(path, d.content); }
+        catch (e) { Kit.toast('Could not open ' + path + ': ' + e.message); }
+      };
+      li.appendChild(b);
+      return li;
+    }
+
+    go.onclick = async () => {
+      const folder = dir.value.trim();
+      localStorage.setItem('code-dir', folder);
+      localStorage.setItem('code-lang', lang.value);
+      go.disabled = true;
+      files.replaceChildren();
+      status.className = 'test-out';
+      try {
+        if (how === 'claude') {
+          const d = await fetchJSON('/api/code/sources' + q());
+          const model = window.Learn && window.Learn.claudeChoice ? window.Learn.claudeChoice() : 'sonnet';
+          const r = await fetchJSON('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'start', source: 'claude', model, name: 'generate code', task: d.prompt }) });
+          await fetchJSON('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'open', id: r.id }) }).catch(() => {});
+          status.className = 'test-out ok';
+          status.textContent = '✓ Claude Code is writing the code in ' + d.root + '/' + folder + ' (a Terminal opened). It runs the tests itself; the files show in the tree as they land.';
+          return;
+        }
+        await write({});
+      } catch (e) {
+        status.className = 'test-out err';
+        status.textContent = '✗ ' + e.message;
+      } finally {
+        go.disabled = false;
+      }
+    };
+
+    // write asks the model for the files ({fix} sends a failure back) and writes them
+    async function write(extra) {
+      const folder = dir.value.trim();
+      go.disabled = fixBtn.disabled = true;
+      try {
+        const t0 = Date.now();
+        const tick = () => (status.textContent = (extra.fix ? 'Fixing the failures… ' : 'Writing the tests and the code… ') + Math.round((Date.now() - t0) / 1000) + 's');
+        tick();
+        const timer = setInterval(tick, 1000);
+        let d;
+        try {
+          const m = currentModel();
+          d = await fetchJSON('/api/code/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dir: folder, language: lang.value, overwrite: overBox.checked, level: state.level, provider: m.provider, model: m.model, ...extra }) });
+        } finally { clearInterval(timer); }
+        const kept = d.skipped.length ? ' · kept ' + d.skipped.length + ' that exist' + (d.skipped.length === 1 ? 's' : '') : '';
+        const no = d.refused.length ? ' · refused ' + d.refused.length + ' outside ' + folder + '/: ' + d.refused.slice(0, 3).join(', ') : '';
+        status.className = 'test-out ' + (d.written.length ? 'ok' : 'err');
+        status.textContent = (d.written.length ? '✓ Wrote ' + d.written.length + ' file' + (d.written.length === 1 ? '' : 's') : '✗ Wrote nothing') + kept + no;
+        files.replaceChildren(...d.written.map(openable));
+        if (window.FileTree && window.FileTree.refresh) window.FileTree.refresh();
+        if (d.written.length) files.firstChild.querySelector('button').click();
+        fixBtn.hidden = true;
+        if (d.written.length) status.textContent += ' · now Run tests';
+      } catch (e) {
+        status.className = 'test-out err';
+        status.textContent = '✗ ' + e.message;
+      } finally {
+        go.disabled = fixBtn.disabled = false;
+      }
+    }
+    return card;
+  }
+
   function init(pane) {
     pane.innerHTML = '';
     const grid = el('div', 'ide');
@@ -126,6 +285,7 @@
     grid.appendChild(ch.card);
     grid.appendChild(ed.card);
     grid.appendChild(co.card);
+    pane.appendChild(generateCard((text) => { out.textContent = text; out.scrollTop = out.scrollHeight; }));
     pane.appendChild(grid);
 
     // ---- editor theme (light/dark) ----
