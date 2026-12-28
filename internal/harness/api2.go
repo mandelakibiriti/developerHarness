@@ -94,6 +94,14 @@ func (rt *Runtime) chatCall(ctx context.Context, purpose, provider, model string
 	}})
 	start := time.Now()
 	reply, usage, err := llm.New(eff).Chat(ctx, all)
+	if errors.Is(err, llm.ErrReasoningBudget) && ctx.Err() == nil {
+		// it thought until the budget ran out: ask once more, without thinking
+		rt.log.Append(events.Event{Ev: "llm-retry", Tool: "llm", Data: map[string]any{
+			"purpose": purpose, "provider": eff.Provider, "model": eff.Model, "call": call,
+			"reason": "used its whole budget reasoning; asking again with thinking off", "duration_ms": time.Since(start).Milliseconds()}})
+		eff.NoThink = true
+		reply, usage, err = llm.New(eff).Chat(ctx, all)
+	}
 	ms := time.Since(start).Milliseconds()
 	span := llmSpan{Call: call, Purpose: purpose, Provider: eff.Provider, Model: eff.Model, Start: start, End: time.Now(),
 		MaxTokens: eff.MaxTokens, In: usage.PromptTokens, Out: usage.CompletionTokens}

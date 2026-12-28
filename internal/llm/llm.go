@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -131,6 +132,9 @@ type Config struct {
 	// MaxTokens caps the reply (reasoning tokens included on reasoning models).
 	// Per call, not saved; 0 means DefaultMaxTokens.
 	MaxTokens int `json:"-"`
+	// NoThink asks a reasoning model to answer without thinking first
+	// (chat_template_kwargs enable_thinking: false). Per call, not saved.
+	NoThink bool `json:"-"`
 }
 
 const DefaultMaxTokens = 4096
@@ -214,7 +218,13 @@ type chatRequest struct {
 	// can drop a reply that takes minutes (NVIDIA's does after about 5).
 	Stream        bool           `json:"stream"`
 	StreamOptions *streamOptions `json:"stream_options,omitempty"`
+	// ChatTemplateKwargs reaches the model's chat template on vLLM-style
+	// servers (NVIDIA's included): enable_thinking false turns reasoning off.
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
 }
+
+// ErrReasoningBudget is a reply that spent its whole budget thinking.
+var ErrReasoningBudget = errors.New("the model used its whole token budget reasoning and returned no answer")
 
 type streamOptions struct {
 	IncludeUsage bool `json:"include_usage"`
@@ -261,6 +271,9 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 	}
 	body := chatRequest{Model: c.cfg.Model, Messages: messages, MaxTokens: maxTokens, Temperature: 0.7,
 		Stream: true, StreamOptions: &streamOptions{IncludeUsage: true}}
+	if c.cfg.NoThink {
+		body.ChatTemplateKwargs = map[string]any{"enable_thinking": false}
+	}
 	b, err := json.Marshal(body)
 	if err != nil {
 		return "", Usage{}, err
@@ -302,7 +315,7 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 	content := stripThink(out.Choices[0].Message.Content)
 	if strings.TrimSpace(content) == "" {
 		if out.Choices[0].Message.ReasoningContent != "" {
-			return "", Usage{}, fmt.Errorf("model used its whole %d-token budget reasoning and returned no answer; try again or pick a non-reasoning model", maxTokens)
+			return "", Usage{}, fmt.Errorf("%w (%d tokens); try again or pick a non-reasoning model", ErrReasoningBudget, maxTokens)
 		}
 		return "", Usage{}, fmt.Errorf("provider returned an empty message")
 	}
@@ -348,7 +361,7 @@ func readStream(r io.Reader, maxTokens int) (string, Usage, error) {
 	out := stripThink(content.String())
 	if strings.TrimSpace(out) == "" {
 		if reasoning.Len() > 0 {
-			return "", Usage{}, fmt.Errorf("model used its whole %d-token budget reasoning and returned no answer; try again or pick a non-reasoning model", maxTokens)
+			return "", Usage{}, fmt.Errorf("%w (%d tokens); try again or pick a non-reasoning model", ErrReasoningBudget, maxTokens)
 		}
 		return "", Usage{}, fmt.Errorf("provider returned an empty message")
 	}

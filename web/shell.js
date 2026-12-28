@@ -29,6 +29,24 @@ async function fetchJSON(url, opts) {
   return data;
 }
 
+// A long model call goes on when the page reloads (GET /api/jobs keeps its
+// reply). awaitJob shows one this page has not shown yet: running (onRunning,
+// with its start time) and then finished (onDone, with {ok, data, error}).
+const jobSeen = (kind) => localStorage.setItem("job-seen:" + kind, new Date().toISOString());
+async function awaitJob(kind, onRunning, onDone) {
+  const find = async () => { try { return (await fetchJSON("/api/jobs")).find((j) => j.kind === kind); } catch (e) { return null; } };
+  let j = await find();
+  if (!j) return;
+  const seen = Date.parse(localStorage.getItem("job-seen:" + kind) || 0);
+  if (!j.running && (Date.parse(j.ended) <= seen || Date.now() - Date.parse(j.ended) > 30 * 60e3)) return;
+  if (j.running) {
+    onRunning(Date.parse(j.started));
+    while (j && j.running) { await new Promise((r) => setTimeout(r, 3000)); j = (await find()) || j; }
+  }
+  jobSeen(kind);
+  onDone({ ok: j.status >= 200 && j.status < 300, data: j.body || null, error: j.error || (j.body && j.body.error) || "HTTP " + j.status });
+}
+
 async function setLevel(level) {
   const d = await fetchJSON("/api/level", {
     method: "PUT",
@@ -854,18 +872,34 @@ async function renderArchitect() {
         body: JSON.stringify({ goal: g, level: state.level, provider: m.provider, model: m.model }),
         signal: ctrl.signal,
       });
+      jobSeen("docs-generate");
       setStatus("✓ Wrote " + d.files.join(", ") + " in " + Math.round((Date.now() - t0) / 1000) + "s", "ok");
       await loadDocs(d.files[0]);
     } catch (e) {
       if (e.name === "AbortError") setStatus("Stopped. Nothing was written.");
-      else setStatus("✗ " + e.message, "err");
+      else { jobSeen("docs-generate"); setStatus("✗ " + e.message, "err"); }
     } finally {
       clearInterval(timer);
       setGenerating(false);
       ctrl = null;
     }
   };
-  stopBtn.onclick = () => { if (ctrl) ctrl.abort(); };
+  // the model call itself runs on in the hub: Stop ends it there too
+  stopBtn.onclick = () => { if (ctrl) ctrl.abort(); fetch("/api/jobs?kind=docs-generate", { method: "DELETE" }); };
+  // A specification started before a reload: follow it, then show what it wrote.
+  awaitJob("docs-generate", (t0) => {
+    setGenerating(true);
+    const tick = () => setStatus("Still writing the specification (started before the page reloaded)… " + Math.round((Date.now() - t0) / 1000) + "s");
+    tick();
+    const timer = setInterval(tick, 1000);
+    stopBtn.addEventListener("click", () => clearInterval(timer), { once: true });
+    genBtn.dataset.timer = timer;
+  }, async (r) => {
+    clearInterval(+genBtn.dataset.timer);
+    setGenerating(false);
+    if (r.ok && r.data && r.data.files) { setStatus("✓ Wrote " + r.data.files.join(", ") + " while the page was away", "ok"); await loadDocs(r.data.files[0]); }
+    else setStatus("✗ " + r.error, "err");
+  });
   if (state.pendingGoal) { goal.value = state.pendingGoal; delete state.pendingGoal; genBtn.click(); } // handed over from Learn
 
   // Plannotator opens in the browser; poll until the reviewer approves or sends feedback.
@@ -1028,6 +1062,7 @@ async function renderMap() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal: goal.value.trim() || "the project", parent: [...path, ...(target.value ? [target.value] : [])].join("/"), level: state.level, provider: m.provider, model: m.model }),
       });
+      jobSeen("floorplan-generate");
       status.className = "test-out ok";
       if (target.value) { // show the sub-blueprint that was just made
         status.textContent = "✓ Sub-blueprint for " + target.value + " updated: new items were added, existing ones kept";
@@ -1036,6 +1071,7 @@ async function renderMap() {
       } else status.textContent = "✓ Blueprint updated: new items were added, existing ones kept";
       await load();
     } catch (e) {
+      jobSeen("floorplan-generate");
       status.className = "test-out err";
       status.textContent = "✗ " + e.message;
     } finally {
@@ -1043,6 +1079,20 @@ async function renderMap() {
       genBtn.disabled = false;
     }
   };
+  // A blueprint started before a reload: follow it, then show it.
+  awaitJob("floorplan-generate", (t0) => {
+    genBtn.disabled = true;
+    status.className = "test-out";
+    const tick = () => (status.textContent = "Still generating (started before the page reloaded)… " + Math.round((Date.now() - t0) / 1000) + "s");
+    tick();
+    genBtn.dataset.timer = setInterval(tick, 1000);
+  }, async (r) => {
+    clearInterval(+genBtn.dataset.timer);
+    genBtn.disabled = false;
+    status.className = "test-out " + (r.ok ? "ok" : "err");
+    status.textContent = r.ok ? "✓ Blueprint updated while the page was away" : "✗ " + r.error;
+    if (r.ok) await load();
+  });
 
   load();
 }
