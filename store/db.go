@@ -69,14 +69,14 @@ func openDB(dsn string) (*db, error) {
 		d   *sql.DB
 		err error
 	)
-	seq, boolean := "INTEGER PRIMARY KEY", "INTEGER"
+	seq, boolean, blob := "INTEGER PRIMARY KEY", "INTEGER", "BLOB"
 	if pg {
 		d, err = sql.Open("pgx", dsn)
 		if err == nil {
 			d.SetMaxOpenConns(4) // a serverless instance must not hold many of a small database's connections
 			d.SetConnMaxIdleTime(30 * time.Second)
 		}
-		seq, boolean = "BIGSERIAL PRIMARY KEY", "BOOLEAN"
+		seq, boolean, blob = "BIGSERIAL PRIMARY KEY", "BOOLEAN", "BYTEA"
 	} else {
 		d, err = sql.Open("sqlite", "file:"+dsn+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
 		// shortcut: one SQLite connection, so one writer at a time; use Postgres when several instances must share it.
@@ -87,7 +87,7 @@ func openDB(dsn string) (*db, error) {
 	if err != nil {
 		return nil, err
 	}
-	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean).Replace(schema + ";" + sessionSchema + ";" + appSchema + ";" + accountSchema)
+	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean, "{BLOB}", blob).Replace(schema + ";" + sessionSchema + ";" + appSchema + ";" + accountSchema + ";" + backupSchema)
 	for _, st := range strings.Split(ddl, ";") { // pgx runs one statement per call
 		if strings.TrimSpace(st) == "" {
 			continue

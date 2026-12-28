@@ -513,6 +513,61 @@ function buildChat(mode, contextFn) {
   const history = [];
   inputWrap.appendChild(input);
   inputWrap.appendChild(send);
+  // Earlier chats: every chat is kept (Settings › History), so one cut off
+  // by a reload, or from another day, can be found and continued here.
+  const earlier = el("details", "chat-earlier");
+  const earlierSum = el("summary", "", "Earlier chats");
+  const find = el("input", "hif-input");
+  find.type = "search";
+  find.placeholder = "Search earlier chats…";
+  find.setAttribute("aria-label", "Search earlier chats");
+  const found = el("ul", "chat-earlier-list");
+  earlier.append(earlierSum, find, found);
+  let finding = 0;
+  async function listEarlier() {
+    const n = ++finding;
+    let d;
+    try { d = await fetchJSON("/api/history/chats?q=" + encodeURIComponent(find.value.trim())); } catch (e) { found.replaceChildren(el("li", "hint", "✗ " + e.message)); return; }
+    if (n !== finding) return;
+    const chats = (d.chats || []).filter((c) => c.purpose === "chat" && c.mode === mode);
+    found.replaceChildren(...(chats.length ? chats.slice(0, 20).map((c) => {
+      const li = el("li", "");
+      const b = el("button", "chat-earlier-item");
+      b.type = "button";
+      b.append(el("span", "chat-earlier-asked", (c.asked || "(no question)").split("\n")[0]), el("span", "hint", new Date(c.at).toLocaleString() + " · " + c.model + " · " + Math.ceil(c.turns / 2) + " turn" + (c.turns > 2 ? "s" : "")));
+      b.onclick = () => resume(c.call);
+      li.appendChild(b);
+      return li;
+    }) : [el("li", "hint", find.value ? "No earlier chat has that." : "No earlier chats here yet.")]));
+  }
+  earlier.addEventListener("toggle", () => { if (earlier.open) listEarlier(); });
+  let findTimer;
+  find.addEventListener("input", () => { clearTimeout(findTimer); findTimer = setTimeout(listEarlier, 250); });
+  // resume puts an earlier conversation back: its turns, then its last reply.
+  async function resume(call) {
+    if (send.disabled) return;
+    let d;
+    try { d = await fetchJSON("/api/llm/calls/" + encodeURIComponent(call)); } catch (e) { Kit.toast("Could not open it: " + e.message); return; }
+    history.length = 0;
+    log.replaceChildren();
+    for (const m of d.messages || []) {
+      if (m.role !== "user" && m.role !== "assistant") continue;
+      history.push({ role: m.role, content: m.content });
+      const bubble = append(m.role, m.role === "user" ? m.content : "");
+      if (m.role === "assistant") { const md = el("div", "reply-md"); md.innerHTML = window.Markdown ? window.Markdown.render(m.content) : ""; bubble.appendChild(md); }
+    }
+    if (d.reply) {
+      history.push({ role: "assistant", content: d.reply });
+      const md = el("div", "reply-md");
+      md.innerHTML = window.Markdown ? window.Markdown.render(d.reply) : "";
+      append("assistant", "").appendChild(md);
+    }
+    lastCtx = "";
+    earlier.open = false;
+    Kit.toast("Continuing the chat from " + new Date(d.t || Date.now()).toLocaleString());
+    input.focus();
+  }
+  wrap.appendChild(earlier);
   wrap.appendChild(log);
   wrap.appendChild(inputWrap);
 
@@ -1603,6 +1658,69 @@ async function renderSettings() {
   await loadAvailable();
   renderConnected();
   pane.appendChild(await visionCard());
+  pane.appendChild(await historyCard());
+}
+
+// historyCard turns on the searchable history (a private Postgres in
+// .harness/pg) and backs chats and logs up, encrypted, to the store.
+async function historyCard() {
+  const card = el("div", "harness-input-form");
+  card.appendChild(el("div", "hif-form-title", "History and backups"));
+  card.appendChild(el("p", "hint", "Every chat and log is kept in .harness. Turn the database on to search them and continue earlier chats from any chat panel; it runs a private Postgres in .harness/pg that answers only on this machine. Backups are compressed and encrypted here before they go to the store, with a key that never leaves this computer: keep a copy of it, without it a backup cannot be read."));
+  const status = el("p", "hint", "");
+  status.setAttribute("aria-live", "polite");
+  const toggle = el("button", "btn", "");
+  toggle.type = "button";
+  const backup = Kit.button("save", "backup", null, "Back up now");
+  const restoreList = el("ul", "chat-earlier-list");
+  let st = {};
+  const show = () => {
+    status.textContent = !st.postgres ? "No Postgres found: install it (brew install postgresql) to turn the database on. Search still works from the files."
+      : st.running ? "On · " + st.chats + " chats, " + st.events + " events · " + st.dir
+      : st.error ? "✗ " + st.error : "Off · uses " + st.postgres;
+    toggle.textContent = st.running ? "Turn off" : "Turn on";
+    toggle.disabled = !st.postgres;
+    backup.disabled = !st.store;
+    backup.title = st.store ? "" : "Set store.url and store.project in harness.json, and HARNESS_STORE_TOKEN";
+  };
+  const load = async () => { try { st = await fetchJSON("/api/history"); } catch (e) { st = { error: e.message }; } show(); };
+  toggle.onclick = async () => {
+    toggle.disabled = true;
+    status.textContent = st.running ? "Stopping…" : "Starting the database…";
+    try { st = await fetchJSON("/api/history", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !st.running }) }); } catch (e) { st.error = e.message; }
+    show();
+  };
+  backup.onclick = async () => {
+    backup.disabled = true;
+    status.textContent = "Sealing and sending…";
+    try {
+      const d = await fetchJSON("/api/history/backup", { method: "POST" });
+      Kit.toast("Backed up " + d.chats + " chats and " + d.events + " events (" + Math.ceil(d.bytes / 1024) + " KB, encrypted)");
+      await load();
+      status.textContent += " · key: " + st.key;
+      await listBackups();
+    } catch (e) { status.textContent = "✗ " + e.message; backup.disabled = false; }
+  };
+  async function listBackups() {
+    if (!st.store) return;
+    let list = [];
+    try { list = await fetchJSON("/api/history/backups"); } catch (e) { restoreList.replaceChildren(el("li", "hint", "✗ " + e.message)); return; }
+    restoreList.replaceChildren(...(list.length ? list.slice(0, 8).map((b) => {
+      const li = el("li", "vision-row");
+      li.appendChild(el("span", "hint", new Date(b.at).toLocaleString() + " · " + Math.ceil(b.size / 1024) + " KB"));
+      li.appendChild(Kit.button("reset", "this backup", async () => {
+        try { const d = await fetchJSON("/api/history/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: b.id }) }); Kit.toast("Restored: " + d.chats_added + " chats added, " + d.events + " events"); await load(); }
+        catch (e) { status.textContent = "✗ " + e.message; }
+      }, "Restore"));
+      return li;
+    }) : [el("li", "hint", "No backups in the store yet.")]));
+  }
+  const row = el("div", "vision-row");
+  row.append(toggle, backup);
+  card.append(row, status, restoreList);
+  await load();
+  await listBackups();
+  return card;
 }
 
 // visionCard chooses the model that looks at each explainer figure (the

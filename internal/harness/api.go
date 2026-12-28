@@ -168,7 +168,9 @@ func (rt *Runtime) handleChat(w http.ResponseWriter, r *http.Request) {
 	if level == "" {
 		level = rt.cfg.Level
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	// not the page's context: a reply still being written when the page
+	// reloads is finished and saved, and Earlier chats can bring it back
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
 	defer cancel()
 	reply, err := rt.chat(ctx, "chat", req.Provider, req.Model,
 		compiler.Request{Mode: req.Mode, Level: level, Domain: req.Domain}, req.Messages)
