@@ -1007,6 +1007,7 @@ function mapDiagrams(goal) {
       const m = currentModel();
       const d = await fetchJSON("/api/map/diagrams", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal: goal.value.trim(), kinds, level: state.level, provider: m.provider, model: m.model }) });
+      jobSeen("map-diagrams");
       status.className = "test-out ok";
       status.textContent = "✓ Drew " + d.drawn.map((x) => (x.kind === "flow" ? "the process flow" : "the sequence diagram") + (x.rounds ? " (after a repair)" : "")).join(" and ") + " → " + d.drawn[0].file.replace(/[^/]+$/, "");
       await list(kinds[0]);
@@ -1019,6 +1020,20 @@ function mapDiagrams(goal) {
     }
   };
   list("");
+  // a drawing started before a reload: follow it, then show it
+  awaitJob("map-diagrams", (t0) => {
+    draw.disabled = true;
+    status.className = "test-out";
+    const tick = () => (status.textContent = "Still drawing (started before the page reloaded)… " + Math.round((Date.now() - t0) / 1000) + "s");
+    tick();
+    draw.dataset.timer = setInterval(tick, 1000);
+  }, async (r) => {
+    clearInterval(+draw.dataset.timer);
+    draw.disabled = false;
+    status.className = "test-out " + (r.ok ? "ok" : "err");
+    status.textContent = r.ok ? "✓ Drew the diagrams while the page was away" : "✗ " + r.error;
+    if (r.ok) await list(r.data && r.data.drawn && r.data.drawn[0] ? r.data.drawn[0].kind : "");
+  });
   return card;
 }
 
