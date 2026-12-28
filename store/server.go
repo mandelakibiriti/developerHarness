@@ -82,6 +82,9 @@ func New(dsn, token string) (*Server, error) {
 	asset("/view.css", "text/css", func() ([]byte, error) { return viewFS.ReadFile("view/view.css") })
 	asset("/admin", "text/html; charset=utf-8", func() ([]byte, error) { return viewFS.ReadFile("view/admin.html") })
 	asset("/admin.js", "text/javascript", func() ([]byte, error) { return viewFS.ReadFile("view/admin.js") })
+	mux.HandleFunc("PUT /api/backups/{project}", s.putBackup)
+	mux.HandleFunc("GET /api/backups/{project}", s.listBackups)
+	mux.HandleFunc("GET /api/backups/{project}/{id}", s.getBackup)
 	mux.HandleFunc("GET /api/admin/users", jsonAPI(app.adminUsers))
 	mux.HandleFunc("POST /api/admin/invite", jsonAPI(app.adminInvite))
 	mux.HandleFunc("POST /api/admin/user", jsonAPI(app.adminAction))
@@ -172,8 +175,8 @@ func authed(token string, app *appAPI, next http.Handler) http.Handler {
 				http.Error(w, "unknown or revoked sync token", http.StatusUnauthorized)
 				return
 			}
-			if !syncAllowed[r.URL.Path] {
-				http.Error(w, "a sync token can only send and list its account's agent sessions", http.StatusForbidden)
+			if !syncAllowed[r.URL.Path] && !isBackupPath(r.URL.Path) {
+				http.Error(w, "a sync token can only send and list its account's agent sessions and backups", http.StatusForbidden)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(withOwner(r.Context(), o)))

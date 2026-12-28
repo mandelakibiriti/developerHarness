@@ -1177,6 +1177,14 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .stepper .step { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .stepper .step .hint { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stepper .step:disabled { opacity: .5; cursor: default; }
+/* Chat panels: earlier chats, found and continued */
+.chat-earlier { border-bottom: 1px solid var(--border); padding: 0 0 8px; margin-bottom: 8px; }
+.chat-earlier > summary { cursor: pointer; color: var(--muted); font-size: 12px; min-height: 28px; display: flex; align-items: center; }
+.chat-earlier .hif-input { width: 100%; box-sizing: border-box; margin: 6px 0; }
+.chat-earlier-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 240px; overflow: auto; }
+.chat-earlier-item { display: grid; gap: 2px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg); font: inherit; cursor: pointer; min-height: 44px; }
+.chat-earlier-item:hover { border-color: var(--muted); }
+.chat-earlier-asked { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-n { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 50%; font-size: 12px; font-variant-numeric: tabular-nums; }
 .step-name { font-weight: 600; }
 .step.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

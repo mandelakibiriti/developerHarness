@@ -75,7 +75,8 @@ type Runtime struct {
 	reviewMu   sync.Mutex
 	review     reviewState // latest Plannotator spec review
 	llmMu      sync.Mutex
-	jobs       jobs // long model calls, kept past a reload
+	jobs       jobs      // long model calls, kept past a reload
+	history    historyDB // the searchable history database, when on
 	workMu     sync.Mutex
 	work       string        // the folder the Build tabs and Explorer use; "" is the project root
 	qeRunning  atomic.Bool   // a quality test run is in progress
@@ -135,6 +136,9 @@ func (rt *Runtime) Start() error {
 	rt.budget = budget.New(rt.cfg.Budgets.PerFeatureUSD, rt.cfg.Budgets.AlertAt)
 	rt.startBudgetWatcher()
 	rt.llmCfg, rt.llmKeys = rt.readLLMFromDisk()
+	if rt.historyOn() {
+		go rt.startHistory()
+	}
 	rt.llmAvail = map[string]availEntry{}
 	for _, t := range tools {
 		if t.Scope != nil {
@@ -384,6 +388,11 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/craft/autopilot", rt.handleAutopilot)
 	mux.HandleFunc("/api/llm/vision", rt.handleVision)
 	mux.HandleFunc("/api/jobs", rt.handleJobs)
+	mux.HandleFunc("/api/history", rt.handleHistory)
+	mux.HandleFunc("/api/history/chats", rt.handleHistoryChats)
+	mux.HandleFunc("/api/history/backup", rt.handleHistoryBackup)
+	mux.HandleFunc("/api/history/backups", rt.handleHistoryBackups)
+	mux.HandleFunc("/api/history/restore", rt.handleHistoryRestore)
 	mux.HandleFunc("/api/craft/figures", rt.handleFigures)
 	mux.HandleFunc("/api/craft/figures/", rt.handleFigures)
 	mux.HandleFunc("/api/craft/plan", rt.handleResearch)
@@ -496,6 +505,7 @@ func (rt *Runtime) Status() []ToolState {
 // are left alone.
 func (rt *Runtime) Stop() {
 	hub.StopAll() // anything started from the hub page goes down with the harness
+	rt.stopHistory()
 	if rt.budgetStop != nil {
 		close(rt.budgetStop)
 	}

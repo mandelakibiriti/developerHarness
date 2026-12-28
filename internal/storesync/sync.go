@@ -83,16 +83,26 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func client(s *config.Store) (storev1connect.StandardsServiceClient, error) {
+	hc, base, err := HTTP(s, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return storev1connect.NewStandardsServiceClient(hc, base), nil
+}
+
+// HTTP returns a client that sends the store token, and never on to another
+// host, with the store's base URL.
+func HTTP(s *config.Store, wait time.Duration) (*http.Client, string, error) {
 	if s == nil {
-		return nil, errors.New("no store in harness.json: set store.url and store.project")
+		return nil, "", errors.New("no store in harness.json: set store.url and store.project")
 	}
 	tok := os.Getenv(TokenEnv)
 	if tok == "" {
-		return nil, errors.New(TokenEnv + " is not set")
+		return nil, "", errors.New(TokenEnv + " is not set")
 	}
-	hc := &http.Client{Transport: bearer{tok, os.Getenv(BypassEnv)}, Timeout: timeout,
+	hc := &http.Client{Transport: bearer{tok, os.Getenv(BypassEnv)}, Timeout: wait,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }} // never carry the token elsewhere
-	return storev1connect.NewStandardsServiceClient(hc, strings.TrimRight(s.URL, "/")), nil
+	return hc, strings.TrimRight(s.URL, "/"), nil
 }
 
 // AccountToken reports whether the token is a planner account's sync token
