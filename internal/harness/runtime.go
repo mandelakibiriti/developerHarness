@@ -356,6 +356,8 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/floorplan", rt.handleFloorplan)
 	mux.HandleFunc("/api/floorplan/generate", rt.lasting("floorplan-generate", rt.handleFloorplanGenerate))
 	mux.HandleFunc("/api/graph", rt.handleGraph)
+	mux.HandleFunc("/api/map/diagrams", rt.lasting("map-diagrams", rt.handleMapDiagrams))
+	mux.HandleFunc("/api/map/diagrams/", rt.handleMapDiagrams)
 	mux.HandleFunc("/graph/view", rt.handleGraphView)
 	mux.HandleFunc("/api/graph/query", rt.handleGraphQuery)
 	mux.HandleFunc("/api/graph/search", rt.handleGraphSearch)

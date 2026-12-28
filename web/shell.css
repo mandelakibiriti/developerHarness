@@ -1471,3 +1471,8 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 /* Settings: the image check */
 .vision-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .vision-row .hif-input { flex: 1 1 220px; min-width: 0; }
+/* Map: diagrams drawn by seecode */
+.map-diag-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.map-diag-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.map-diag-tabs:empty { display: none; }
+.map-diag-frame { width: 100%; height: min(70vh, 640px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }

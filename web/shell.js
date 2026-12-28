@@ -941,6 +941,87 @@ async function renderArchitect() {
 
 // ---- map (floorplan visual + chat) ----
 
+// mapDiagrams draws the process flow and/or a sequence diagram with the
+// seecode skill, from the blueprint and docs/: any model writes the spec.
+function mapDiagrams(goal) {
+  const card = el("section", "gen-card");
+  const head = el("div", "gen-head");
+  head.append(el("span", "gen-title", "Diagrams with seecode"), el("span", "hint", "Any model writes a seecode spec from the blueprint and docs/; seecode draws it → floorplan/diagrams/"));
+  card.appendChild(head);
+  let which = localStorage.getItem("map-diagrams") || "flow";
+  const seg = el("div", "seg");
+  seg.setAttribute("role", "radiogroup");
+  seg.setAttribute("aria-label", "What to draw");
+  const choices = [["flow", "Process flow"], ["sequence", "Sequence diagram"], ["both", "Both"]];
+  const paint = () => seg.querySelectorAll(".seg-btn").forEach((b) => { const on = b.dataset.id === which; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+  for (const [id, label] of choices) {
+    const b = el("button", "seg-btn", label);
+    b.type = "button";
+    b.dataset.id = id;
+    b.setAttribute("role", "radio");
+    b.onclick = () => { which = id; localStorage.setItem("map-diagrams", id); paint(); };
+    seg.appendChild(b);
+  }
+  paint();
+  const draw = Kit.decorate(el("button", "btn", ""), "generate", undefined, "Draw");
+  const row = el("div", "map-diag-row");
+  row.append(seg, draw);
+  const status = el("p", "test-out", "");
+  status.setAttribute("role", "status");
+  const tabs = el("div", "map-diag-tabs");
+  tabs.setAttribute("role", "tablist");
+  const frame = el("iframe", "map-diag-frame");
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.title = "Diagram";
+  frame.hidden = true;
+  card.append(row, status, tabs, frame);
+
+  let shown = "";
+  async function list(prefer) {
+    let ds = [];
+    try { ds = await fetchJSON("/api/map/diagrams"); } catch (e) { return; }
+    tabs.replaceChildren();
+    if (!ds.length) { frame.hidden = true; return; }
+    shown = ds.some((d) => d.kind === prefer) ? prefer : ds.some((d) => d.kind === shown) ? shown : ds[0].kind;
+    for (const d of ds) {
+      const t = el("button", "seg-btn" + (d.kind === shown ? " on" : ""), (d.kind === "flow" ? "Process flow" : "Sequence") + (d.title ? " · " + d.title : ""));
+      t.type = "button";
+      t.setAttribute("role", "tab");
+      t.setAttribute("aria-selected", String(d.kind === shown));
+      t.onclick = () => { shown = d.kind; list(d.kind); };
+      tabs.appendChild(t);
+    }
+    const cur = ds.find((d) => d.kind === shown);
+    frame.hidden = false;
+    frame.src = "/api/map/diagrams/" + shown + "?t=" + Date.parse(cur.at);
+  }
+  draw.onclick = async () => {
+    draw.disabled = true;
+    const kinds = which === "both" ? ["flow", "sequence"] : [which];
+    const t0 = Date.now();
+    const label = "Drawing " + (which === "both" ? "the process flow and a sequence diagram" : which === "flow" ? "the process flow" : "a sequence diagram") + "… ";
+    status.className = "test-out";
+    const timer = setInterval(() => (status.textContent = label + Math.round((Date.now() - t0) / 1000) + "s"), 1000);
+    status.textContent = label + "0s";
+    try {
+      const m = currentModel();
+      const d = await fetchJSON("/api/map/diagrams", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal: goal.value.trim(), kinds, level: state.level, provider: m.provider, model: m.model }) });
+      status.className = "test-out ok";
+      status.textContent = "✓ Drew " + d.drawn.map((x) => (x.kind === "flow" ? "the process flow" : "the sequence diagram") + (x.rounds ? " (after a repair)" : "")).join(" and ") + " → " + d.drawn[0].file.replace(/[^/]+$/, "");
+      await list(kinds[0]);
+    } catch (e) {
+      status.className = "test-out err";
+      status.textContent = "✗ " + e.message;
+    } finally {
+      clearInterval(timer);
+      draw.disabled = false;
+    }
+  };
+  list("");
+  return card;
+}
+
 async function renderMap() {
   const pane = document.getElementById("pane-map");
   if (pane.dataset.rendered) return;
@@ -980,6 +1061,7 @@ async function renderMap() {
   pane.appendChild(crumbs);
   const viz = el("div", "fp");
   pane.appendChild(viz);
+  pane.appendChild(mapDiagrams(goal));
 
   function renderCrumbs() {
     crumbs.replaceChildren();
