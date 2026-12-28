@@ -207,6 +207,7 @@
         const no = d.refused.length ? ' · refused ' + d.refused.length + ' outside ' + folder + '/: ' + d.refused.slice(0, 3).join(', ') : '';
         status.className = 'test-out ' + (d.written.length ? 'ok' : 'err');
         status.textContent = (d.written.length ? '✓ Wrote ' + d.written.length + ' file' + (d.written.length === 1 ? '' : 's') : '✗ Wrote nothing') + kept + no;
+        jobSeen('code-generate');
         files.replaceChildren(...d.written.map(openable));
         if (window.FileTree && window.FileTree.refresh) window.FileTree.refresh();
         if (d.written.length) files.firstChild.querySelector('button').click();
@@ -219,6 +220,22 @@
         go.disabled = fixBtn.disabled = false;
       }
     }
+    // code started before a reload: follow it, then show what it wrote
+    awaitJob('code-generate', (t0) => {
+      go.disabled = true;
+      status.className = 'test-out';
+      const tick = () => (status.textContent = 'Still writing the code (started before the page reloaded)… ' + Math.round((Date.now() - t0) / 1000) + 's');
+      tick();
+      go.dataset.timer = setInterval(tick, 1000);
+    }, (r) => {
+      clearInterval(+go.dataset.timer);
+      go.disabled = false;
+      const d = r.data || {};
+      status.className = 'test-out ' + (r.ok ? 'ok' : 'err');
+      status.textContent = r.ok ? '✓ Wrote ' + (d.written || []).length + ' files while the page was away · now Run tests' : '✗ ' + r.error;
+      files.replaceChildren(...(d.written || []).map(openable));
+      if (window.FileTree && window.FileTree.refresh) window.FileTree.refresh();
+    });
     return card;
   }
 
