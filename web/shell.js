@@ -334,7 +334,7 @@ function updatesMessage(c) {
 
 async function checkUpdates(button) {
   button.disabled = true;
-  document.getElementById("updates-msg").textContent = "Checking GitHub, npm and Homebrew…";
+  document.getElementById("updates-msg").textContent = "Checking GitHub, npm, Homebrew and git checkouts…";
   try {
     const r = await fetch("/hub/api/updates", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub-Token": hub.token }, body: "{}" });
     if (!r.ok && r.status !== 409) throw new Error((await r.text()).trim() || "HTTP " + r.status);

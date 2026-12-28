@@ -157,11 +157,30 @@
 
   // copy puts text on the clipboard and says so in the toast. what names it,
   // for example "Command" or "Prompt".
+  // It copies within the click first (a hidden field and execCommand), which
+  // answers at once; the async clipboard API is the fallback, with a time
+  // limit, because in some browsers it never settles and the chip never came.
+  function copyNow(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
+    const had = document.activeElement;
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    if (had && had.focus) had.focus({ preventScroll: true });
+    return ok;
+  }
   async function copy(text, what) {
+    const done = () => { toast((what || "Text") + " copied"); return true; };
+    if (copyNow(text)) return done();
     try {
-      await navigator.clipboard.writeText(text);
-      toast((what || "Text") + " copied");
-      return true;
+      await Promise.race([navigator.clipboard.writeText(text),
+        new Promise((_, no) => setTimeout(() => no(new Error("the browser did not answer")), 2000))]);
+      return done();
     } catch (e) {
       toast("Could not copy: " + e.message, true);
       return false;
