@@ -23,7 +23,7 @@ import (
 // explainkit/compile.mjs parses it and draws every Diagram with the installed
 // seecode skill, and its problems go back to the model for a few rounds.
 //
-//go:embed explainkit/compile.mjs explainkit/figures explainkit/figure.mjs explainkit/figure.md explainkit/library.schema.json explainkit/prompt.txt explainkit/vendor/openui-parser.mjs
+//go:embed explainkit/compile.mjs explainkit/draw.mjs explainkit/figures explainkit/figure.mjs explainkit/figure.md explainkit/library.schema.json explainkit/prompt.txt explainkit/vendor/openui-parser.mjs
 var explainKit embed.FS
 
 // seecodeTypes are the seecode types the prompt teaches when the kind of
