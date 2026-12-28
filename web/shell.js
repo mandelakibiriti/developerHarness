@@ -1257,7 +1257,30 @@ async function renderGraph() {
   pane.dataset.rendered = "1";
   pane.innerHTML = "";
 
-  // ---- left: search + graphify's graph.html (sandboxed) ----
+  // ---- build: one folder's graph, named by a local or free model ----
+  const build = el("section", "gen-card graph-build");
+  const bhead = el("div", "gen-head");
+  bhead.append(el("span", "gen-title", "Build a graph of one folder"), el("span", "hint", "Files, what each declares and what imports what are read on this machine; one call to a local or free model names the groups. Only names go to the model, never code."));
+  const folder = el("input", "hif-input", "");
+  folder.value = localStorage.getItem("graph-dir") || "";
+  folder.placeholder = "Folder, e.g. internal (empty: the whole project)";
+  folder.setAttribute("aria-label", "Folder to graph");
+  folder.setAttribute("list", "graph-dirs");
+  const dirs = el("datalist", "", "");
+  dirs.id = "graph-dirs";
+  const modelSel = el("select", "", "");
+  modelSel.setAttribute("aria-label", "Model that names the groups");
+  const buildBtn = Kit.decorate(el("button", "btn", ""), "generate", undefined, "Build graph");
+  const scopeSel = el("select", "", "");
+  scopeSel.setAttribute("aria-label", "Graph to show");
+  const brow = el("div", "code-gen-row");
+  brow.append(folder, dirs, modelSel, buildBtn, scopeSel);
+  const bstatus = el("p", "test-out", "");
+  bstatus.setAttribute("role", "status");
+  build.append(bhead, brow, bstatus);
+  pane.appendChild(build);
+
+  // ---- left: search + the graph (bubbles for a folder graph, else graphify's graph.html, sandboxed) ----
   const grid = el("div", "ide ide-graph");
   const left = el("section", "ide-card");
   const head = el("div", "ide-head graph-head");
@@ -1384,23 +1407,97 @@ async function renderGraph() {
     send({ type: "sidebar", open });
   };
 
-  try {
-    const d = await fetchJSON("/api/graph");
-    if (!d.exists) {
-      stats.textContent = "No graph yet";
-      frame.replaceWith(el("p", "hint graph-empty", d.hint));
-      return;
+  const canvas = el("div", "graph-canvas");
+  canvas.hidden = true;
+  left.appendChild(canvas);
+  const empty = el("p", "hint graph-empty", "");
+  empty.hidden = true;
+  left.appendChild(empty);
+
+  async function load() {
+    try {
+      const d = await fetchJSON("/api/graph");
+      links = new Map();
+      if (!d.exists) {
+        stats.textContent = "No graph yet";
+        frame.hidden = true;
+        canvas.hidden = true;
+        empty.hidden = false;
+        empty.textContent = "No graph yet. Build one of a folder above, with a local or free model, or run /graphify in Claude Code.";
+        return;
+      }
+      empty.hidden = true;
+      nodes = d.graph.nodes || [];
+      byId = new Map(nodes.map((n) => [n.id, n]));
+      const all = d.graph.links || d.graph.edges || [];
+      for (const l of all) for (const id of new Set([l.source, l.target])) {
+        if (!links.has(id)) links.set(id, []);
+        links.get(id).push(l);
+      }
+      stats.textContent = nodes.length + " nodes · " + all.length + " links";
+      const folderGraph = !!d.graph.communities && !!d.graph.scope;
+      frame.hidden = folderGraph;
+      canvas.hidden = !folderGraph;
+      sideBtn.hidden = folderGraph;
+      grid.classList.toggle("is-bubbles", folderGraph);
+      if (folderGraph) {
+        stats.textContent += " · " + (d.graph.model ? "named by " + d.graph.model : "folder names");
+        window.GraphBubbles.render(canvas, d.graph, (id) => select(id));
+      } else frame.src = "/graph/view";
+    } catch (e) { stats.textContent = "Graph unavailable: " + e.message; }
+  }
+
+  async function scopes() {
+    const d = await fetchJSON("/api/graph/scopes").catch(() => ({ scopes: [] }));
+    const opts = (d.scopes || []).map((x) => { const o = el("option", "", (x.Scope === "." ? "Whole project" : x.Scope + "/") + " · " + x.Files + " files"); o.value = x.Slug; return o; });
+    if (d.graphify) { const o = el("option", "", "graphify's graph"); o.value = ""; opts.push(o); }
+    scopeSel.replaceChildren(...opts);
+    scopeSel.hidden = !opts.length;
+    scopeSel.value = d.selected || "";
+  }
+  scopeSel.onchange = async () => {
+    await fetchJSON("/api/graph/scopes", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: scopeSel.value }) });
+    load();
+  };
+
+  (async () => {
+    const d = await fetchJSON("/api/graph/models").catch(() => ({ models: [] }));
+    const none = el("option", "", "No model: folder names only");
+    none.value = "";
+    const opts = (d.models || []).map((m) => { const o = el("option", "", m.Label); o.value = m.Provider + "|" + m.Model; return o; });
+    modelSel.replaceChildren(...opts, none);
+    const saved = localStorage.getItem("graph-model");
+    if (saved !== null && [...modelSel.options].some((o) => o.value === saved)) modelSel.value = saved;
+    const t = await fetchJSON("/api/files?path=").catch(() => ({ entries: [] }));
+    dirs.replaceChildren(...(t.entries || []).filter((e) => e.isDir || e.is_dir || e.IsDir).map((e) => { const o = el("option", "", ""); o.value = e.name || e.Name; return o; }));
+  })();
+
+  buildBtn.onclick = async () => {
+    const [provider, model] = (modelSel.value || "|").split("|");
+    localStorage.setItem("graph-dir", folder.value.trim());
+    localStorage.setItem("graph-model", modelSel.value);
+    buildBtn.disabled = true;
+    bstatus.className = "test-out";
+    const t0 = Date.now();
+    const tick = () => (bstatus.textContent = "Reading " + (folder.value.trim() || "the project") + (model ? ", then " + model + " names the groups" : "") + "… " + Math.round((Date.now() - t0) / 1000) + "s");
+    tick();
+    const timer = setInterval(tick, 1000);
+    try {
+      const r = await fetchJSON("/api/graph/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir: folder.value.trim(), provider, model }) });
+      bstatus.className = "test-out ok";
+      bstatus.textContent = "✓ " + r.files + " files, " + r.links + " links in " + r.groups + " groups · " + r.naming;
+      await scopes();
+      await load();
+    } catch (e) {
+      bstatus.className = "test-out err";
+      bstatus.textContent = "✗ " + e.message;
     }
-    nodes = d.graph.nodes || [];
-    byId = new Map(nodes.map((n) => [n.id, n]));
-    const all = d.graph.links || d.graph.edges || [];
-    for (const l of all) for (const id of new Set([l.source, l.target])) {
-      if (!links.has(id)) links.set(id, []);
-      links.get(id).push(l);
-    }
-    stats.textContent = nodes.length + " nodes · " + all.length + " links";
-    frame.src = "/graph/view";
-  } catch (e) { stats.textContent = "Graph unavailable: " + e.message; }
+    clearInterval(timer);
+    buildBtn.disabled = false;
+  };
+
+  await scopes();
+  await load();
 }
 
 // ---- build ----

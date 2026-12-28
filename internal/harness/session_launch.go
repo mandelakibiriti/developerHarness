@@ -57,6 +57,7 @@ var localServers = []localServer{
 	{ID: "ollama", Label: "Ollama", BaseURL: "http://127.0.0.1:11434/v1"},
 	{ID: "lmstudio", Label: "LM Studio", BaseURL: "http://127.0.0.1:1234/v1"},
 	{ID: "llamacpp", Label: "llama.cpp server", BaseURL: "http://127.0.0.1:8080/v1"},
+	{ID: "magnitude", Label: "Magnitude", BaseURL: "http://127.0.0.1:10100/inference/v1"},
 }
 
 // claudeModels are Claude Code's aliases for the latest models.
