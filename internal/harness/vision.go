@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devex/harness/internal/compiler"
+	"github.com/devex/harness/internal/events"
 	"github.com/devex/harness/internal/llm"
 )
 
@@ -36,6 +37,17 @@ type visionChoice struct {
 }
 
 func (rt *Runtime) visionPath() string { return filepath.Join(rt.home, "vision.json") }
+
+// visionFallback is Claude, where there is a key that reaches it: Claude
+// direct, else OpenCode Go's Claude Haiku (on the subscription).
+func (rt *Runtime) visionFallback(v visionChoice) (provider, model string) {
+	for _, c := range []visionChoice{{"claude", "claude-haiku-5-5"}, {"opencode-go", "claude-haiku-5-5"}} {
+		if c != v && rt.keyFor(c.Provider) != "" {
+			return c.Provider, c.Model
+		}
+	}
+	return "", ""
+}
 
 func (rt *Runtime) vision() visionChoice {
 	var v visionChoice
@@ -194,8 +206,17 @@ func (rt *Runtime) checkFigures(ctx context.Context, res kitResult) ([]kitProble
 			break
 		}
 		checked++
-		reply, _, err := rt.chatCall(ctx, "figure-check", v.Provider, v.Model, compiler.Request{},
-			[]llm.Message{{Role: "user", Content: visionPrompt(s, res.Rows), Images: [][]byte{png}}})
+		msgs := []llm.Message{{Role: "user", Content: visionPrompt(s, res.Rows), Images: [][]byte{png}}}
+		reply, _, err := rt.chatCall(ctx, "figure-check", v.Provider, v.Model, compiler.Request{}, msgs)
+		if err != nil && ctx.Err() == nil {
+			// the chosen model failed (an outage, a limit): Claude looks instead
+			if fp, fm := rt.visionFallback(v); fm != "" {
+				rt.log.Append(events.Event{Ev: "figure-check-fallback", Tool: "llm", Data: map[string]any{"from": v.Model, "to": fm, "error": clip(err.Error(), 200)}})
+				info["fallback"] = fm
+				v = visionChoice{Provider: fp, Model: fm}
+				reply, _, err = rt.chatCall(ctx, "figure-check", fp, fm, compiler.Request{}, msgs)
+			}
+		}
 		if err != nil {
 			info["error"] = err.Error()
 			break

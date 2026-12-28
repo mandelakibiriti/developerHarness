@@ -87,3 +87,25 @@ func TestTheImageCheckIsOffUntilAModelIsChosen(t *testing.T) {
 		t.Errorf("unknown provider: %d", rec.Code)
 	}
 }
+
+// When the chosen vision model fails, Claude looks instead: Claude direct with
+// a Claude key, else Claude Haiku on OpenCode Go with the OpenCode key.
+func TestTheImageCheckFallsBackToClaude(t *testing.T) {
+	rt := &Runtime{llmKeys: map[string]string{"opencode": "test-key"}}
+	if p, m := rt.visionFallback(visionChoice{"nvidia", "vl"}); p != "opencode-go" || m != "claude-haiku-5-5" {
+		t.Errorf("with an OpenCode key: %s %s", p, m)
+	}
+	if rt.keyFor("opencode-go") != "test-key" {
+		t.Error("OpenCode Go does not use the OpenCode key")
+	}
+	rt.llmKeys["claude"] = "test-key"
+	if p, _ := rt.visionFallback(visionChoice{"nvidia", "vl"}); p != "claude" {
+		t.Errorf("with a Claude key: %s", p)
+	}
+	if p, _ := rt.visionFallback(visionChoice{"claude", "claude-haiku-5-5"}); p != "opencode-go" {
+		t.Errorf("Claude failing falls back to itself: %s", p)
+	}
+	if p, _ := (&Runtime{}).visionFallback(visionChoice{"nvidia", "vl"}); p != "" {
+		t.Errorf("no key, no fallback: %s", p)
+	}
+}

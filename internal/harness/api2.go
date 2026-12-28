@@ -6,6 +6,8 @@ package harness
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,6 +80,7 @@ func (rt *Runtime) chatCall(ctx context.Context, purpose, provider, model string
 		return "", callMeta{}, fmt.Errorf("compile context: %w", err)
 	}
 	eff := rt.effectiveLLM(provider, model)
+	eff.Session = sessionID(rt.root, purpose, msgs)
 	eff.MaxTokens = maxTokensFor[purpose]
 	if eff.MaxTokens == 0 {
 		eff.MaxTokens = llm.DefaultMaxTokens
@@ -167,6 +170,7 @@ var maxTokensFor = map[string]int{
 	"research-plan":      4096,
 	"docs-generate":      16384,
 	"map-diagram":        8192,
+	"figure-check":       8192,
 	"floorplan-generate": 16384,
 	"code-generate":      16384,
 	"qe-propose":         16384,
@@ -394,4 +398,16 @@ func (rt *Runtime) projectContext(mode string, msgs []llm.Message) string {
 		return rt.docsContext()
 	}
 	return ""
+}
+
+// sessionID is stable for one conversation: the project, the purpose and its
+// first message. Follow-ups and repair rounds share it, so a provider that
+// caches by session (OpenCode Go) reuses the prompt.
+func sessionID(root, purpose string, msgs []llm.Message) string {
+	first := ""
+	if len(msgs) > 0 {
+		first = msgs[0].Content
+	}
+	sum := sha256.Sum256([]byte(root + "\x00" + purpose + "\x00" + first))
+	return "harness-" + hex.EncodeToString(sum[:12])
 }

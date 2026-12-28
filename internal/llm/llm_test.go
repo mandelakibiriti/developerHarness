@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -154,5 +155,30 @@ func TestAMessageWithImagesIsSentAsParts(t *testing.T) {
 	a, _ := json.Marshal(anthropicTurns([]Message{{Role: "user", Content: "look", Images: [][]byte{{1, 2, 3}}}}))
 	if string(a) != `[{"content":[{"source":{"data":"AQID","media_type":"image/png","type":"base64"},"type":"image"},{"text":"look","type":"text"}],"role":"user"}]` {
 		t.Errorf("anthropic: %s", a)
+	}
+}
+
+// OpenCode is told who is calling and which conversation a call belongs to;
+// other providers get only the user agent. Encrypted reasoning counts as
+// thinking, so a reply that spent its budget there is retried without it.
+func TestOpenCodeCallsNameTheClientAndTheSession(t *testing.T) {
+	var ua, sess string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ua, sess = r.UserAgent(), r.Header.Get("x-opencode-session")
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte("data: {\"choices\":[{\"delta\":{\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"x\"}]}}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+	req, _ := http.NewRequest("POST", "https://opencode.ai/inference/go/v1/chat/completions", nil)
+	setClientHeaders(req, "harness-abc")
+	if req.UserAgent() != UserAgent || req.Header.Get("x-opencode-session") != "harness-abc" {
+		t.Errorf("opencode headers: %q %q", req.UserAgent(), req.Header.Get("x-opencode-session"))
+	}
+	_, _, err := New(Config{Provider: "nvidia", Model: "m", BaseURL: srv.URL, APIKey: "k", Session: "harness-abc"}).Chat(context.Background(), []Message{{Role: "user", Content: "hi"}})
+	if ua != UserAgent || sess != "" {
+		t.Errorf("other hosts: ua %q session %q", ua, sess)
+	}
+	if !errors.Is(err, ErrReasoningBudget) {
+		t.Errorf("encrypted reasoning with no answer: %v", err)
 	}
 }

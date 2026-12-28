@@ -21,6 +21,7 @@ func (c *Client) Models(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", UserAgent)
 	if c.cfg.Protocol == "anthropic" {
 		setAnthropicHeaders(req, c.cfg.APIKey)
 	} else {

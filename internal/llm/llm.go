@@ -13,7 +13,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +42,9 @@ type Provider struct {
 	// Protocol is "openai" (POST {base}/chat/completions, Bearer key; the
 	// default) or "anthropic" (POST {base}/messages, x-api-key).
 	Protocol string `json:"protocol,omitempty"`
+	// SharesKey names another provider whose saved key this one uses when it
+	// has none of its own (one OpenCode key works on Zen and on Go).
+	SharesKey string `json:"shares_key,omitempty"`
 	// Custom marks a connection the user added in Settings.
 	Custom bool `json:"custom,omitempty"`
 }
@@ -60,6 +65,10 @@ var Providers = []Provider{
 	// OpenCode Zen: its API is under /zen/v1 (opencode.ai/v1 answers 405).
 	{ID: "opencode", Label: "OpenCode Zen", BaseURL: "https://opencode.ai/zen/v1",
 		Models: []string{"big-pickle"}},
+	// OpenCode Go: the subscription's models, billed to the plan rather than
+	// the Zen balance; same key, its own endpoint.
+	{ID: "opencode-go", Label: "OpenCode Go", BaseURL: "https://opencode.ai/inference/go/v1",
+		Models: []string{"muse-ember-1.1", "kimi-k3", "qwen3.8-flash"}, SharesKey: "opencode"},
 }
 
 var (
@@ -135,6 +144,26 @@ type Config struct {
 	// NoThink asks a reasoning model to answer without thinking first
 	// (chat_template_kwargs enable_thinking: false). Per call, not saved.
 	NoThink bool `json:"-"`
+	// Session is a stable id for one conversation, sent as x-opencode-session
+	// (OpenCode Go routes and caches by it). Per call, not saved.
+	Session string `json:"-"`
+}
+
+// UserAgent names the harness to providers, as OpenCode Go asks of clients.
+const UserAgent = "devex-harness/1.0"
+
+// A call without a session (a key test, a one-off) is its own conversation.
+func setClientHeaders(req *http.Request, session string) {
+	req.Header.Set("User-Agent", UserAgent)
+	if !strings.HasSuffix(req.URL.Hostname(), "opencode.ai") {
+		return
+	}
+	if session == "" {
+		var b [12]byte
+		rand.Read(b[:])
+		session = "harness-" + hex.EncodeToString(b[:])
+	}
+	req.Header.Set("x-opencode-session", session)
 }
 
 const DefaultMaxTokens = 4096
@@ -221,6 +250,9 @@ type chatRequest struct {
 	// ChatTemplateKwargs reaches the model's chat template on vLLM-style
 	// servers (NVIDIA's included): enable_thinking false turns reasoning off.
 	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+	// ReasoningEffort is the OpenAI-style knob, sent only to OpenCode (Go
+	// models accept it; NVIDIA's servers use the template kwargs instead).
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 // ErrReasoningBudget is a reply that spent its whole budget thinking.
@@ -236,6 +268,10 @@ type streamChunk struct {
 		Delta struct {
 			Content          string `json:"content"`
 			ReasoningContent string `json:"reasoning_content"`
+			// Reasoning and ReasoningDetails are how OpenCode (and OpenRouter)
+			// send it; the details may be encrypted, but they are still thinking.
+			Reasoning        string          `json:"reasoning"`
+			ReasoningDetails json.RawMessage `json:"reasoning_details"`
 		} `json:"delta"`
 	} `json:"choices"`
 	Usage *Usage `json:"usage"`
@@ -273,6 +309,9 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 		Stream: true, StreamOptions: &streamOptions{IncludeUsage: true}}
 	if c.cfg.NoThink {
 		body.ChatTemplateKwargs = map[string]any{"enable_thinking": false}
+		if strings.Contains(base, "opencode.ai") {
+			body.ReasoningEffort = "low"
+		}
 	}
 	b, err := json.Marshal(body)
 	if err != nil {
@@ -284,6 +323,7 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, Usage, e
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
+	setClientHeaders(req, c.cfg.Session)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -347,6 +387,10 @@ func readStream(r io.Reader, maxTokens int) (string, Usage, error) {
 		for _, c := range ch.Choices {
 			content.WriteString(c.Delta.Content)
 			reasoning.WriteString(c.Delta.ReasoningContent)
+			reasoning.WriteString(c.Delta.Reasoning)
+			if len(c.Delta.ReasoningDetails) > 2 {
+				reasoning.WriteString("…")
+			}
 		}
 		if ch.Usage != nil {
 			usage = *ch.Usage
