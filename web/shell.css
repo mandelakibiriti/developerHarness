@@ -680,6 +680,12 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 .gen-card .row { display: flex; gap: 8px; }
 .gen-card .row input { flex: 1; min-width: 0; }
 .gen-card .test-out:empty { display: none; }
+/* Explorer: generate code */
+.code-gen-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.code-gen-row .hif-input { flex: 1 1 160px; min-width: 0; }
+.code-over { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.code-gen-files { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.code-gen-files:empty { display: none; }
 button.btn.destructive { background: var(--err); color: #fff; }
 .ide-docs { grid-template-columns: 3fr 2fr; grid-template-rows: minmax(0, 1fr); height: calc(100vh - 300px); min-height: 460px; }
 .ide-docs .editor textarea { font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }

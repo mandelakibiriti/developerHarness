@@ -377,6 +377,9 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/mentions", rt.handleMentions)
 	mux.HandleFunc("/api/terminal", rt.handleTerminal)
 	mux.HandleFunc("/api/run", rt.handleRun)
+	mux.HandleFunc("/api/code/sources", rt.handleCodeSources)
+	mux.HandleFunc("/api/code/generate", rt.lasting("code-generate", rt.handleCodeGenerate))
+	mux.HandleFunc("/api/code/test", rt.handleCodeTest)
 	mux.HandleFunc("/api/craft", rt.handleCraft)
 	mux.HandleFunc("/api/craft/topic", rt.handleCraft)
 	mux.HandleFunc("/api/craft/doc", func(w http.ResponseWriter, r *http.Request) {
