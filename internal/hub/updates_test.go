@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -258,7 +259,13 @@ func TestUpdatesFindAGitCheckoutBehindItsRemote(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%+v", got)
 	}
-	if x := got[0]; x.Current || x.Behind != 1 || x.What != "git checkout" || x.Command != "cd "+dir+" && git pull && ./start.sh" {
+	want := "cd " + shellQuote(dir) + " && git pull && ./start.sh"
+	if runtime.GOOS == "windows" {
+		// no executable bit on Windows, so start.sh is not offered, and
+		// C:\… is quoted for the shell
+		want = "cd " + shellQuote(dir) + " && git pull"
+	}
+	if x := got[0]; x.Current || x.Behind != 1 || x.What != "git checkout" || x.Command != want {
 		t.Errorf("checkout: %+v", x)
 	}
 }
