@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -34,11 +36,17 @@ type Update struct {
 type upstream struct {
 	github, npm string
 	client      *http.Client
+	// lock is the skills CLI's record of what it installed, at which commit.
+	lock string
+	// git runs git for checkouts; tests swap it.
+	git func(ctx context.Context, dir string, args ...string) (string, error)
 }
 
 func defaultUpstream() upstream {
+	home, _ := os.UserHomeDir()
 	return upstream{github: "https://api.github.com", npm: "https://registry.npmjs.org",
-		client: &http.Client{Timeout: 10 * time.Second}}
+		client: &http.Client{Timeout: 10 * time.Second},
+		lock:   filepath.Join(home, ".agents", ".skill-lock.json"), git: runGit}
 }
 
 // Updates checks every pinned install in tools, plus the skills CLI itself,
@@ -59,11 +67,19 @@ func (u upstream) updates(ctx context.Context, tools []Tool, dirs, agents []stri
 	skills := false
 	for _, t := range tools {
 		if t.Install == nil {
+			if dir := checkoutDir(t); dir != "" && u.git != nil {
+				out = append(out, u.checkout(ctx, t.ID, dir))
+			}
 			continue
 		}
 		switch in := *t.Install; in.Manager {
 		case "skill":
 			skills = true
+			// what is installed, not what the catalog pins: after an update
+			// the newer commit is the one to compare from
+			if c := u.installedSkill(t.ID, in.Package); c != "" {
+				in.Version = c
+			}
 			up := u.skill(ctx, t.ID, in)
 			if up.latest != "" {
 				next := in
@@ -229,4 +245,111 @@ func short(sha string) string {
 		return sha[:12]
 	}
 	return sha
+}
+
+// installedSkill is the commit the skills CLI installed for a skill from
+// repo, from its lock file; "" when it has no record.
+func (u upstream) installedSkill(id, repo string) string {
+	if u.lock == "" {
+		return ""
+	}
+	b, err := os.ReadFile(u.lock)
+	if err != nil {
+		return ""
+	}
+	var lock struct {
+		Skills map[string]struct {
+			Commit string `json:"commit"`
+			Source string `json:"source"`
+		} `json:"skills"`
+	}
+	if json.Unmarshal(b, &lock) != nil {
+		return ""
+	}
+	e, ok := lock.Skills[id]
+	if !ok || !strings.EqualFold(e.Source, repo) || !shaRE.MatchString(e.Commit) {
+		return ""
+	}
+	return e.Commit
+}
+
+// checkoutDir is the git checkout a tool runs from (its cwd, install folder
+// or process path), "" when it has none.
+func checkoutDir(t Tool) string {
+	for _, d := range append(append([]string{t.Cwd}, t.Detect.Dirs...), t.Process...) {
+		if d == "" || !filepath.IsAbs(d) {
+			continue
+		}
+		d = filepath.Clean(d)
+		if fi, err := os.Stat(filepath.Join(d, ".git")); err == nil && (fi.IsDir() || fi.Mode().IsRegular()) {
+			return d
+		}
+	}
+	return ""
+}
+
+// checkout fetches a tool's git checkout from its own remote and says how far
+// behind it is. The command pulls, then starts it again with its start.sh.
+func (u upstream) checkout(ctx context.Context, id, dir string) Update {
+	up := Update{ID: id, What: "git checkout"}
+	head, err := u.git(ctx, dir, "rev-parse", "HEAD")
+	if err != nil {
+		up.Note = "could not read the checkout: " + err.Error()
+		return up
+	}
+	up.Pinned = short(head)
+	if _, err := u.git(ctx, dir, "fetch", "--quiet"); err != nil {
+		up.Note = "could not fetch: " + err.Error()
+		return up
+	}
+	tip, err := u.git(ctx, dir, "rev-parse", "@{u}")
+	if err != nil {
+		up.Note = "the branch tracks no remote branch"
+		return up
+	}
+	n, _ := u.git(ctx, dir, "rev-list", "--count", "HEAD..@{u}")
+	fmt.Sscan(n, &up.Behind)
+	up.Latest, up.Current = short(tip), up.Behind == 0
+	if up.Current {
+		return up
+	}
+	cd := dir
+	if home, _ := os.UserHomeDir(); home != "" && strings.HasPrefix(dir, home+string(filepath.Separator)) {
+		cd = "~" + dir[len(home):]
+	}
+	up.Command = "cd " + shellQuote(cd) + " && git pull"
+	if fi, err := os.Stat(filepath.Join(dir, "start.sh")); err == nil && fi.Mode()&0o111 != 0 {
+		up.Command += " && ./start.sh"
+	}
+	if remote, err := u.git(ctx, dir, "remote", "get-url", "origin"); err == nil {
+		if m := githubRE.FindStringSubmatch(remote); m != nil {
+			up.Review = "https://github.com/" + m[1] + "/compare/" + head + "..." + tip
+		}
+	}
+	return up
+}
+
+var githubRE = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
+
+// shellQuote leaves a plain path (the ~ too) as it is and quotes the rest.
+func shellQuote(s string) string {
+	if regexp.MustCompile(`^[\w./~-]+$`).MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func runGit(ctx context.Context, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.Output()
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+			return "", fmt.Errorf("%s", strings.TrimSpace(string(ee.Stderr)))
+		}
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
 }

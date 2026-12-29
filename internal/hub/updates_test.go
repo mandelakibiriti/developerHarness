@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -199,5 +201,64 @@ func TestRegistryEntryForAKnownToolNeedsOnlyWhatItChanges(t *testing.T) {
 	}
 	if _, err := loadAll(write(t, `{"$schema":"hub@1","tools":[{"id":"new"}]}`), cat); err == nil {
 		t.Error("a new tool without a role was accepted")
+	}
+}
+
+// After a skill is updated, the check compares from the commit the skills CLI
+// installed, not the catalog's older pin, so it no longer says it is behind.
+func TestUpdatesCompareSkillsFromWhatIsInstalled(t *testing.T) {
+	pin, installed := strings.Repeat("a", 40), strings.Repeat("e", 40)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.EscapedPath() {
+		case "/repos/o/sk/compare/" + installed + "...HEAD":
+			w.Write([]byte(`{"ahead_by":0,"commits":[]}`))
+		case "/repos/o/sk/compare/" + pin + "...HEAD":
+			w.Write([]byte(`{"ahead_by":4,"commits":[{"sha":"` + installed + `"}]}`))
+		default:
+			w.Write([]byte(`{"version":"` + strings.TrimPrefix(SkillsCLI, "skills@") + `"}`))
+		}
+	}))
+	defer srv.Close()
+	lock := filepath.Join(t.TempDir(), ".skill-lock.json")
+	os.WriteFile(lock, []byte(`{"version":3,"skills":{"sk":{"commit":"`+installed+`","source":"o/sk"}}}`), 0o644)
+	u := upstream{github: srv.URL, npm: srv.URL, client: srv.Client(), lock: lock}
+	got := u.updates(context.Background(), []Tool{{ID: "sk", Install: &Install{Manager: "skill", Package: "o/sk", Version: pin}}}, nil, nil, nil)
+	if got[0].ID != "sk" || !got[0].Current || got[0].Pinned != installed[:12] {
+		t.Errorf("installed skill: %+v", got[0])
+	}
+}
+
+// A tool run from a git checkout (TokenTelemetry) is fetched from its own
+// remote; when it is behind, the command pulls and starts it again.
+func TestUpdatesFindAGitCheckoutBehindItsRemote(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	root := t.TempDir()
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	up := filepath.Join(root, "up")
+	os.MkdirAll(up, 0o755)
+	run(up, "init", "-q", "-b", "main")
+	os.WriteFile(filepath.Join(up, "start.sh"), []byte("#!/bin/sh\n"), 0o755)
+	run(up, "add", ".")
+	run(up, "commit", "-q", "-m", "one")
+	run(root, "clone", "-q", up, "tool")
+	os.WriteFile(filepath.Join(up, "b"), []byte("b"), 0o644)
+	run(up, "add", ".")
+	run(up, "commit", "-q", "-m", "two")
+	dir := filepath.Join(root, "tool")
+	u := upstream{git: runGit}
+	got := u.updates(context.Background(), []Tool{{ID: "tt", Process: []string{dir + "/"}}, {ID: "plain"}}, nil, nil, nil)
+	if len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	if x := got[0]; x.Current || x.Behind != 1 || x.What != "git checkout" || x.Command != "cd "+dir+" && git pull && ./start.sh" {
+		t.Errorf("checkout: %+v", x)
 	}
 }

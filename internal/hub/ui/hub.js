@@ -128,7 +128,7 @@ async function loadUpdates() {
 
 async function checkUpdates(button) {
   button.disabled = true;
-  document.getElementById("updates-status").textContent = "Checking GitHub, npm and Homebrew…";
+  document.getElementById("updates-status").textContent = "Checking GitHub, npm, Homebrew and git checkouts…";
   showError("");
   try {
     const res = await fetch("api/updates", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub-Token": token }, body: "{}" });
