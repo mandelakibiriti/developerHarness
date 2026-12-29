@@ -121,8 +121,8 @@
           <button id="terminal-btn" class="btn secondary" type="button" title="Open a terminal at the project root">Terminal</button>
         </summary>
         <form id="workdir" class="workdir" autocomplete="off">
-          <label class="sr-only" for="workdir-input">Working folder: pick a recent one or type cd and a path</label>
-          <input id="workdir-input" class="mono" list="workdir-list" spellcheck="false" placeholder="cd ~/path/to/folder">
+          <label class="sr-only" for="workdir-input">Working folder: pick a recent one, type cd and a path, or @ to find a folder</label>
+          <input id="workdir-input" class="mono" list="workdir-list" spellcheck="false" placeholder="cd ~/path, or @ to find a folder">
           <datalist id="workdir-list"></datalist>
           <nav id="workdir-path" class="workdir-path" aria-label="Working folder path"></nav>
           <p id="workdir-msg" class="hint" role="status"></p>
