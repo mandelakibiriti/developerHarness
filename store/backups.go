@@ -65,6 +65,33 @@ func (s *Server) putBackup(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"id": id, "at": at, "size": len(data)})
 }
 
+// backupProjects lists the projects that have backups, with how many, how big and when the newest was made.
+func (s *Server) backupProjects(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.db.QueryContext(r.Context(), s.db.q(`SELECT project, COUNT(*), SUM(size), MAX(at) FROM backups WHERE owner = ? GROUP BY project ORDER BY MAX(at) DESC`), "")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	defer rows.Close()
+	type entry struct {
+		Project string `json:"project"`
+		Count   int    `json:"count"`
+		Bytes   int64  `json:"bytes"`
+		Latest  string `json:"latest"`
+	}
+	out := []entry{}
+	for rows.Next() {
+		var e entry
+		if err := rows.Scan(&e.Project, &e.Count, &e.Bytes, &e.Latest); err != nil {
+			fail(w, err)
+			return
+		}
+		out = append(out, e)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
+}
+
 func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.QueryContext(r.Context(), s.db.q(`SELECT seq, at, size FROM backups WHERE owner = ? AND project = ? ORDER BY seq DESC`),
 		"", r.PathValue("project"))

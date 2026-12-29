@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backups · Command center</title>
+<link rel="stylesheet" href="/view.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="/"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Developer harness</span></a>
+  <a class="item" href="/">Command center</a>
+  <a class="item" href="/admin" aria-current="page">Backups</a>
+  <p class="foot">Times are UTC.</p>
+</nav>
+<main class="main" id="main">
+<div class="head"><div><h1>Backups</h1><p class="meta">Encrypted copies of each harness's chats and logs. The store keeps only ciphertext. To read one, paste its key below: it is used in this page only and is never sent or saved.</p></div></div>
+<div class="grid">
+<section class="panel span-4" aria-labelledby="proj-h"><header><h2 id="proj-h">Projects</h2><span class="meta small" id="count"></span></header>
+<ul class="projects" id="projects"></ul>
+</section>
+<section class="panel span-8" aria-labelledby="bk-h"><header><h2 id="bk-h">Backups</h2><span class="meta small" id="which"></span></header>
+<div class="scroll"><table><thead><tr><th>Made</th><th class="num">Size</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="backups"><tr><td colspan="3" class="empty">Choose a project.</td></tr></tbody></table></div>
+<details id="restore"><summary>Restore on a machine</summary>
+<p class="meta small">In that harness, open Settings › History and backups and pick this backup. It needs the same key file. Or fetch the encrypted file yourself:</p>
+<pre class="code-box" id="curl"></pre></details>
+</section>
+<section class="panel span-12" aria-labelledby="read-h"><header><h2 id="read-h">Read a backup</h2></header>
+<form id="open" autocomplete="off">
+  <div class="field"><label for="key">Backup key</label><input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-hint" required><span class="hint" id="key-hint">64 hex characters: the contents of your backup.key file.</span></div>
+  <p class="field err" id="err" role="alert"></p>
+  <p class="row"><button class="btn primary" type="submit" id="go" disabled>Open the selected backup</button></p>
+</form>
+<div id="reader" hidden>
+  <p class="meta" id="summary"></p>
+  <form id="find" class="row"><label class="sr-only" for="q">Search chats and events</label><input id="q" type="search" placeholder="Search chats and events…" autocomplete="off"><button class="btn" type="submit">Search</button><button class="btn" type="button" id="dl">Download as JSON</button></form>
+  <ol class="hits" id="hits"></ol>
+</div>
+</section>
+</div>
+</main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/backup.js"></script>
+<script src="/admin.js"></script>
+</body>
+</html>
