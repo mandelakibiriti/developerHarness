@@ -123,10 +123,11 @@ async function renderSecurity() {
 
 // ---- tabs ----
 
-// The left rail: Overview, three groups that fold, and Settings on its own.
+// The left rail: four groups that fold, and Settings on its own. Monitor holds
+// what watches the harness: the Overview, what it spends and what it did.
 const TABS = [
-  { id: "overview", label: "Overview" },
-  { group: "Research & learning", tabs: [["research", "Research"], ["learn", "Learn"], ["library", "Library"], ["telemetry", "Telemetry"], ["trail", "Trail"]] },
+  { group: "Monitor", tabs: [["overview", "Overview"], ["telemetry", "Telemetry"], ["trail", "Trail"]] },
+  { group: "Research & learning", tabs: [["research", "Research"], ["learn", "Learn"], ["library", "Library"]] },
   { group: "Build", tabs: [["architect", "Architect"], ["map", "Map"], ["explorer", "Explorer"], ["graph", "Graph"]] },
   { group: "Assurance", tabs: [["evals", "Evals"], ["qe", "Quality"], ["security", "Cybersecurity"]] },
   { id: "settings", label: "Settings" },
@@ -631,6 +632,17 @@ async function openInExplorer(path, line) {
   }
 }
 
+// CTX_MARK sits between what was typed and the context the harness attaches,
+// so an earlier chat shows the question alone with its context folded.
+const CTX_MARK = "\n\n--- context attached by the harness ---\n";
+const LEGACY_CTX = /\n\n(?=Specification document open in the editor:|Floorplan blueprint|Codebase knowledge graph:|Current editor \()/;
+let chatSeq = 0;
+function splitContext(content) {
+  let k = content.indexOf(CTX_MARK), len = CTX_MARK.length;
+  if (k < 0) { const m = LEGACY_CTX.exec(content); if (m) { k = m.index; len = 2; } }
+  return k < 0 ? { question: content, context: "" } : { question: content.slice(0, k), context: content.slice(k + len) };
+}
+
 // contextFn (optional) returns text the agent should see with the next turn, e.g.
 // the editor buffer; it is sent only when it changed, to keep history small.
 function buildChat(mode, contextFn) {
@@ -645,64 +657,113 @@ function buildChat(mode, contextFn) {
   inputWrap.appendChild(input);
   inputWrap.appendChild(send);
   // Earlier chats: every chat is kept (Settings › History), so one cut off
-  // by a reload, or from another day, can be found and continued here.
-  const earlier = el("details", "chat-earlier");
-  const earlierSum = el("summary", "", "Earlier chats");
+  // by a reload, or from another day, can be found and continued here. The
+  // bar on top names them and starts a new chat; the list opens over the log.
+  const bar = el("div", "chat-bar");
+  const histBtn = Kit.decorate(el("button", "btn secondary chat-bar-btn", ""), "history");
+  histBtn.type = "button";
+  histBtn.setAttribute("aria-expanded", "false");
+  const histCount = el("span", "chat-count", "");
+  histCount.hidden = true;
+  histBtn.insertBefore(histCount, histBtn.lastChild);
+  const newBtn = Kit.decorate(el("button", "btn secondary chat-bar-btn", ""), "newChat");
+  newBtn.type = "button";
+  newBtn.hidden = true;
+  bar.append(histBtn, newBtn);
+  const earlier = el("div", "chat-earlier");
+  earlier.hidden = true;
+  earlier.setAttribute("role", "dialog");
+  earlier.setAttribute("aria-label", "Earlier chats");
+  histBtn.setAttribute("aria-controls", earlier.id = "chat-earlier-" + mode + "-" + (++chatSeq));
   const find = el("input", "hif-input");
   find.type = "search";
-  find.placeholder = "Search earlier chats…";
+  find.placeholder = "Search earlier chats";
   find.setAttribute("aria-label", "Search earlier chats");
-  const found = el("ul", "chat-earlier-list");
-  earlier.append(earlierSum, find, found);
-  let finding = 0;
+  const found = el("div", "chat-earlier-list");
+  earlier.append(find, found);
+  const day = (t) => {
+    const d = new Date(t), now = new Date(), y = new Date(now - 864e5);
+    if (d.toDateString() === now.toDateString()) return "Today";
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  };
+  const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  let finding = 0, current = "";
   async function listEarlier() {
     const n = ++finding;
     let d;
-    try { d = await fetchJSON("/api/history/chats?q=" + encodeURIComponent(find.value.trim())); } catch (e) { found.replaceChildren(el("li", "hint", "✗ " + e.message)); return; }
+    try { d = await fetchJSON("/api/history/chats?q=" + encodeURIComponent(find.value.trim())); } catch (e) { found.replaceChildren(el("p", "hint chat-earlier-empty", "Could not read earlier chats: " + e.message)); return; }
     if (n !== finding) return;
     const chats = (d.chats || []).filter((c) => c.purpose === "chat" && c.mode === mode);
-    found.replaceChildren(...(chats.length ? chats.slice(0, 20).map((c) => {
-      const li = el("li", "");
-      const b = el("button", "chat-earlier-item");
+    if (!find.value.trim()) { histCount.textContent = chats.length; histCount.hidden = !chats.length; }
+    if (!chats.length) {
+      found.replaceChildren(el("p", "hint chat-earlier-empty", find.value ? "No earlier chat mentions that." : "Chats you have here are kept, and show up in this list."));
+      return;
+    }
+    const out = [];
+    let last = "";
+    for (const c of chats.slice(0, 30)) {
+      const g = day(c.at);
+      if (g !== last) { out.push(el("p", "chat-earlier-day", g)); last = g; }
+      const b = el("button", "chat-earlier-item" + (c.call === current ? " is-current" : ""));
       b.type = "button";
-      b.append(el("span", "chat-earlier-asked", (c.asked || "(no question)").split("\n")[0]), el("span", "hint", new Date(c.at).toLocaleString() + " · " + c.model + " · " + Math.ceil(c.turns / 2) + " turn" + (c.turns > 2 ? "s" : "")));
+      const model = (c.model || "").split("/").pop();
+      const turns = Math.ceil(c.turns / 2);
+      const meta = el("span", "chat-earlier-meta");
+      meta.append(el("span", "", clock(c.at)), el("span", "chat-earlier-model", model), el("span", "", turns + (turns === 1 ? " question" : " questions")));
+      meta.lastChild.previousSibling.title = c.model || "";
+      const go = Kit.decorate(el("span", "chat-earlier-go", ""), "continueChat");
+      b.append(el("span", "chat-earlier-asked", splitContext((c.asked || "").trim()).question || "(no question)"), meta, go);
+      if (c.call === current) b.setAttribute("aria-current", "true");
       b.onclick = () => resume(c.call);
-      li.appendChild(b);
-      return li;
-    }) : [el("li", "hint", find.value ? "No earlier chat has that." : "No earlier chats here yet.")]));
+      out.push(b);
+    }
+    found.replaceChildren(...out);
   }
-  earlier.addEventListener("toggle", () => { if (earlier.open) listEarlier(); });
+  function openEarlier(open) {
+    earlier.hidden = !open;
+    histBtn.setAttribute("aria-expanded", String(open));
+    histBtn.classList.toggle("is-open", open);
+    if (open) { listEarlier(); find.focus(); }
+  }
+  histBtn.onclick = () => openEarlier(earlier.hidden);
+  earlier.addEventListener("keydown", (e) => { if (e.key === "Escape") { openEarlier(false); histBtn.focus(); } });
   let findTimer;
   find.addEventListener("input", () => { clearTimeout(findTimer); findTimer = setTimeout(listEarlier, 250); });
+  listEarlier(); // the count on the button
+  let greeting = null; // the tab's opening line, put back by New chat
+  function startOver() {
+    history.length = 0;
+    log.replaceChildren();
+    lastCtx = "";
+    current = "";
+    if (greeting) append("assistant", greeting);
+    newBtn.hidden = true;
+  }
+  newBtn.onclick = () => { if (!send.disabled) { startOver(); input.focus(); } };
   // resume puts an earlier conversation back: its turns, then its last reply.
   async function resume(call) {
     if (send.disabled) return;
     let d;
     try { d = await fetchJSON("/api/llm/calls/" + encodeURIComponent(call)); } catch (e) { Kit.toast("Could not open it: " + e.message); return; }
-    history.length = 0;
-    log.replaceChildren();
+    startOver();
+    log.replaceChildren(el("p", "chat-divider", "Continued from " + day(d.t || Date.now()) + ", " + clock(d.t || Date.now())));
+    const reply = (text) => { const md = el("div", "reply-md"); md.innerHTML = window.Markdown ? window.Markdown.render(text) : ""; if (!window.Markdown) md.textContent = text; append("assistant", "").appendChild(md); };
     for (const m of d.messages || []) {
-      if (m.role !== "user" && m.role !== "assistant") continue;
-      history.push({ role: m.role, content: m.content });
-      const bubble = append(m.role, m.role === "user" ? m.content : "");
-      if (m.role === "assistant") { const md = el("div", "reply-md"); md.innerHTML = window.Markdown ? window.Markdown.render(m.content) : ""; bubble.appendChild(md); }
+      if (m.role === "user") { history.push({ role: "user", content: m.content }); userMsg(m.content); }
+      else if (m.role === "assistant") { history.push({ role: "assistant", content: m.content }); reply(m.content); }
     }
-    if (d.reply) {
-      history.push({ role: "assistant", content: d.reply });
-      const md = el("div", "reply-md");
-      md.innerHTML = window.Markdown ? window.Markdown.render(d.reply) : "";
-      append("assistant", "").appendChild(md);
-    }
-    lastCtx = "";
-    earlier.open = false;
-    Kit.toast("Continuing the chat from " + new Date(d.t || Date.now()).toLocaleString());
+    if (d.reply) { history.push({ role: "assistant", content: d.reply }); reply(d.reply); }
+    current = call;
+    newBtn.hidden = false;
+    openEarlier(false);
+    log.scrollTop = log.scrollHeight;
     input.focus();
   }
-  wrap.appendChild(earlier);
-  wrap.appendChild(log);
-  wrap.appendChild(inputWrap);
+  wrap.append(bar, earlier, log, inputWrap);
 
   function append(role, content) {
+    if (role === "assistant" && greeting === null && !history.length && !log.children.length) greeting = content;
     const msg = el("div", "msg " + role);
     msg.appendChild(el("div", "role", role === "user" ? "You" : "Assistant"));
     const bubble = el("div", "bubble", content);
@@ -711,11 +772,23 @@ function buildChat(mode, contextFn) {
     log.scrollTop = log.scrollHeight;
     return bubble;
   }
+  // userMsg shows what was typed, and folds what the harness attached to it.
+  function userMsg(content) {
+    const { question, context } = splitContext(content);
+    const bubble = append("user", question);
+    if (context) {
+      const box = el("details", "msg-ctx");
+      box.append(el("summary", "", "Context attached · " + (context.length > 1000 ? (context.length / 1000).toFixed(1) + "k" : context.length) + " characters"), el("pre", "", context.slice(0, 6000) + (context.length > 6000 ? "\n…" : "")));
+      bubble.parentNode.appendChild(box);
+    }
+    return bubble;
+  }
 
   let lastCtx = "";
   async function ask(text) {
     if (!text || send.disabled) return;
-    append("user", text);
+    const shown = userMsg(text);
+    newBtn.hidden = false;
     send.disabled = true; // before awaiting context, so a second Enter can't double-send
     Kit.decorate(send, "send", undefined, "Sending");
     wrap.classList.add("busy");
@@ -732,7 +805,8 @@ function buildChat(mode, contextFn) {
       const ctxResult = contextFn ? await contextFn(text) : "";
       const ctx = typeof ctxResult === "string" ? ctxResult : (ctxResult && ctxResult.text) || "";
       const sources = (ctxResult && ctxResult.sources) || [];
-      const withCtx = ctx && ctx !== lastCtx ? text + "\n\n" + ctx : text;
+      const withCtx = ctx && ctx !== lastCtx ? text + CTX_MARK + ctx : text;
+      if (withCtx !== text) { shown.parentNode.remove(); userMsg(withCtx); log.appendChild(bubble.parentNode); }
       lastCtx = ctx || lastCtx;
       readStep.done(sources.length ? sources.length + " file" + (sources.length === 1 ? "" : "s") + " attached" : ctx ? "context attached" : "no extra context");
       history.push({ role: "user", content: withCtx });
