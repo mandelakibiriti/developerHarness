@@ -106,7 +106,8 @@ func HTTP(s *config.Store, wait time.Duration) (*http.Client, string, error) {
 }
 
 // AccountToken reports whether the token is a planner account's sync token
-// (made in the planner's Settings) rather than the store's own token. It
+// (made in the planner's Settings) rather than the store's own token. The store
+// no longer accepts one: it is kept until a harness can be linked to the planner. It
 // sends only that account's agent sessions: standards, verdicts and runs
 // belong to the store's owner.
 func AccountToken() bool { return strings.HasPrefix(os.Getenv(TokenEnv), "hsu_") }
