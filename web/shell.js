@@ -2223,6 +2223,29 @@ async function renderSettings() {
   renderConnected();
   pane.appendChild(await visionCard());
   pane.appendChild(await historyCard());
+  pane.appendChild(await plannerCard());
+}
+
+// plannerCard shows the link to a portal_planner. The address and project are in harness.json and the
+// token in the terminal (HARNESS_PLANNER_TOKEN), like the store's: this page never takes or shows it.
+async function plannerCard() {
+  const card = el("div", "harness-input-form");
+  card.appendChild(el("div", "hif-form-title", "Planner"));
+  const status = el("p", "hint", "");
+  const send = Kit.button("save", "send", null, "Send sessions now");
+  let st = {};
+  const show = () => {
+    status.textContent = !st.linked ? "Not linked. Add planner.url and planner.project to harness.json, make a sync token in the planner's Settings and start the harness with HARNESS_PLANNER_TOKEN set to it. Only agent sessions are sent: no code, task text or conversations."
+      : !st.token ? "Linked to " + st.url + " as " + st.project + ", but HARNESS_PLANNER_TOKEN is not set in the terminal that started the harness."
+      : st.error ? "✗ " + st.error
+      : "Linked to " + st.url + " as " + st.project + (st.at ? " · sent " + new Date(st.at).toLocaleString() : " · not sent yet");
+    send.disabled = !st.linked || !st.token;
+  };
+  const load = async (opts) => { try { st = await fetchJSON("/api/planner", opts); } catch (e) { st.error = e.message; } show(); };
+  send.onclick = async () => { send.disabled = true; status.textContent = "Sending…"; await load({ method: "POST" }); };
+  card.append(status, send);
+  await load();
+  return card;
 }
 
 // historyCard turns on the searchable history (a private Postgres in

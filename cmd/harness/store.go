@@ -116,9 +116,6 @@ func storeStatus(root string, cfg *config.Config) string {
 // syncInBackground starts a detached `harness store sync`, so a slow or dead store
 // never delays a gate. The outcome is kept for `harness doctor` and `store status`.
 func syncInBackground(cfg *config.Config, cfgPath string) {
-	if cfg.Store == nil {
-		return
-	}
 	self, err := os.Executable()
 	if err != nil {
 		return
@@ -127,9 +124,52 @@ func syncInBackground(cfg *config.Config, cfgPath string) {
 	if err != nil {
 		return
 	}
-	c := exec.Command(self, "store", "sync", "--config", abs)
-	proc.Group(c) // survives this process and its terminal's Ctrl-C
-	if c.Start() == nil {
-		_ = c.Process.Release()
+	for cmd, on := range map[string]bool{"store": cfg.Store != nil, "planner": cfg.Planner != nil && os.Getenv(storesync.PlannerTokenEnv) != ""} {
+		if !on {
+			continue
+		}
+		c := exec.Command(self, cmd, "sync", "--config", abs)
+		proc.Group(c) // survives this process and its terminal's Ctrl-C
+		if c.Start() == nil {
+			_ = c.Process.Release()
+		}
 	}
+}
+
+// cmdPlanner is `harness planner sync|status`: send agent sessions to the linked planner.
+func cmdPlanner(args []string) {
+	if len(args) == 0 || (args[0] != "sync" && args[0] != "status") {
+		usage()
+		os.Exit(2)
+	}
+	fs := flag.NewFlagSet("planner "+args[0], flag.ExitOnError)
+	configPath := fs.String("config", "harness.json", "path to harness.json")
+	fs.Parse(args[1:])
+	cfg, root, _ := gateProject(*configPath)
+	if args[0] == "status" {
+		fmt.Println(plannerStatus(root, cfg))
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	_, err := storesync.SyncPlanner(ctx, root, cfg)
+	fatal(err)
+	fmt.Printf("sent agent sessions to %s as %s\n", storesync.PlannerURL(cfg.Planner), cfg.Planner.Project)
+}
+
+func plannerStatus(root string, cfg *config.Config) string {
+	if cfg.Planner == nil {
+		return "planner: not linked (set planner.url and planner.project in harness.json, and " + storesync.PlannerTokenEnv + ")"
+	}
+	where := storesync.PlannerURL(cfg.Planner) + " as " + cfg.Planner.Project
+	st := storesync.ReadPlannerState(root)
+	switch {
+	case os.Getenv(storesync.PlannerTokenEnv) == "":
+		return "planner: " + where + ", but " + storesync.PlannerTokenEnv + " is not set"
+	case st.At == "":
+		return "planner: " + where + ", never synced"
+	case st.Error != "":
+		return "planner: last send FAILED at " + st.At + ": " + st.Error + " (nothing is lost; `harness planner sync` retries)"
+	}
+	return "planner: " + where + ", sent " + st.At
 }

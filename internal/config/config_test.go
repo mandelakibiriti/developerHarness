@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -111,6 +112,21 @@ func TestStoreURLKeepsTheTokenOffPlainHTTP(t *testing.T) {
 		"http://store.example.com": false, "http://localhost.evil.test": false, "ftp://x": false, "": false} {
 		if err := CheckStoreURL(url); (err == nil) != ok {
 			t.Errorf("%q: %v", url, err)
+		}
+	}
+}
+
+func TestPlannerLinkNeedsAnHTTPSAddressAndAProject(t *testing.T) {
+	base := `{"$schema":"harness@1","level":"beginner","profile":"core","listen":"127.0.0.1:4400","project":{"root":".","app_ports":[8080]},"tools":[],"budgets":{"per_feature_usd":2.0,"alert_at":[0.8,1.0]},"planner":%s}`
+	for planner, ok := range map[string]bool{
+		`{"url":"https://planner.example","project":"laptop"}`: true,
+		`{"url":"http://127.0.0.1:4480","project":"laptop"}`:   true,
+		`{"url":"http://planner.example","project":"laptop"}`:  false,
+		`{"url":"https://planner.example"}`:                    false,
+	} {
+		_, err := Load(writeCfg(t, strings.Replace(base, "%s", planner, 1)))
+		if (err == nil) != ok {
+			t.Errorf("%s: ok=%v, err=%v", planner, ok, err)
 		}
 	}
 }

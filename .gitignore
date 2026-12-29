@@ -7,3 +7,7 @@ docs/
 dist/
 innovation-developer-agent-idev/
 .docerkignore
+# local credentials: copy .env.example
+.env
+.env.*
+!.env.example
