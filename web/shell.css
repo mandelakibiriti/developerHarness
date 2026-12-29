@@ -65,6 +65,11 @@
 .rail { display: flex; flex-direction: column; gap: 2px; width: 200px; flex: none; padding: 10px 8px; overflow-y: auto; border-right: 1px solid var(--border); background: var(--panel); }
 .tab { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: calc(var(--radius) - 2px); background: transparent; color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.4; text-align: left; cursor: pointer; }
 .tab:hover { background: var(--secondary); color: var(--fg); }
+.rail .tab { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.tab-ic { flex: none; color: var(--muted); opacity: .8; transition: color .14s, opacity .14s; }
+.tab:hover .tab-ic { color: var(--fg); opacity: 1; }
+.tab.active .tab-ic { color: var(--accent); opacity: 1; }
+.tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--fg); box-shadow: inset 2px 0 0 var(--accent); }
 .rail-group { margin-top: 8px; }
 .rail-group summary { padding: 4px 10px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; list-style: none; }
@@ -410,8 +415,11 @@ a { color: var(--accent); }
   .workspace { height: auto; flex-direction: column; }
   .rail { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
   .rail .tab { width: auto; }
+  .rail { align-items: center; gap: 2px 4px; }
   .rail-group { display: contents; }
+  .rail-group::details-content { display: contents; } /* Chrome boxes a details' content */
   .rail-group summary { display: none; }
+  .rail > .tab[data-tab="settings"] { margin-top: 0; }
 }
 
 /* ==========================================
