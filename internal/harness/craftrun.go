@@ -138,6 +138,9 @@ func (rt *Runtime) handleCraftExplain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no notes.md for this topic yet: research it first", http.StatusBadRequest)
 		return
 	}
+	if g := graphDigest(dir, req.Topic); g != "" {
+		notes += "\n\n" + g
+	}
 	if rt.effectiveLLM(req.Provider, req.Model).APIKey == "" {
 		http.Error(w, "no API key configured: add one in Settings", http.StatusBadRequest)
 		return

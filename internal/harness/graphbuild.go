@@ -151,13 +151,43 @@ func readGraphFile(p, rel, lang string) graphFileInfo {
 	return f
 }
 
-// graphLinks resolves imports to files inside the scanned set.
-func graphLinks(root string, files []graphFileInfo) map[string][]string {
+// projectSources lists every source file of the project (paths only), so
+// imports that leave the graphed folder still resolve.
+func projectSources(root string) []string {
+	var out []string
+	filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != root && (strings.HasPrefix(d.Name(), ".") || graphSkip[d.Name()]) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if graphExt[strings.ToLower(filepath.Ext(d.Name()))] != "" && len(out) < 20000 {
+			rel, _ := filepath.Rel(root, p)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return out
+}
+
+// graphLinks resolves imports to files of the project: links between
+// scanned files, and (external) links from a scanned file to one outside.
+func graphLinks(root string, files []graphFileInfo, all []string) (links, external map[string][]string) {
+	inScope := map[string]bool{}
+	for _, f := range files {
+		inScope[f.rel] = true
+	}
 	byRel := map[string]bool{}
 	byDir := map[string][]string{}
-	for _, f := range files {
-		byRel[f.rel] = true
-		byDir[path.Dir(f.rel)] = append(byDir[path.Dir(f.rel)], f.rel)
+	for _, rel := range append(all, keys(inScope)...) {
+		if !byRel[rel] {
+			byRel[rel] = true
+			byDir[path.Dir(rel)] = append(byDir[path.Dir(rel)], rel)
+		}
 	}
 	module := ""
 	if b, err := os.ReadFile(filepath.Join(root, "go.mod")); err == nil {
@@ -165,16 +195,21 @@ func graphLinks(root string, files []graphFileInfo) map[string][]string {
 			module = string(m[1])
 		}
 	}
-	out := map[string][]string{}
+	links, external = map[string][]string{}, map[string][]string{}
 	add := func(from, to string) {
-		if to != from && byRel[to] {
-			for _, x := range out[from] {
-				if x == to {
-					return
-				}
-			}
-			out[from] = append(out[from], to)
+		if to == from || !byRel[to] {
+			return
 		}
+		out := links
+		if !inScope[to] {
+			out = external
+		}
+		for _, x := range out[from] {
+			if x == to {
+				return
+			}
+		}
+		out[from] = append(out[from], to)
 	}
 	for _, f := range files {
 		for _, imp := range f.imports {
@@ -221,6 +256,15 @@ func graphLinks(root string, files []graphFileInfo) map[string][]string {
 			}
 		}
 	}
+	return links, external
+}
+
+func keys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
 	return out
 }
 
@@ -381,7 +425,7 @@ func (rt *Runtime) handleGraphBuild(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no source files in "+orDefault(dir, "the project"), http.StatusBadRequest)
 		return
 	}
-	links := graphLinks(root, files)
+	links, external := graphLinks(root, files, projectSources(root))
 	scope := dir
 	if scope == "" {
 		scope = "."
@@ -428,9 +472,18 @@ func (rt *Runtime) handleGraphBuild(w http.ResponseWriter, r *http.Request) {
 			edges = append(edges, link{id, "f:" + to, "imports"})
 		}
 	}
+	// imports of files outside this folder: how this graph meets the others
+	var outside []link
+	for _, f := range files {
+		for _, to := range external[f.rel] {
+			if len(outside) < 5000 {
+				outside = append(outside, link{"f:" + f.rel, to, "imports"})
+			}
+		}
+	}
 	g := map[string]any{
 		"scope": scope, "built_at": time.Now().UTC().Format(time.RFC3339), "model": model, "naming": naming,
-		"built_at_commit": "", "nodes": nodes, "links": edges, "communities": groups,
+		"built_at_commit": "", "nodes": nodes, "links": edges, "communities": groups, "external": outside,
 	}
 	b, _ := json.Marshal(g)
 	slug := graphSlug(dir)
@@ -453,35 +506,9 @@ func (rt *Runtime) handleGraphBuild(w http.ResponseWriter, r *http.Request) {
 func (rt *Runtime) handleGraphScopes(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		type scope struct {
-			Slug, Scope, Model, BuiltAt string
-			Files                       int
-		}
-		list := []scope{}
-		ents, _ := os.ReadDir(rt.graphsDir())
-		for _, e := range ents {
-			if !strings.HasSuffix(e.Name(), ".json") {
-				continue
-			}
-			var g struct {
-				Scope, Model string
-				BuiltAt      string `json:"built_at"`
-				Nodes        []struct{ Kind string }
-			}
-			if json.Unmarshal([]byte(readCapped(filepath.Join(rt.graphsDir(), e.Name()), 32<<20)), &g) != nil {
-				continue
-			}
-			n := 0
-			for _, x := range g.Nodes {
-				if x.Kind == "file" {
-					n++
-				}
-			}
-			list = append(list, scope{strings.TrimSuffix(e.Name(), ".json"), g.Scope, g.Model, g.BuiltAt, n})
-		}
 		sel, _ := os.ReadFile(filepath.Join(rt.graphsDir(), "selected"))
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"scopes": list, "selected": strings.TrimSpace(string(sel)), "graphify": fileExists(filepath.Join(rt.workDir(), "graphify-out", "graph.json"))})
+		json.NewEncoder(w).Encode(map[string]any{"scopes": rt.graphScopes(), "selected": strings.TrimSpace(string(sel)), "graphify": fileExists(filepath.Join(rt.workDir(), "graphify-out", "graph.json"))})
 	case http.MethodPut:
 		var req struct{ Slug string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req) != nil || (req.Slug != "" && !regexp.MustCompile(`^[A-Za-z0-9-]{1,100}$`).MatchString(req.Slug)) {

@@ -363,6 +363,8 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/graph/build", rt.lasting("graph-build", rt.handleGraphBuild))
 	mux.HandleFunc("/api/graph/scopes", rt.handleGraphScopes)
 	mux.HandleFunc("/api/graph/models", rt.handleGraphModels)
+	mux.HandleFunc("/api/graph/folders", rt.handleGraphFolders)
+	mux.HandleFunc("/api/craft/context", rt.handleCraftContext)
 	mux.HandleFunc("/api/map/diagrams", rt.lasting("map-diagrams", rt.handleMapDiagrams))
 	mux.HandleFunc("/api/map/diagrams/", rt.handleMapDiagrams)
 	mux.HandleFunc("/graph/view", rt.handleGraphView)

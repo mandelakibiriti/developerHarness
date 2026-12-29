@@ -1379,6 +1379,92 @@ async function renderMap() {
 
 // ---- graph (visual + traverse + chat) ----
 
+// folderPicker picks a folder of the project to graph: a button names the
+// folder; it opens a list with Up a level, the subfolders (graphed ones
+// marked) and a search box where @name finds a folder anywhere. It starts at
+// the project root, the folder the Explorer shows, and never goes above it.
+function folderPicker(input, onPick) {
+  const wrap = el("div", "folder-picker");
+  const btn = el("button", "btn secondary folder-picker-btn", "");
+  btn.type = "button";
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  const pop = el("div", "folder-pop");
+  pop.hidden = true;
+  const search = el("input", "hif-input", "");
+  search.placeholder = "@ find a folder by name";
+  search.setAttribute("aria-label", "Find a folder");
+  const list = el("ul", "folder-list");
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Folders");
+  const crumb = el("div", "folder-crumb");
+  pop.append(crumb, search, list);
+  wrap.append(btn, pop);
+  let rootName = "project";
+  const name = (p) => (p ? p + "/" : rootName + " (whole project)");
+  const label = () => { btn.replaceChildren(el("span", "folder-picker-ic", "▤"), el("span", "folder-picker-path", name(input.value)), el("span", "folder-picker-caret", "▾")); btn.setAttribute("aria-label", "Folder to graph: " + name(input.value)); };
+  const pick = (p, close) => { input.value = p; label(); onPick(p); if (close) toggle(false); else browse(p); };
+  const option = (text, hint, onChoose, cls) => {
+    const li = el("li", "folder-opt" + (cls ? " " + cls : ""));
+    li.setAttribute("role", "option");
+    li.tabIndex = -1;
+    li.append(el("span", "folder-opt-name", text));
+    if (hint) li.append(el("span", "hint", hint));
+    li.onclick = onChoose;
+    li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChoose(); } };
+    return li;
+  };
+  async function browse(dir) {
+    list.replaceChildren(el("li", "hint", "Loading…"));
+    try {
+      const d = await fetchJSON("/api/graph/folders?dir=" + encodeURIComponent(dir || ""));
+      rootName = (d.root || "project").split("/").pop();
+      crumb.replaceChildren();
+      const parts = d.dir ? d.dir.split("/") : [];
+      const seg = (text, p) => { const b = el("button", "folder-seg", text); b.type = "button"; b.onclick = () => pick(p); return b; };
+      crumb.append(seg(rootName, ""));
+      parts.forEach((x, i) => crumb.append(el("span", "hint", "/"), seg(x, parts.slice(0, i + 1).join("/"))));
+      const rows = [option("Use " + name(d.dir), d.built ? "graphed" : "", () => pick(d.dir, true), "folder-use")];
+      if (!d.at_root) rows.push(option("↑ Up to " + name(d.parent), "", () => pick(d.parent)));
+      for (const c of d.children) rows.push(option(c.name + "/", c.built ? "graphed" : "", () => pick(c.path)));
+      if (!d.children.length) rows.push(el("li", "hint", "No subfolders."));
+      list.replaceChildren(...rows);
+    } catch (e) { list.replaceChildren(el("li", "hint", e.message)); }
+  }
+  let timer;
+  search.oninput = () => {
+    clearTimeout(timer);
+    const q = search.value.replace(/^@/, "").trim();
+    if (!q) { browse(input.value); return; }
+    timer = setTimeout(async () => {
+      const d = await fetchJSON("/api/graph/folders?q=" + encodeURIComponent(q)).catch(() => ({ matches: [] }));
+      const m = d.matches || [];
+      list.replaceChildren(...(m.length ? m.map((f) => option(f.path + "/", f.built ? "graphed" : "", () => { search.value = ""; pick(f.path, true); })) : [el("li", "hint", "No folder matches " + q)]));
+    }, 150);
+  };
+  function toggle(open) {
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) { search.value = ""; browse(input.value); search.focus(); }
+  }
+  btn.onclick = () => toggle(pop.hidden);
+  btn.onkeydown = (e) => { if (e.key === "@") { e.preventDefault(); toggle(true); search.value = "@"; } };
+  wrap.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.hidden) { toggle(false); btn.focus(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const opts = [...list.querySelectorAll(".folder-opt")];
+      if (!opts.length) return;
+      e.preventDefault();
+      const at = opts.indexOf(document.activeElement);
+      opts[Math.max(0, Math.min(opts.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))].focus();
+    }
+  });
+  const outside = (e) => { if (!wrap.isConnected) document.removeEventListener("click", outside); else if (!e.composedPath().includes(wrap)) toggle(false); };
+  document.addEventListener("click", outside);
+  label();
+  return wrap;
+}
+
 async function renderGraph() {
   const pane = document.getElementById("pane-graph");
   if (pane.dataset.rendered) return;
@@ -1389,24 +1475,26 @@ async function renderGraph() {
   const build = el("section", "gen-card graph-build");
   const bhead = el("div", "gen-head");
   bhead.append(el("span", "gen-title", "Build a graph of one folder"), el("span", "hint", "Files, what each declares and what imports what are read on this machine; one call to a local or free model names the groups. Only names go to the model, never code."));
-  const folder = el("input", "hif-input", "");
+  const folder = el("input", "", ""); // holds the picked folder; the picker shows it
+  folder.type = "hidden";
   folder.value = localStorage.getItem("graph-dir") || "";
-  folder.placeholder = "Folder, e.g. internal (empty: the whole project)";
-  folder.setAttribute("aria-label", "Folder to graph");
-  folder.setAttribute("list", "graph-dirs");
-  const dirs = el("datalist", "", "");
-  dirs.id = "graph-dirs";
+  const picker = folderPicker(folder, () => { localStorage.setItem("graph-dir", folder.value); });
   const modelSel = el("select", "", "");
   modelSel.setAttribute("aria-label", "Model that names the groups");
   const buildBtn = Kit.decorate(el("button", "btn", ""), "generate", undefined, "Build graph");
-  const scopeSel = el("select", "", "");
-  scopeSel.setAttribute("aria-label", "Graph to show");
-  const brow = el("div", "code-gen-row");
-  brow.append(folder, dirs, modelSel, buildBtn, scopeSel);
+  const brow = el("div", "code-gen-row graph-build-row");
+  brow.append(picker, folder, modelSel, buildBtn);
   const bstatus = el("p", "test-out", "");
   bstatus.setAttribute("role", "status");
   build.append(bhead, brow, bstatus);
   pane.appendChild(build);
+
+  // ---- the graphs built so far, and how they meet ----
+  const gallery = el("details", "gen-card graph-gallery");
+  gallery.open = localStorage.getItem("graph-gallery") !== "closed";
+  gallery.ontoggle = () => localStorage.setItem("graph-gallery", gallery.open ? "open" : "closed");
+  gallery.hidden = true;
+  pane.appendChild(gallery);
 
   // ---- left: search + the graph (bubbles for a folder graph, else graphify's graph.html, sandboxed) ----
   const grid = el("div", "ide ide-graph");
@@ -1575,18 +1663,60 @@ async function renderGraph() {
     } catch (e) { stats.textContent = "Graph unavailable: " + e.message; }
   }
 
+  // scopes draws the gallery: one card per graph, the one shown marked, with
+  // chips for the graphs it holds, sits in, imports from and is imported by.
   async function scopes() {
     const d = await fetchJSON("/api/graph/scopes").catch(() => ({ scopes: [] }));
-    const opts = (d.scopes || []).map((x) => { const o = el("option", "", (x.Scope === "." ? "Whole project" : x.Scope + "/") + " · " + x.Files + " files"); o.value = x.Slug; return o; });
-    if (d.graphify) { const o = el("option", "", "graphify's graph"); o.value = ""; opts.push(o); }
-    scopeSel.replaceChildren(...opts);
-    scopeSel.hidden = !opts.length;
-    scopeSel.value = d.selected || "";
+    const list = d.scopes || [];
+    gallery.hidden = !list.length && !d.graphify;
+    if (gallery.hidden) return;
+    const bySlug = new Map(list.map((x) => [x.slug, x]));
+    const label = (x) => (x.scope === "." ? "Whole project" : x.scope + "/");
+    const head = el("summary", "gen-head");
+    head.append(el("span", "gen-title", "Graphs of this project (" + (list.length + (d.graphify ? 1 : 0)) + ")"), el("span", "hint", list.length + (list.length === 1 ? " graph" : " graphs") + ". Graphs of the same project are linked when one holds another's folder or their files import each other."));
+    const cards = el("div", "graph-cards");
+    const KIND = { contains: "holds", within: "inside", imports: "imports", "imported-by": "used by" };
+    for (const x of list) {
+      const card = el("article", "graph-card" + (x.slug === d.selected ? " is-current" : ""));
+      const open = el("button", "graph-card-open", "");
+      open.type = "button";
+      open.append(el("span", "graph-card-title", label(x)), el("span", "hint", x.files + " files · " + (x.model ? "named by " + x.model.split("/").pop() : "folder names") + (x.built_at ? " · " + new Date(x.built_at).toLocaleDateString() : "")));
+      if (x.slug === d.selected) open.setAttribute("aria-current", "true");
+      open.onclick = () => show(x.slug);
+      card.append(open);
+      if (x.groups.length) card.append(el("p", "graph-card-groups", x.groups.slice(0, 4).join(" · ")));
+      if (x.links.length) {
+        const chips = el("div", "graph-links");
+        for (const l of x.links) {
+          const other = bySlug.get(l.to);
+          if (!other) continue;
+          const c = el("button", "graph-link graph-link-" + l.kind, KIND[l.kind] + " " + label(other) + (l.imports ? " · " + l.imports : ""));
+          c.type = "button";
+          c.title = l.kind === "imports" ? label(x) + " imports " + l.imports + " file(s) of " + label(other) : l.kind === "imported-by" ? label(other) + " imports " + l.imports + " file(s) of " + label(x) : label(x) + (l.kind === "contains" ? " holds " : " is inside ") + label(other);
+          c.onclick = () => show(l.to);
+          chips.append(c);
+        }
+        card.append(chips);
+      }
+      cards.append(card);
+    }
+    if (d.graphify) {
+      const card = el("article", "graph-card" + (!d.selected ? " is-current" : ""));
+      const open = el("button", "graph-card-open", "");
+      open.type = "button";
+      open.append(el("span", "graph-card-title", "graphify's graph"), el("span", "hint", "graphify-out/graph.json"));
+      open.onclick = () => show("");
+      card.append(open);
+      cards.append(card);
+    }
+    gallery.replaceChildren(head, cards);
   }
-  scopeSel.onchange = async () => {
-    await fetchJSON("/api/graph/scopes", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: scopeSel.value }) });
-    load();
-  };
+  async function show(slug) {
+    await fetchJSON("/api/graph/scopes", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug }) });
+    await scopes();
+    await load();
+    grid.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
 
   (async () => {
     const d = await fetchJSON("/api/graph/models").catch(() => ({ models: [] }));
@@ -1596,8 +1726,6 @@ async function renderGraph() {
     modelSel.replaceChildren(...opts, none);
     const saved = localStorage.getItem("graph-model");
     if (saved !== null && [...modelSel.options].some((o) => o.value === saved)) modelSel.value = saved;
-    const t = await fetchJSON("/api/files?path=").catch(() => ({ entries: [] }));
-    dirs.replaceChildren(...(t.entries || []).filter((e) => e.isDir || e.is_dir || e.IsDir).map((e) => { const o = el("option", "", ""); o.value = e.name || e.Name; return o; }));
   })();
 
   buildBtn.onclick = async () => {

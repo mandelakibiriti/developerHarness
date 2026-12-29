@@ -137,6 +137,9 @@ func (rt *Runtime) handleResearch(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		prev, _ := os.ReadFile(filepath.Join(tdir, "plan.md"))
 		msg := planPrompt(req.Domain, title, rt.cfg.Level, string(prev), req.Comment)
+		if g := graphDigest(tdir, title); g != "" {
+			msg += "\n\n" + g + "\nPlan questions about this code where the topic is about it, and list its files as sources of the kind \"code\"."
+		}
 		text, err := rt.chat(ctx, "research-plan", req.Provider, req.Model, compiler.Request{}, []llm.Message{{Role: "user", Content: msg}})
 		if err != nil {
 			http.Error(w, "the model could not draft the plan: "+err.Error(), http.StatusBadGateway)
@@ -184,6 +187,9 @@ func (rt *Runtime) handleResearch(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(req.Prompt) == "" || len(req.Prompt) > 64<<10 {
 			http.Error(w, "the prompt is empty or longer than 64 KB", http.StatusBadRequest)
 			return
+		}
+		if g := graphDigest(tdir, title); g != "" && !strings.Contains(req.Prompt, "=== Code graph:") {
+			req.Prompt += "\n\n" + g // every research tool gets the code the topic is linked to
 		}
 		research.Lock()
 		if j := research.jobs[key]; j != nil && j.State == "running" {

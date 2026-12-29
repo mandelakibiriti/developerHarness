@@ -83,7 +83,7 @@ func TestAFolderGraphIsBuiltAndNamedByACheapModel(t *testing.T) {
 		t.Fatalf("web: %d %s", rec.Code, rec.Body)
 	}
 	rec = serveJSON(h, http.MethodGet, "/api/graph/scopes", "")
-	if !strings.Contains(rec.Body.String(), `"Slug":"server"`) || !strings.Contains(rec.Body.String(), `"selected":"web"`) {
+	if !strings.Contains(rec.Body.String(), `"slug":"server"`) || !strings.Contains(rec.Body.String(), `"selected":"web"`) {
 		t.Errorf("scopes: %s", rec.Body)
 	}
 	for _, bad := range []string{`{"dir":"../x"}`, `{"dir":".harness"}`, `{"dir":"nope"}`, `{"dir":"docs"}`} {
