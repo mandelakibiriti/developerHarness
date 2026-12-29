@@ -34,3 +34,4 @@ a.btn { text-decoration: none; }
 .state.update { color: var(--off); font-weight: 600; }
 .state.unknown { color: var(--muted); }
 code.cmd { display: block; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin-bottom: 6px; color: var(--muted); }
+.update-out { max-height: 160px; overflow: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }

@@ -1532,3 +1532,12 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .graph-head input { min-width: 14ch; }
 .graph-head .sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 900px) { .ide.ide-graph.is-bubbles { grid-template-columns: minmax(0, 1fr); } }
+
+/* Update now / Remind me later */
+.update-log { flex-basis: 100%; font-size: 12px; }
+.update-log summary { cursor: pointer; color: var(--muted); min-height: 28px; line-height: 28px; }
+.update-log pre { margin: 4px 0 0; max-height: 180px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--bg); font: 12px/1.5 var(--mono, ui-monospace, monospace); white-space: pre-wrap; word-break: break-word; }
+.update-reminders { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius, 8px); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.update-reminders-title { margin: 0; font-weight: 600; }
+.update-reminder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.update-reminder .tool-name { margin-right: auto; min-width: 12ch; }

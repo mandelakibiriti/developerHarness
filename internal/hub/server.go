@@ -126,6 +126,8 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 
 	mux.Handle("/uikit/", uikit.Handler())
 	mux.HandleFunc("/api/updates", func(w http.ResponseWriter, r *http.Request) { updates(w, r, path, sys, l) })
+	mux.HandleFunc("/api/updates/apply", func(w http.ResponseWriter, r *http.Request) { updateAction(w, r, l, false) })
+	mux.HandleFunc("/api/updates/remind", func(w http.ResponseWriter, r *http.Request) { updateAction(w, r, l, true) })
 	mux.HandleFunc("/api/install", func(w http.ResponseWriter, r *http.Request) { install(w, r, path, sys, l) })
 	mux.HandleFunc("/api/skills/", func(w http.ResponseWriter, r *http.Request) { skills(w, r, path, sys, l) })
 	mux.HandleFunc("/api/start", func(w http.ResponseWriter, r *http.Request) { act(w, r, path, sys, l, true) })
@@ -140,7 +142,7 @@ func handler(path, port string, sys system, projects func() ([]scaffold.Project,
 			http.Error(w, "unknown host", http.StatusForbidden)
 			return
 		}
-		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop" || r.URL.Path == "/api/install" || r.URL.Path == "/api/updates" ||
+		write := r.Method == http.MethodPost && (r.URL.Path == "/api/start" || r.URL.Path == "/api/stop" || r.URL.Path == "/api/install" || r.URL.Path == "/api/updates" || r.URL.Path == "/api/updates/apply" || r.URL.Path == "/api/updates/remind" ||
 			r.URL.Path == "/api/skills/check" || r.URL.Path == "/api/skills/add")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !write {
 			http.Error(w, "read only", http.StatusMethodNotAllowed)
@@ -296,6 +298,43 @@ func updates(w http.ResponseWriter, r *http.Request, path string, sys system, l 
 		_ = json.NewEncoder(w).Encode(rep)
 		return
 	}
+	_ = json.NewEncoder(w).Encode(l.upd.report())
+}
+
+// updateAction runs Update now (POST /api/updates/apply {id}) or sets a
+// reminder (POST /api/updates/remind {id, clear}), with the hub token.
+func updateAction(w http.ResponseWriter, r *http.Request, l *launcher, remind bool) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "use POST", http.StatusMethodNotAllowed)
+		return
+	}
+	if !l.tokenOK(r.Header.Get("X-Hub-Token")) {
+		http.Error(w, "missing or wrong token: reload the page", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		ID    string `json:"id"`
+		Clear bool   `json:"clear"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req) != nil || req.ID == "" {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	var err error
+	if remind {
+		err = l.upd.remind(req.ID, req.Clear)
+	} else {
+		err = l.upd.apply(req.ID)
+	}
+	switch {
+	case errors.Is(err, errChecking):
+		http.Error(w, "an update for this tool is already running", http.StatusConflict)
+		return
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(l.upd.report())
 }
 

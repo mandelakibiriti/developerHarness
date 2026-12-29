@@ -88,14 +88,34 @@ function when(iso) {
   return isNaN(d) || d.getFullYear() < 2000 ? "" : d.toLocaleString();
 }
 
+// lastCheck is the last update report: its jobs and reminders.
+let lastCheck = {};
+
+async function updateAction(kind, u, clear) {
+  showError("");
+  try {
+    const res = await fetch("api/updates/" + kind, { method: "POST", headers: { "Content-Type": "application/json", "X-Hub-Token": token }, body: JSON.stringify({ id: u.id, clear: !!clear }) });
+    if (!res.ok) throw new Error((await res.text()).trim() || "HTTP " + res.status);
+    renderUpdates(await res.json());
+    Kit.toast(kind === "apply" ? "Updating " + (names[u.id] || u.id) + " in the background" : "You'll be reminded when the harness next starts");
+  } catch (err) { showError("Could not " + (kind === "apply" ? "update" : "set the reminder") + ": " + err.message); }
+}
+
 function updateRow(u) {
   const newer = !u.current && u.latest && u.latest !== u.pinned;
+  const job = (lastCheck.jobs || {})[u.id];
+  const reminded = (lastCheck.remind || {})[u.id];
   const state = newer ? "update" : u.current ? "current" : "unknown";
   const status = el("span", newer ? "update available" + (u.behind ? " (" + u.behind + (u.behind === 1 ? " commit)" : " commits)") : "") : state, "state " + state);
   const cell = el("div");
   if (u.command) {
     cell.append(el("code", u.command, "cmd"));
     const box = el("div", undefined, "actions");
+    if (job && job.state === "running") box.append(Kit.loader("Updating " + (names[u.id] || u.id), Math.round((Date.now() - new Date(job.started)) / 1000)));
+    else if (newer && u.run && u.run.length) {
+      box.append(Kit.button("updateNow", names[u.id] || u.id, () => updateAction("apply", u)));
+      box.append(Kit.button("later", names[u.id] || u.id, () => updateAction("remind", u, false), reminded ? "Reminder set" : undefined));
+    }
     box.append(Kit.button("copy", (names[u.id] || u.id) + " update command",
       () => Kit.copy(u.command, "Update command for " + (names[u.id] || u.id)), "Copy update command"));
     if (u.review) box.append(Kit.link("open", "changes", u.review, "Review changes"));
@@ -104,11 +124,15 @@ function updateRow(u) {
     cell.append(Kit.link("open", "changes", u.review, "Review changes"));
   }
   if (u.note) cell.append(el("small", u.note));
+  if (job && job.output) cell.append(el("pre", job.output, "update-out"));
   const name = u.id === "skills-cli" ? "skills CLI" : names[u.id] || u.id;
   return row([name, u.what, u.pinned || "–", u.latest || "–", status, cell]);
 }
 
 function renderUpdates(rep) {
+  lastCheck = rep || {};
+  clearTimeout(renderUpdates.t);
+  if (Object.values(lastCheck.jobs || {}).some((j) => j.state === "running")) renderUpdates.t = setTimeout(loadUpdates, 1500);
   const list = (rep.updates || []).slice().sort((a, b) =>
     Number(!a.current && !!a.latest && a.latest !== a.pinned) < Number(!b.current && !!b.latest && b.latest !== b.pinned) ? 1 : -1);
   const checked = when(rep.checked_at);
