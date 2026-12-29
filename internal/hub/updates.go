@@ -31,9 +31,15 @@ type Update struct {
 	Command string `json:"command,omitempty"`
 	// Run is Command as the steps Update now runs, without a shell; Dir is
 	// the checkout they run in (git checkouts only).
-	Run    [][]string `json:"run,omitempty"`
-	Dir    string     `json:"dir,omitempty"`
-	latest string     // full commit, to build Command
+	Run [][]string `json:"run,omitempty"`
+	Dir string     `json:"dir,omitempty"`
+	// Package is the npm package or Homebrew formula, to ask this machine
+	// whether it has been updated since the check.
+	Package string `json:"package,omitempty"`
+	// Info marks a newer version you cannot update here (the skills CLI is
+	// pinned in the harness itself): shown, never counted as an update.
+	Info   bool   `json:"info,omitempty"`
+	latest string // full commit, to build Command
 }
 
 // upstream holds the two services asked; tests point them at a fake.
@@ -44,13 +50,54 @@ type upstream struct {
 	lock string
 	// git runs git for checkouts; tests swap it.
 	git func(ctx context.Context, dir string, args ...string) (string, error)
+	// npmLocal is the version of a global npm package on this machine, ""
+	// when it is not installed; tests swap it.
+	npmLocal func(ctx context.Context, pkg string) string
 }
 
 func defaultUpstream() upstream {
 	home, _ := os.UserHomeDir()
 	return upstream{github: "https://api.github.com", npm: "https://registry.npmjs.org",
 		client: &http.Client{Timeout: 10 * time.Second},
-		lock:   filepath.Join(home, ".agents", ".skill-lock.json"), git: runGit}
+		lock:   filepath.Join(home, ".agents", ".skill-lock.json"), git: runGit, npmLocal: npmGlobal}
+}
+
+// npmGlobal asks npm which version of pkg is installed globally.
+func npmGlobal(ctx context.Context, pkg string) string {
+	npm := resolveBin("npm", installDirs())
+	if npm == "" || !pkgRE.MatchString(pkg) {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	b, _ := exec.CommandContext(ctx, npm, "ls", "-g", "--depth=0", "--json", pkg).Output() // exits 1 when missing
+	var v struct {
+		Dependencies map[string]struct {
+			Version string `json:"version"`
+		} `json:"dependencies"`
+	}
+	if json.Unmarshal(b, &v) != nil {
+		return ""
+	}
+	return v.Dependencies[pkg].Version
+}
+
+// brewLocal is the installed version of a Homebrew formula, "" if none.
+func brewLocal(ctx context.Context, pkg string) string {
+	brew := resolveBin("brew", installDirs())
+	if brew == "" || !pkgRE.MatchString(pkg) {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, brew, "list", "--versions", pkg)
+	cmd.Env = append(os.Environ(), "HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1")
+	b, _ := cmd.Output()
+	f := strings.Fields(string(b)) // "rtk 0.9.1 0.9.0": newest last
+	if len(f) < 2 {
+		return ""
+	}
+	return f[len(f)-1]
 }
 
 // Updates checks every pinned install in tools, plus the skills CLI itself,
@@ -94,8 +141,16 @@ func (u upstream) updates(ctx context.Context, tools []Tool, dirs, agents []stri
 			}
 			out = append(out, up)
 		case "npm":
-			up := u.npmPackage(ctx, t.ID, "npm version", in.Package, in.Version)
+			// what is installed, not what the catalog pins, as for skills
+			pin := in.Version
+			if u.npmLocal != nil {
+				if v := u.npmLocal(ctx, in.Package); v != "" {
+					pin = v
+				}
+			}
+			up := u.npmPackage(ctx, t.ID, "npm version", in.Package, pin)
 			if !up.Current && up.Latest != "" && verRE.MatchString(up.Latest) {
+				up.Package = in.Package
 				up.Command = "npm install -g " + in.Package + "@" + up.Latest
 				up.Run = [][]string{{"npm", "install", "-g", in.Package + "@" + up.Latest}}
 			}
@@ -111,7 +166,8 @@ func (u upstream) updates(ctx context.Context, tools []Tool, dirs, agents []stri
 		name, version, _ := strings.Cut(SkillsCLI, "@")
 		up := u.npmPackage(ctx, "skills-cli", "skills CLI (npm "+name+")", name, version)
 		if !up.Current && up.Latest != "" {
-			up.Note = "pinned in the harness (SkillsCLI in internal/hub/install.go); it moves with a harness update after its changes are read"
+			up.Info = true
+			up.Note = "pinned in the harness (SkillsCLI in internal/hub/install.go); it moves with a harness update after its changes are read, nothing to do here"
 		}
 		out = append(out, up)
 	}
@@ -140,7 +196,7 @@ func (u upstream) brew(ctx context.Context, tools []Tool, dirs []string, outdate
 		case err != nil:
 			up.Note = "could not check: " + err.Error()
 		case ok:
-			up.Latest, up.Command = v, "brew upgrade "+t.Install.Package
+			up.Latest, up.Command, up.Package = v, "brew upgrade "+t.Install.Package, t.Install.Package
 			up.Run = [][]string{{"brew", "upgrade", t.Install.Package}}
 			up.Review = "https://formulae.brew.sh/formula/" + url.PathEscape(t.Install.Package)
 		default:
@@ -277,6 +333,24 @@ func (u upstream) installedSkill(id, repo string) string {
 		return ""
 	}
 	return e.Commit
+}
+
+// installedSkillAny is the commit the skills CLI installed for a skill,
+// from whichever repo.
+func (u upstream) installedSkillAny(id string) string {
+	b, err := os.ReadFile(u.lock)
+	if err != nil {
+		return ""
+	}
+	var lock struct {
+		Skills map[string]struct {
+			Commit string `json:"commit"`
+		} `json:"skills"`
+	}
+	if json.Unmarshal(b, &lock) != nil || !shaRE.MatchString(lock.Skills[id].Commit) {
+		return ""
+	}
+	return lock.Skills[id].Commit
 }
 
 // checkoutDir is the git checkout a tool runs from (its cwd, install folder

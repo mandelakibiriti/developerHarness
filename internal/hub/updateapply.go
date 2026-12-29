@@ -22,41 +22,55 @@ type ApplyJob struct {
 
 const applyOutputMax = 8 << 10
 
-// recount asks each git checkout that was behind how far behind it is now,
-// locally (no fetch), so a pull made outside the hub clears its update. It
-// runs at most every few seconds unless forced.
+// recount asks this machine, without the network, whether what had an
+// update has been updated since: a git checkout how far behind it is now,
+// a skill its commit in the skills lock file, an npm package or a Homebrew
+// formula its installed version. So an update made outside the hub (git
+// pull, npx skills update, npm i -g, brew upgrade) clears its chip.
+// Checkouts are asked at most every 5 s, the others every 30 s, unless
+// forced.
 func (s *updateStore) recount(force bool) {
 	s.mu.Lock()
-	if s.git == nil || (!force && time.Since(s.seen) < 5*time.Second) {
+	slow := s.local != nil && (force || time.Since(s.seenSlow) >= 30*time.Second)
+	fast := s.git != nil && (force || time.Since(s.seen) >= 5*time.Second)
+	if !fast && !slow {
 		s.mu.Unlock()
 		return
 	}
-	s.seen = time.Now()
-	var dirs []Update
+	if fast {
+		s.seen = time.Now()
+	}
+	if slow {
+		s.seenSlow = time.Now()
+	}
+	var pending []Update
 	for _, u := range s.rep.Updates {
-		if u.Dir != "" && u.newer() {
-			dirs = append(dirs, u)
+		if u.newer() && ((u.Dir != "" && fast) || (u.Dir == "" && slow)) {
+			pending = append(pending, u)
 		}
 	}
+	git, local := s.git, s.local
 	s.mu.Unlock()
-	if len(dirs) == 0 {
-		return
-	}
 	changed := map[string]Update{}
-	for _, u := range dirs {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		head, err := s.git(ctx, u.Dir, "rev-parse", "HEAD")
-		if err == nil && short(head) != u.Pinned {
-			n, err := s.git(ctx, u.Dir, "rev-list", "--count", "HEAD..@{u}")
-			if err == nil {
-				behind := 0
-				fmt.Sscan(n, &behind)
-				u.Pinned, u.Behind = short(head), behind
-				if behind == 0 {
-					u.Current, u.Command, u.Run, u.Review = true, "", nil, ""
+	for _, u := range pending {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		if u.Dir != "" {
+			head, err := git(ctx, u.Dir, "rev-parse", "HEAD")
+			if err == nil && short(head) != u.Pinned {
+				if n, err := git(ctx, u.Dir, "rev-list", "--count", "HEAD..@{u}"); err == nil {
+					behind := 0
+					fmt.Sscan(n, &behind)
+					u.Pinned, u.Behind = short(head), behind
+					u.Current = behind == 0
+					changed[u.ID] = u
 				}
-				changed[u.ID] = u
 			}
+		} else if have := local(ctx, u); have != "" && have != u.Pinned {
+			// a skill moved to another commit was updated (to the then
+			// newest); a package is current once it has the newer version
+			u.Pinned = have
+			u.Current = u.What == "skill commit" || have == u.Latest
+			changed[u.ID] = u
 		}
 		cancel()
 	}
@@ -68,10 +82,11 @@ func (s *updateStore) recount(force bool) {
 	s.rep.Available = 0
 	for i, u := range s.rep.Updates {
 		if c, ok := changed[u.ID]; ok {
-			s.rep.Updates[i] = c
 			if c.Current {
+				c.Command, c.Run, c.Review, c.Behind = "", nil, "", 0
 				delete(s.rep.Remind, u.ID)
 			}
+			s.rep.Updates[i] = c
 		}
 		if s.rep.Updates[i].newer() {
 			s.rep.Available++
@@ -93,7 +108,8 @@ func (s *updateStore) apply(id string) error {
 	}
 	var up *Update
 	for i := range s.rep.Updates {
-		if s.rep.Updates[i].ID == id && s.rep.Updates[i].newer() && len(s.rep.Updates[i].Run) > 0 {
+		// a checkout's steps run in its folder, never in the hub's own
+		if x := s.rep.Updates[i]; x.ID == id && x.newer() && len(x.Run) > 0 && (x.What != "git checkout" || x.Dir != "") {
 			up = &s.rep.Updates[i]
 		}
 	}
