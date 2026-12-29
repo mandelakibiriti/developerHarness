@@ -32,6 +32,9 @@ import (
 type Env struct {
 	Root string
 	Cfg  *config.Config
+	// GraphPath is the graph to search; "" is graph.Path(Root): the folder
+	// graph picked in the Graph tab, else graphify's.
+	GraphPath string
 }
 
 const (
@@ -229,7 +232,11 @@ func (env Env) trailSearch(ctx context.Context, args map[string]any) (any, error
 
 // Graph loads the code graph.
 func (env Env) Graph() (*graph.Graph, error) {
-	return graph.Load(filepath.Join(env.Root, "graphify-out", "graph.json"), env.Root)
+	p := env.GraphPath
+	if p == "" {
+		p = graph.Path(env.Root)
+	}
+	return graph.Load(p, env.Root)
 }
 
 // Embedder picks the embeddings for graph search, in order:

@@ -35,6 +35,14 @@ import (
 func (rt *Runtime) effectiveLLM(provider, model string) llm.Config {
 	cfg := rt.currentLLM()
 	eff := *cfg
+	if id, ok := strings.CutPrefix(provider, "local:"); ok {
+		// a model server on this machine: no key, nothing leaves the Mac
+		for _, l := range localServers {
+			if l.ID == id {
+				return llm.Config{Provider: provider, BaseURL: l.BaseURL, APIKey: "local", Model: model}
+			}
+		}
+	}
 	if provider != "" && provider != cfg.Provider {
 		if p, ok := llm.Lookup(provider); ok {
 			eff.Provider = provider

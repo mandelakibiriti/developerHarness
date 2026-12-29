@@ -86,6 +86,21 @@ type rawGraph struct {
 	} `json:"links"`
 }
 
+// Path is the graph a project's tools read: the folder graph last picked in
+// the Graph tab (.harness/graphs/<selected>.json), else graphify's.
+func Path(root string) string {
+	dir := filepath.Join(root, ".harness", "graphs")
+	if b, err := os.ReadFile(filepath.Join(dir, "selected")); err == nil {
+		name := strings.TrimSpace(string(b))
+		if p := filepath.Join(dir, name+".json"); name != "" && !strings.ContainsAny(name, `/\.`) {
+			if _, err := os.Stat(p); err == nil {
+				return p
+			}
+		}
+	}
+	return filepath.Join(root, "graphify-out", "graph.json")
+}
+
 var cache struct {
 	sync.Mutex
 	path string
