@@ -23,7 +23,7 @@ func (rt *Runtime) handlePlanner(w http.ResponseWriter, r *http.Request) {
 	}
 	st := storesync.ReadPlannerState(rt.root)
 	out := map[string]any{"linked": rt.cfg.Planner != nil, "url": storesync.PlannerURL(rt.cfg.Planner),
-		"token": os.Getenv(storesync.PlannerTokenEnv) != "", "at": st.At, "error": st.Error}
+		"token": os.Getenv(storesync.PlannerTokenEnv) != "", "at": st.At, "error": st.Error, "sent": st.Sent}
 	if rt.cfg.Planner != nil {
 		out["project"] = rt.cfg.Planner.Project
 	}

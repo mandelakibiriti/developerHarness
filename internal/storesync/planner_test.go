@@ -123,3 +123,37 @@ func TestSyncPlannerNeverFollowsARedirectWithTheToken(t *testing.T) {
 		t.Error("nothing should have been sent")
 	}
 }
+
+func TestSyncPlannerSaysHowManySessionsWentAndContactsNobodyWhenThereAreNone(t *testing.T) {
+	root, cfg, f, _ := plannerSetup(t)
+	st, err := SyncPlanner(context.Background(), root, cfg)
+	if err != nil || st.Sent != 1 || ReadPlannerState(root).Sent != 1 {
+		t.Fatalf("one session: %+v %v", st, err)
+	}
+	os.WriteFile(filepath.Join(root, ".harness", "sessions.json"), []byte(`[]`), 0o600)
+	f.sessions.Store(0)
+	cfg.Planner.URL = "http://127.0.0.1:9" // nothing listens here: a request would fail
+	st, err = SyncPlanner(context.Background(), root, cfg)
+	if err != nil || st.Sent != 0 || f.sessions.Load() != 0 {
+		t.Errorf("no sessions: %+v %v", st, err)
+	}
+}
+
+func TestPlannerURLIsTheOriginEvenIfThePageAddressWasPasted(t *testing.T) {
+	t.Setenv(PlannerURLEnv, "")
+	for in, want := range map[string]string{
+		"https://p.example":            "https://p.example",
+		"https://p.example/":           "https://p.example",
+		"https://p.example/planner/":   "https://p.example",
+		"https://p.example/planner":    "https://p.example",
+		"https://p.example/my/planner": "https://p.example/my",
+	} {
+		if got := PlannerURL(&config.Planner{URL: in}); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	t.Setenv(PlannerURLEnv, "https://env.example/planner/")
+	if got := PlannerURL(&config.Planner{URL: "https://file.example"}); got != "https://env.example" {
+		t.Errorf("env: %q", got)
+	}
+}
