@@ -1,7 +1,10 @@
 "use strict";
-// Agent sessions in the top bar: one chip per session (state, name, agent,
-// tokens), New session to start one, and a details dialog to open, stop or
-// remove it. Everything from the server is inserted as text.
+// The top bar: the harness sessions of this project (New session starts
+// another harness on the next port, 4401, 4402, …; they share the project's
+// history database and backup), then one chip per agent session (state,
+// name, agent, tokens) with a details dialog to open, stop or remove it.
+// An agent session starts from the Explorer's Terminal menu. Everything from
+// the server is inserted as text.
 (function () {
   const chips = document.getElementById("session-chips");
   const newBtn = document.getElementById("session-new");
@@ -103,7 +106,8 @@
     };
     const actions = [];
     if (s.state !== "ended") {
-      actions.push(Kit.button("terminal", s.name, () => act(() => post({ action: "open", id: s.id }), "Opened in Terminal"), "Open in Terminal"));
+      if (window.HarnessTerm) actions.push(Kit.button("terminal", s.name, () => act(async () => { detail.close(); await window.HarnessTerm.open({ kind: "session", session: s.id }); }), "Open in this window"));
+      actions.push(Kit.button("launch", s.name, () => act(() => post({ action: "open", id: s.id }), "Opened in the Terminal app"), "Terminal app"));
       actions.push(Kit.button("stop", s.name, () => act(() => post({ action: "stop", id: s.id }), s.name + " stopped")));
     } else {
       actions.push(Kit.button("clear", s.name, () => act(async () => { await post({ action: "forget", id: s.id }); detail.close(); }, s.name + " removed"), "Remove"));
@@ -201,9 +205,10 @@
     startBtn.disabled = true;
     msg.textContent = "Starting…";
     try {
-      await post({ action: "start", source, model: modelSel.value,
+      const started = await post({ action: "start", source, model: modelSel.value,
         task: document.getElementById("session-task").value, name: document.getElementById("session-name").value });
       dlg.close();
+      if (window.HarnessTerm && started.id) window.HarnessTerm.openWhere("session", started.id).catch((e) => Kit.toast("Started; could not open it: " + e.message, true));
       document.getElementById("session-task").value = "";
       document.getElementById("session-name").value = "";
       Kit.toast("Session started");
@@ -217,8 +222,65 @@
   document.getElementById("session-cancel").onclick = () => dlg.close();
   Kit.decorate(newBtn, "newSession");
   Kit.decorate(document.getElementById("session-start"), "start");
-  newBtn.onclick = showNew;
+  window.AgentSessions = { showNew };
+
+  // ---- harness sessions: this project's harnesses, one per port ----
+  const inst = document.getElementById("instance-chips");
+  newBtn.title = "Another harness of this project on the next port (4401, 4402, …), sharing its history and backup";
+  newBtn.onclick = async () => {
+    const w = window.open("", "_blank"); // opened now, while it is a click, so it is not blocked
+    newBtn.disabled = true;
+    try {
+      const r = await fetch("/api/instances", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "new" }) });
+      if (!r.ok) throw new Error((await r.text()).trim());
+      const d = await r.json();
+      if (w) { w.opener = null; w.location.href = d.url; } else window.open(d.url, "_blank", "noopener");
+      Kit.toast("New session on port " + d.port);
+      loadInstances();
+    } catch (e) {
+      if (w) w.close();
+      Kit.toast("Could not start a session: " + e.message, true);
+    } finally { newBtn.disabled = false; }
+  };
+  async function loadInstances() {
+    try {
+      const r = await fetch("/api/instances");
+      if (!r.ok) return;
+      const d = await r.json();
+      const all = d.instances || [];
+      inst.hidden = all.length < 2;
+      inst.replaceChildren(...all.map((x) => {
+        const c = n("span", "instance-chip" + (x.self ? " self" : ""));
+        c.setAttribute("role", "listitem");
+        const label = ":" + x.port + (x.main ? " main" : "");
+        if (x.self) { c.append(n("span", "instance-port", label)); c.setAttribute("aria-current", "page"); c.title = "This session"; }
+        else {
+          const a = n("a", "instance-port", label);
+          a.href = x.url; a.target = "_blank"; a.rel = "noopener";
+          a.title = "Open the session on port " + x.port;
+          c.append(a);
+        }
+        if (!x.main) {
+          const stop = n("button", "instance-stop", "✕");
+          stop.type = "button";
+          stop.setAttribute("aria-label", "Stop the session on port " + x.port);
+          stop.onclick = async () => {
+            stop.disabled = true;
+            try {
+              const r = await fetch("/api/instances", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop", port: x.port }) });
+              if (!r.ok) throw new Error((await r.text()).trim());
+              Kit.toast("Stopped the session on port " + x.port);
+            } catch (e) { Kit.toast(e.message, true); }
+            setTimeout(loadInstances, 800);
+          };
+          c.append(stop);
+        }
+        return c;
+      }));
+    } catch (e) { /* keep the last chips */ }
+  }
 
   load();
-  setInterval(() => { if (!document.hidden) load(); }, 5000);
+  loadInstances();
+  setInterval(() => { if (!document.hidden) { load(); loadInstances(); } }, 5000);
 })();

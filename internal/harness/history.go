@@ -112,7 +112,11 @@ func (rt *Runtime) stopHistory() {
 	defer h.mu.Unlock()
 	if h.db != nil {
 		close(h.stop)
-		_ = h.db.Stop()
+		if rt.othersAlive() { // another harness of the project still uses it
+			_ = h.db.DB.Close()
+		} else {
+			_ = h.db.Stop()
+		}
 		h.db = nil
 	}
 }

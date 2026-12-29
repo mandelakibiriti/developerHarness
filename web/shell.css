@@ -1625,3 +1625,49 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
   .pub-table tr { padding: 8px 0; border-top: 1px solid var(--border); }
   .pub-table td { border: 0; padding: 3px 0; }
 }
+
+/* harness sessions in the top bar */
+.instance-chips { display: flex; gap: 4px; flex: none; }
+.instance-chips[hidden] { display: none; }
+.instance-chip { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--border); border-radius: 999px; font: 11.5px "Geist Mono", ui-monospace, Menlo, monospace; color: var(--muted); overflow: hidden; }
+.instance-chip.self { border-color: var(--accent); color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.instance-port { padding: 0 9px; line-height: 26px; color: inherit; text-decoration: none; white-space: nowrap; }
+a.instance-port:hover, a.instance-port:focus-visible { color: var(--fg); outline: none; background: var(--secondary); }
+.instance-stop { all: unset; cursor: pointer; padding: 0 8px 0 2px; line-height: 26px; color: var(--muted); font-size: 10px; }
+.instance-stop:hover, .instance-stop:focus-visible { color: var(--err); }
+
+/* Explorer › Terminal menu */
+.term-menu-wrap { position: relative; display: inline-flex; }
+.term-menu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: 244px; font-family: Geist, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; display: grid; gap: 2px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--card); box-shadow: 0 12px 32px rgba(0,0,0,.35); text-transform: none; letter-spacing: normal; font-weight: 400; }
+.term-menu[hidden] { display: none; }
+.term-menu-item { all: unset; display: grid; gap: 2px; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 36px; }
+.term-menu-item:hover, .term-menu-item:focus-visible { background: var(--secondary); outline: none; }
+.term-menu-title { font-size: 13px; font-weight: 600; color: var(--fg); }
+.term-menu .hint { font-size: 11.5px; }
+.term-where-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 4px 10px; white-space: nowrap; border-top: 1px solid var(--border); margin-top: 4px; }
+.term-where .seg-btn { padding: 4px 9px; font-size: 12px; white-space: nowrap; }
+
+/* the terminal panel at the bottom of the window */
+.term-dock { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--bg); box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+.term-dock[hidden] { display: none; }
+.term-dock.min { height: auto !important; }
+.term-dock.min .term-body, .term-dock.min .term-grip { display: none; }
+.term-grip { height: 6px; cursor: ns-resize; flex: none; }
+.term-grip:hover, .term-grip:focus-visible { background: color-mix(in srgb, var(--accent) 35%, transparent); outline: none; }
+.term-bar { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px; flex: none; min-width: 0; }
+.term-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.term-tab { display: inline-flex; align-items: center; flex: none; max-width: 280px; height: 28px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: var(--muted); }
+.term-tab.active { color: var(--fg); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.term-tab.ended .term-tab-label { text-decoration: line-through; }
+.term-tab-label { all: unset; cursor: pointer; padding: 0 8px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-tab-x { all: unset; cursor: pointer; padding: 0 8px; font-size: 10px; line-height: 28px; }
+.term-tab-x:hover, .term-tab-x:focus-visible { color: var(--err); }
+.term-tab-label:focus-visible, .term-tab-x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.term-tools { display: flex; gap: 6px; flex: none; }
+.term-tools .btn { min-height: 28px; height: 28px; padding: 0 10px; }
+.term-body { position: relative; flex: 1; min-height: 0; padding: 0 0 6px 10px; }
+.term-pane { position: absolute; inset: 0 0 6px 10px; }
+.term-pane[hidden] { display: none; }
+.term-pane .xterm { height: 100%; }
+.workspace { padding-bottom: var(--term-dock, 0px); }
+@media (max-width: 640px) { .term-tools .btn { padding: 0 8px; } .term-tab { max-width: 160px; } }

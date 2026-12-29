@@ -13,6 +13,9 @@ import (
 	"github.com/devex/harness/internal/events"
 )
 
+// lastRuntime is the one craftRuntime made last, for tests that need it.
+var lastRuntime *Runtime
+
 func craftRuntime(t *testing.T) (func(method, path, body string) *httptest.ResponseRecorder, string) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "knowledge")
@@ -29,6 +32,7 @@ func craftRuntime(t *testing.T) (func(method, path, body string) *httptest.Respo
 		t.Fatal(err)
 	}
 	t.Cleanup(rt.Stop)
+	lastRuntime = rt
 	h := rt.Handler()
 	return func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

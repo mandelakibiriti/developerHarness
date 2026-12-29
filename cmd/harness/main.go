@@ -151,10 +151,16 @@ func cmdUp(args []string) {
 	level := fs.String("level", "", "level: beginner|intermediate|advanced")
 	goal := fs.String("goal", "", "goal to record as a goal event")
 	configPath := fs.String("config", "harness.json", "path to harness.json")
+	listen := fs.String("listen", "", "address to serve on, instead of harness.json's listen")
+	session := fs.Bool("session", false, "an extra session of a project whose main harness already runs (New session)")
+	mainPort := fs.Int("main", 0, "with --session: the main harness's port")
 	fs.Parse(args)
 
 	cfg, err := config.Load(*configPath)
 	fatal(err)
+	if *listen != "" {
+		cfg.Listen = *listen
+	}
 
 	// Fail fast if the listen address is already bound (catches a stale harness
 	// whose pid file was removed).
@@ -183,7 +189,11 @@ func cmdUp(args []string) {
 	}
 
 	pidPath := filepath.Join(runtimeDir, "harness.pid")
-	if b, err := os.ReadFile(pidPath); err == nil {
+	if *session { // a session's pid is its own; the main harness keeps harness.pid
+		_, port, _ := net.SplitHostPort(cfg.Listen)
+		fatal(os.MkdirAll(harness.InstancesDir(runtimeDir), 0o700))
+		pidPath = filepath.Join(harness.InstancesDir(runtimeDir), port+".pid")
+	} else if b, err := os.ReadFile(pidPath); err == nil {
 		if pid, e := strconv.Atoi(strings.TrimSpace(string(b))); e == nil && processAlive(pid) {
 			fatal(fmt.Errorf("harness already running (pid %d); run `harness down` first", pid))
 		}
@@ -196,10 +206,13 @@ func cmdUp(args []string) {
 	rt := harness.New(cfg, prof, runtimeDir, log)
 	rt.SetTrack(tr)
 	rt.SetProject(root, *configPath)
+	if *session {
+		rt.SetSession(*mainPort)
+	}
 	if err := rt.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "start:", err)
 	}
-	if hubPath, err := hub.DefaultPath(); err == nil {
+	if hubPath, err := hub.DefaultPath(); err == nil && !*session {
 		hub.CheckUpdatesWeekly(hubPath) // the Overview and Hub show what it finds
 	}
 	log.Append(events.Event{Ev: "harness-start", Data: map[string]any{"profile": prof, "level": effLevel, "listen": cfg.Listen}})

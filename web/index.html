@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/uikit/kit.css">
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="vendor/codemirror/lib/codemirror.min.css">
+  <link rel="stylesheet" href="vendor/xterm/xterm.css">
   <link rel="stylesheet" href="vendor/codemirror/theme/dracula.min.css">
   <script>
     // Set theme before first paint to avoid a flash: saved choice, else OS preference.
@@ -24,6 +25,7 @@
       <span id="project" class="badge" hidden></span>
     </div>
     <div class="sessions" aria-label="Agent sessions">
+      <div id="instance-chips" class="instance-chips" role="list" aria-label="Harness sessions of this project" hidden></div>
       <div id="session-chips" class="session-chips" role="list"></div>
       <button id="session-new" class="btn secondary" type="button">New session</button>
     </div>
@@ -118,7 +120,7 @@
       <details class="side-section" data-key="explorer" open>
         <summary class="sidebar-head">
           <span>Explorer</span>
-          <button id="terminal-btn" class="btn secondary" type="button" title="Open a terminal at the project root">Terminal</button>
+          <button id="terminal-btn" class="btn secondary" type="button">Terminal</button>
         </summary>
         <form id="workdir" class="workdir" autocomplete="off">
           <label class="sr-only" for="workdir-input">Working folder: pick a recent one, type cd and a path, or @ to find a folder</label>
@@ -136,6 +138,8 @@
     </aside>
   </div>
   <script src="vendor/codemirror/lib/codemirror.min.js"></script>
+  <script src="vendor/xterm/xterm.js"></script>
+  <script src="vendor/xterm/addon-fit.js"></script>
   <script src="vendor/codemirror/addon/selection/active-line.min.js"></script>
   <script src="vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
   <script src="vendor/codemirror/addon/edit/closebrackets.min.js"></script>
@@ -147,7 +151,7 @@
   <dialog id="session-dialog" aria-labelledby="session-title">
   <form id="session-form" method="dialog">
     <h2 id="session-title" class="ov-title">New agent session</h2>
-    <p class="hint">Starts a coding agent in its own terminal session in this project.</p>
+    <p class="hint">Starts a coding agent in its own terminal session in the working folder, then opens it where the Terminal menu says: this window or the Terminal app.</p>
     <fieldset class="session-step">
       <legend><span class="step-n">1</span> Run with</legend>
       <div id="session-sources" class="session-sources"></div>
@@ -200,6 +204,7 @@
   <script src="learn.js"></script>
   <script src="library.js"></script>
 <script src="sessions.js"></script>
+<script src="terminal.js"></script>
 <script src="activity.js"></script>
 <script src="trail.js"></script>
 </body>
