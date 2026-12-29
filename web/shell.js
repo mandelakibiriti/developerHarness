@@ -2238,7 +2238,7 @@ async function plannerCard() {
     status.textContent = !st.linked ? "Not linked. Add planner.url and planner.project to harness.json, make a sync token in the planner's Settings and start the harness with HARNESS_PLANNER_TOKEN set to it. Only agent sessions are sent: no code, task text or conversations."
       : !st.token ? "Linked to " + st.url + " as " + st.project + ", but HARNESS_PLANNER_TOKEN is not set in the terminal that started the harness."
       : st.error ? "✗ " + st.error
-      : "Linked to " + st.url + " as " + st.project + (st.at ? " · sent " + new Date(st.at).toLocaleString() : " · not sent yet");
+      : "Linked to " + st.url + " as " + st.project + (!st.at ? " · not sent yet" : st.sent ? " · sent " + st.sent + " at " + new Date(st.at).toLocaleString() : " · no agent sessions to send yet");
     send.disabled = !st.linked || !st.token;
   };
   const load = async (opts) => { try { st = await fetchJSON("/api/planner", opts); } catch (e) { st.error = e.message; } show(); };

@@ -152,9 +152,13 @@ func cmdPlanner(args []string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	_, err := storesync.SyncPlanner(ctx, root, cfg)
+	st, err := storesync.SyncPlanner(ctx, root, cfg)
 	fatal(err)
-	fmt.Printf("sent agent sessions to %s as %s\n", storesync.PlannerURL(cfg.Planner), cfg.Planner.Project)
+	if st.Sent == 0 {
+		fmt.Println("no agent sessions on this machine yet, so nothing was sent (and the planner was not contacted)")
+		return
+	}
+	fmt.Printf("sent %d agent session(s) to %s as %s\n", st.Sent, storesync.PlannerURL(cfg.Planner), cfg.Planner.Project)
 }
 
 func plannerStatus(root string, cfg *config.Config) string {
@@ -171,5 +175,8 @@ func plannerStatus(root string, cfg *config.Config) string {
 	case st.Error != "":
 		return "planner: last send FAILED at " + st.At + ": " + st.Error + " (nothing is lost; `harness planner sync` retries)"
 	}
-	return "planner: " + where + ", sent " + st.At
+	if st.Sent == 0 {
+		return "planner: " + where + ", checked " + st.At + ": no agent sessions to send yet"
+	}
+	return fmt.Sprintf("planner: %s, sent %d session(s) at %s", where, st.Sent, st.At)
 }

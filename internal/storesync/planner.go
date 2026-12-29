@@ -24,19 +24,19 @@ const (
 
 // PlannerURL is where sessions go: the environment's address, else harness.json's. Empty when not linked.
 func PlannerURL(p *config.Planner) string {
-	if u := os.Getenv(PlannerURLEnv); u != "" {
-		return strings.TrimRight(u, "/")
+	u := os.Getenv(PlannerURLEnv)
+	if u == "" && p != nil {
+		u = p.URL
 	}
-	if p != nil {
-		return strings.TrimRight(p.URL, "/")
-	}
-	return ""
+	// the address is the origin: a pasted ".../planner/" page address would put the API under /planner
+	return strings.TrimSuffix(strings.TrimRight(u, "/"), "/planner")
 }
 
 // PlannerState is the result of the last send, kept in .harness/planner.json.
 type PlannerState struct {
 	At    string `json:"at"`
 	Error string `json:"error,omitempty"`
+	Sent  int    `json:"sent"` // sessions sent: 0 means there was nothing to send, and no request was made
 }
 
 func plannerStatePath(root string) string { return filepath.Join(root, ".harness", "planner.json") }
@@ -53,7 +53,8 @@ func ReadPlannerState(root string) PlannerState {
 // SyncPlanner sends every agent session's latest totals to the planner and records the outcome.
 func SyncPlanner(ctx context.Context, root string, cfg *config.Config) (PlannerState, error) {
 	st := PlannerState{At: time.Now().UTC().Format(time.RFC3339)}
-	err := syncPlanner(ctx, root, cfg)
+	n, err := syncPlanner(ctx, root, cfg)
+	st.Sent = n
 	if err != nil {
 		st.Error = err.Error()
 	}
@@ -64,21 +65,21 @@ func SyncPlanner(ctx context.Context, root string, cfg *config.Config) (PlannerS
 	return st, errors.Join(err, os.WriteFile(plannerStatePath(root), b, 0o600))
 }
 
-func syncPlanner(ctx context.Context, root string, cfg *config.Config) error {
+func syncPlanner(ctx context.Context, root string, cfg *config.Config) (int, error) {
 	base := PlannerURL(cfg.Planner)
 	if cfg.Planner == nil || base == "" {
-		return errors.New("no planner in harness.json: set planner.url and planner.project")
+		return 0, errors.New("no planner in harness.json: set planner.url and planner.project")
 	}
 	if err := config.CheckURL(PlannerURLEnv, base); err != nil {
-		return err
+		return 0, err
 	}
 	tok := os.Getenv(PlannerTokenEnv)
 	if !strings.HasPrefix(tok, "hsu_") {
-		return errors.New(PlannerTokenEnv + " must be a sync token from the planner's Settings (it starts with hsu_)")
+		return 0, errors.New(PlannerTokenEnv + " must be a sync token from the planner's Settings (it starts with hsu_)")
 	}
 	evs, err := events.ReadAll(filepath.Join(root, ".harness", "events.jsonl"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return 0, err
 	}
 	hc := noRedirect(tok, os.Getenv(PlannerBypassEnv), PlannerBypassEnv, timeout)
 	return sendSessions(ctx, storev1connect.NewStandardsServiceClient(hc, base), root, cfg.Planner.Project, evs)
