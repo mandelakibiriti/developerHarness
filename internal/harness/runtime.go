@@ -68,6 +68,10 @@ type Runtime struct {
 	scopeDesc  string
 
 	root       string
+	session    bool       // an extra session of the project (harness up --session)
+	mainPort   int        // the main harness's port, for a session
+	instMu     sync.Mutex // one New session at a time
+	terms      terms      // in-browser terminals
 	configPath string
 	llmCfg     *llm.Config
 	llmKeys    map[string]string     // provider id -> API key
@@ -152,6 +156,14 @@ func (rt *Runtime) Start() error {
 
 	for _, t := range tools {
 		rt.resolveUpstream(t)
+		if rt.session { // the main harness runs the tools; a session uses them
+			if t.Health != "" && httpGetOK(t.Health) {
+				rt.setStatus(t.ID, "external")
+			} else {
+				rt.setStatus(t.ID, "not-managed")
+			}
+			continue
+		}
 		if !t.IsManaged() {
 			rt.setStatus(t.ID, "not-managed")
 			continue
@@ -381,6 +393,8 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/files", rt.handleFiles)
 	mux.HandleFunc("/api/mentions", rt.handleMentions)
 	mux.HandleFunc("/api/terminal", rt.handleTerminal)
+	mux.HandleFunc("/api/term", rt.handleTerm)
+	mux.HandleFunc("/api/term/", rt.handleTerm)
 	mux.HandleFunc("/api/ide", rt.handleIDE)
 	mux.HandleFunc("/api/run", rt.handleRun)
 	mux.HandleFunc("/api/code/sources", rt.handleCodeSources)
@@ -419,6 +433,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/craft/site/", rt.handleSite)
 	mux.HandleFunc("/api/craft/page", rt.handleCraftPage)
 	mux.HandleFunc("/api/workdir", rt.handleWorkdir)
+	mux.HandleFunc("/api/instances", rt.handleInstances)
 	mux.HandleFunc("/api/qe", rt.handleQE)
 	mux.HandleFunc("/api/qe/run", rt.handleQERun)
 	mux.HandleFunc("/api/qe/propose", rt.lasting("qe-propose", rt.handleQEPropose))
@@ -517,6 +532,7 @@ func (rt *Runtime) Status() []ToolState {
 // each one's explicit stop command (docker compose stop). Tools it did not start
 // are left alone.
 func (rt *Runtime) Stop() {
+	rt.closeTerms()
 	hub.StopAll() // anything started from the hub page goes down with the harness
 	rt.stopHistory()
 	if rt.budgetStop != nil {

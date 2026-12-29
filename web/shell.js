@@ -2378,13 +2378,7 @@ function initSidebar() {
   initSidebarCollapse();
   initWorkdir();
   initFileTree();
-  document.getElementById("terminal-btn").onclick = async () => {
-    const btn = document.getElementById("terminal-btn");
-    btn.disabled = true;
-    try { await fetchJSON("/api/terminal", { method: "POST" }); Kit.decorate(btn, "terminal", undefined, "Opened"); }
-    catch (e) { alert("Terminal failed: " + e.message); }
-    finally { btn.disabled = false; }
-  };
+  // the Terminal button is a menu: web/terminal.js
 
   loadTokens();
 }
