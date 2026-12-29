@@ -37,6 +37,7 @@ func (c *Client) chatAnthropic(ctx context.Context, base string, messages []Mess
 		return "", Usage{}, err
 	}
 	setAnthropicHeaders(req, c.cfg.APIKey)
+	setClientHeaders(req, c.cfg.Session)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {

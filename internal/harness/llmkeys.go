@@ -45,6 +45,14 @@ func (rt *Runtime) keyFor(provider string) string {
 	if rt.llmCfg != nil && rt.llmCfg.Provider == provider {
 		return rt.llmCfg.APIKey
 	}
+	if p, ok := llm.Lookup(provider); ok && p.SharesKey != "" {
+		if k := rt.llmKeys[p.SharesKey]; k != "" {
+			return k
+		}
+		if rt.llmCfg != nil && rt.llmCfg.Provider == p.SharesKey {
+			return rt.llmCfg.APIKey
+		}
+	}
 	return ""
 }
 
@@ -56,6 +64,11 @@ func (rt *Runtime) configuredProviders() []string {
 	for id, k := range rt.llmKeys {
 		if k != "" {
 			ids = append(ids, id)
+		}
+	}
+	for _, p := range llm.Providers {
+		if p.SharesKey != "" && rt.llmKeys[p.ID] == "" && rt.llmKeys[p.SharesKey] != "" {
+			ids = append(ids, p.ID)
 		}
 	}
 	sort.Strings(ids)
