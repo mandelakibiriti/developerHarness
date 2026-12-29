@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 )
@@ -18,6 +19,12 @@ type UpdateReport struct {
 	Available int       `json:"available"` // how many have a newer version
 	Running   bool      `json:"running"`
 	Error     string    `json:"error,omitempty"`
+	// Remind holds when you pressed Remind me later, per tool; Reminders are
+	// the ones due now: set before this harness started, still not updated.
+	Remind    map[string]time.Time `json:"remind,omitempty"`
+	Reminders []string             `json:"reminders,omitempty"`
+	// Jobs are this run's Update now jobs, by tool (not saved).
+	Jobs map[string]ApplyJob `json:"jobs,omitempty"`
 }
 
 // Weekly is how old the last check may get before the hub checks again.
@@ -31,10 +38,15 @@ type updateStore struct {
 	check checkFunc
 	rep   UpdateReport
 	once  sync.Once
+	// started is when this harness started: a reminder set before it is due.
+	started time.Time
+	git     func(ctx context.Context, dir string, args ...string) (string, error)
+	jobs    map[string]ApplyJob
+	seen    time.Time // last local recount of the checkouts
 }
 
 func newUpdateStore(dir string, check checkFunc) *updateStore {
-	s := &updateStore{path: filepath.Join(dir, "updates.json"), check: check}
+	s := &updateStore{path: filepath.Join(dir, "updates.json"), check: check, started: time.Now(), git: runGit, jobs: map[string]ApplyJob{}}
 	if b, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(b, &s.rep) // a broken file means: never checked
 	}
@@ -43,10 +55,22 @@ func newUpdateStore(dir string, check checkFunc) *updateStore {
 }
 
 func (s *updateStore) report() UpdateReport {
+	s.recount(false)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.rep
 	r.Updates = append([]Update(nil), s.rep.Updates...)
+	r.Jobs = map[string]ApplyJob{}
+	for k, v := range s.jobs {
+		r.Jobs[k] = v
+	}
+	r.Reminders = nil
+	for _, u := range r.Updates {
+		if at, ok := r.Remind[u.ID]; ok && u.newer() && at.Before(s.started) {
+			r.Reminders = append(r.Reminders, u.ID)
+		}
+	}
+	sort.Strings(r.Reminders)
 	return r
 }
 
@@ -75,6 +99,9 @@ func (s *updateStore) run(ctx context.Context, tools []Tool) (UpdateReport, erro
 
 	list := s.check(ctx, tools)
 	rep := UpdateReport{CheckedAt: time.Now().UTC(), Updates: list}
+	s.mu.Lock()
+	rep.Remind = s.rep.Remind // a new check keeps the reminders
+	s.mu.Unlock()
 	for _, u := range list {
 		if u.newer() {
 			rep.Available++
@@ -85,13 +112,20 @@ func (s *updateStore) run(ctx context.Context, tools []Tool) (UpdateReport, erro
 	}
 	s.mu.Lock()
 	s.rep = rep
+	s.saveLocked()
 	s.mu.Unlock()
-	if b, err := json.MarshalIndent(rep, "", "  "); err == nil {
+	return s.report(), nil
+}
+
+// saveLocked writes the report; the caller holds s.mu.
+func (s *updateStore) saveLocked() {
+	r := s.rep
+	r.Jobs, r.Reminders = nil, nil
+	if b, err := json.MarshalIndent(r, "", "  "); err == nil {
 		if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err == nil {
 			_ = os.WriteFile(s.path, b, 0o600) // the report still answers from memory
 		}
 	}
-	return s.report(), nil
 }
 
 // due says whether the last check is older than a week (or never ran).

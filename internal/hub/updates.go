@@ -29,7 +29,11 @@ type Update struct {
 	// Command, when there is a newer version, installs it. For a skill it is
 	// the same pinned command at the newer commit: read Review first.
 	Command string `json:"command,omitempty"`
-	latest  string // full commit, to build Command
+	// Run is Command as the steps Update now runs, without a shell; Dir is
+	// the checkout they run in (git checkouts only).
+	Run    [][]string `json:"run,omitempty"`
+	Dir    string     `json:"dir,omitempty"`
+	latest string     // full commit, to build Command
 }
 
 // upstream holds the two services asked; tests point them at a fake.
@@ -85,7 +89,7 @@ func (u upstream) updates(ctx context.Context, tools []Tool, dirs, agents []stri
 				next := in
 				next.Version = up.latest
 				if st, err := next.steps(t.ID, agents); err == nil {
-					up.Command = strings.Join(st[0], " ")
+					up.Command, up.Run = strings.Join(st[0], " "), st[:1]
 				}
 			}
 			out = append(out, up)
@@ -93,6 +97,7 @@ func (u upstream) updates(ctx context.Context, tools []Tool, dirs, agents []stri
 			up := u.npmPackage(ctx, t.ID, "npm version", in.Package, in.Version)
 			if !up.Current && up.Latest != "" && verRE.MatchString(up.Latest) {
 				up.Command = "npm install -g " + in.Package + "@" + up.Latest
+				up.Run = [][]string{{"npm", "install", "-g", in.Package + "@" + up.Latest}}
 			}
 			out = append(out, up)
 		case "pipx":
@@ -136,6 +141,7 @@ func (u upstream) brew(ctx context.Context, tools []Tool, dirs []string, outdate
 			up.Note = "could not check: " + err.Error()
 		case ok:
 			up.Latest, up.Command = v, "brew upgrade "+t.Install.Package
+			up.Run = [][]string{{"brew", "upgrade", t.Install.Package}}
 			up.Review = "https://formulae.brew.sh/formula/" + url.PathEscape(t.Install.Package)
 		default:
 			up.Current = true
@@ -291,7 +297,7 @@ func checkoutDir(t Tool) string {
 // checkout fetches a tool's git checkout from its own remote and says how far
 // behind it is. The command pulls, then starts it again with its start.sh.
 func (u upstream) checkout(ctx context.Context, id, dir string) Update {
-	up := Update{ID: id, What: "git checkout"}
+	up := Update{ID: id, What: "git checkout", Dir: dir}
 	head, err := u.git(ctx, dir, "rev-parse", "HEAD")
 	if err != nil {
 		up.Note = "could not read the checkout: " + err.Error()
@@ -318,6 +324,9 @@ func (u upstream) checkout(ctx context.Context, id, dir string) Update {
 		cd = "~" + dir[len(home):]
 	}
 	up.Command = "cd " + shellQuote(cd) + " && git pull"
+	// Update now pulls only what fast-forwards: a checkout with its own
+	// commits is left for you to merge
+	up.Run = [][]string{{"git", "pull", "--ff-only"}}
 	if fi, err := os.Stat(filepath.Join(dir, "start.sh")); err == nil && fi.Mode()&0o111 != 0 {
 		up.Command += " && ./start.sh"
 	}

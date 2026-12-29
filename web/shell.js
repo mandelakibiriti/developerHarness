@@ -341,16 +341,19 @@ function hubPost(kind, body) {
 
 function appsMessage(text) { document.getElementById("apps-msg").textContent = text || ""; }
 
-async function loadApps() {
+async function loadApps(quiet) {
   const box = document.getElementById("apps");
   const rec = document.getElementById("recommended");
   const refresh = document.getElementById("apps-refresh");
   refresh.disabled = true;
-  box.replaceChildren(el("p", "hint", "Looking for tools…"));
+  if (quiet !== true) box.replaceChildren(el("p", "hint", "Looking for tools…"));
   try {
     const d = await fetchJSON("/hub/api/hub");
     hub.token = d.token || "";
+    hub.check = d.update_check || {};
     updatesMessage(d.update_check);
+    reminderBanner(d.tools || [], d.recommended || []);
+    if (Object.values(hub.check.jobs || {}).some((j) => j.state === "running")) followUpdates(); // also after a reload
     const tools = d.tools || [];
     box.replaceChildren(...tools.map(appRow));
     if (tools.some((t) => t.state === "starting")) setTimeout(loadApps, 3000); // until it answers
@@ -396,16 +399,91 @@ async function checkUpdates(button) {
   }
 }
 
-// updateBits shows a newer version: a tag, the update command to copy, and
-// where to read the changes. Empty when the tool is current.
+// updateBits shows a newer version: a tag, then the two choices, Update now
+// (the hub runs it in the background, e.g. git pull in the checkout, with the
+// output shown here) and Remind me later (asked again when the harness next
+// starts), plus the command to copy and where to read the changes. Empty
+// when the tool is current.
 function updateBits(t) {
   const u = t.update;
-  if (!u) return [];
-  const label = "update available" + (u.latest ? ": " + u.pinned + " → " + u.latest : "") + (u.behind ? " (" + u.behind + (u.behind === 1 ? " commit)" : " commits)") : "");
+  const check = hub.check || {};
+  const job = (check.jobs || {})[t.id];
+  if (!u) return job && job.output ? [updateLog(job)] : []; // updated: keep its output in view
+  const reminded = (check.remind || {})[t.id] && !(check.reminders || []).includes(t.id);
+  const label = "update available" + (u.latest ? ": " + u.pinned + " → " + u.latest : "") + (u.behind ? " (" + u.behind + (u.behind === 1 ? " commit)" : " commits)") : "") + (reminded ? " · reminder set for the next start" : "");
   const out = [el("span", "update-tag", label)];
+  if (job && job.state === "running") {
+    out.push(Kit.loader("Updating " + t.name, Math.round((Date.now() - new Date(job.started)) / 1000)));
+  } else if (u.run && u.run.length) {
+    out.push(Kit.button("updateNow", t.name, (ev) => updateNow(t, ev.currentTarget)));
+    if (!reminded) out.push(Kit.button("later", t.name, (ev) => remindLater(t, ev.currentTarget, false)));
+  }
   if (u.command) out.push(Kit.button("copy", t.name + " update command", () => Kit.copy(u.command, "Update command for " + t.name), "Copy update command"));
   if (u.review) out.push(Kit.link("open", t.name + " changes", u.review, "Review changes"));
+  if (job && job.output) out.push(updateLog(job));
   return out;
+}
+
+function updateLog(job) {
+  const log = el("details", "update-log");
+  log.open = job.state !== "done";
+  const last = job.output.trim().split("\n").pop();
+  log.append(el("summary", "", job.state === "running" ? "Output" : job.state === "done" ? last : "Update failed · output"), el("pre", "", job.output));
+  return log;
+}
+
+async function updateNow(t, btn) {
+  btn.disabled = true;
+  appsMessage("");
+  try {
+    hub.check = await hubPost("updates/apply", { id: t.id });
+    Kit.toast("Updating " + t.name + " in the background");
+  } catch (e) { appsMessage("Could not update " + t.name + ": " + e.message); }
+  followUpdates();
+}
+
+// followUpdates re-reads the tools while an update runs, then once more.
+function followUpdates() {
+  clearTimeout(hub.follow);
+  hub.follow = setTimeout(async () => {
+    await loadApps(true);
+    if (Object.values((hub.check || {}).jobs || {}).some((j) => j.state === "running")) followUpdates();
+  }, 1500);
+}
+
+async function remindLater(t, btn, clear) {
+  btn.disabled = true;
+  try {
+    hub.check = await hubPost("updates/remind", { id: t.id, clear });
+    Kit.toast(clear ? "Reminder dismissed for " + t.name : "You'll be reminded about " + t.name + " when the harness next starts");
+  } catch (e) { appsMessage("Could not set the reminder: " + e.message); }
+  loadApps(true);
+}
+
+// reminderBanner: the updates you asked to be reminded of, once the harness
+// has started again, with the same two choices and Dismiss.
+function reminderBanner(tools, recommended) {
+  let box = document.getElementById("update-reminders");
+  const due = ((hub.check || {}).reminders || []);
+  const byId = new Map([...tools, ...recommended].map((t) => [t.id, t]));
+  const list = due.map((id) => byId.get(id)).filter((t) => t && t.update);
+  if (!list.length) { if (box) box.remove(); return; }
+  if (!box) {
+    box = el("div", "update-reminders");
+    box.id = "update-reminders";
+    box.setAttribute("role", "status");
+    document.getElementById("apps").before(box);
+  }
+  box.replaceChildren(el("p", "update-reminders-title", "You asked to be reminded: " + (list.length === 1 ? "an update is" : list.length + " updates are") + " waiting"));
+  for (const t of list) {
+    const line = el("div", "update-reminder");
+    line.append(el("span", "tool-name", t.name));
+    if (t.update.run && t.update.run.length) line.append(Kit.button("updateNow", t.name, (ev) => updateNow(t, ev.currentTarget)));
+    if (t.update.command) line.append(Kit.button("copy", t.name + " update command", () => Kit.copy(t.update.command, "Update command for " + t.name), "Copy update command"));
+    line.append(Kit.button("later", t.name, (ev) => remindLater(t, ev.currentTarget, false), "Remind me again"));
+    line.append(Kit.button("clear", t.name, (ev) => remindLater(t, ev.currentTarget, true), "Dismiss"));
+    box.append(line);
+  }
 }
 
 // updateLine puts the update on its own full-width line under a row, so the
