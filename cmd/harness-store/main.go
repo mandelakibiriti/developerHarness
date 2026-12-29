@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 	"net/http"
 	"os"
@@ -16,6 +17,18 @@ import (
 	"github.com/devex/harness/store"
 )
 
+// migrate is `harness-store migrate --from <db> --to <db> [--apply]`: move the store to another database.
+func migrate(args []string) {
+	fs := flag.NewFlagSet("migrate", flag.ExitOnError)
+	from := fs.String("from", "", "source: a Postgres URL or a SQLite file")
+	to := fs.String("to", "", "target: an empty Postgres URL or SQLite file")
+	apply := fs.Bool("apply", false, "copy the rows (without it, only count them)")
+	fs.Parse(args)
+	if err := store.Migrate(*from, *to, *apply, os.Stdout); err != nil {
+		log.Fatal("harness-store migrate: ", err)
+	}
+}
+
 func env(k, def string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -24,6 +37,10 @@ func env(k, def string) string {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		migrate(os.Args[2:])
+		return
+	}
 	addr := env("HARNESS_STORE_ADDR", "127.0.0.1:4480")
 	// Postgres when a URL is given (Vercel's Neon integration sets POSTGRES_URL), else a SQLite file.
 	dsn := env("HARNESS_STORE_DB", env("POSTGRES_URL", env("DATABASE_URL", "harness-store.db")))
