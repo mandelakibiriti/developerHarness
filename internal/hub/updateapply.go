@@ -133,6 +133,11 @@ func (s *updateStore) runJob(u Update) {
 			out.WriteString(": restart it (Stop, then Launch) to run the new version")
 		}
 	}
+	if state == "done" && u.Dir != "" {
+		// recount before saying done, so whoever sees "done" sees the
+		// checkout current too (git is slow enough on Windows to tell)
+		s.recount(true)
+	}
 	s.mu.Lock()
 	j := s.jobs[u.ID]
 	j.State, j.Output, j.Ended = state, tail(out.String()), time.Now().UTC()
@@ -156,9 +161,6 @@ func (s *updateStore) runJob(u Update) {
 		s.saveLocked()
 	}
 	s.mu.Unlock()
-	if state == "done" && u.Dir != "" {
-		s.recount(true)
-	}
 }
 
 func (s *updateStore) progress(id, out string) {

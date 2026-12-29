@@ -517,8 +517,37 @@
       return [row, tools, status];
     }
 
+    // codeGraphRow links the topic to a graph built in the Graph tab: its
+    // groups and the files most relevant to the topic then go into the
+    // plan, the research and the explainer prompts.
+    async function codeGraphRow() {
+      const [ctx, sc] = await Promise.all([fetchJSON("/api/craft/context" + q()).catch(() => ({})), fetchJSON("/api/graph/scopes").catch(() => ({ scopes: [] }))]);
+      const row = n("div", "code-graph-row");
+      const sel = n("select");
+      sel.setAttribute("aria-label", "Code graph this topic is grounded in");
+      const none = n("option", "", "No code graph");
+      none.value = "";
+      sel.append(none, ...(sc.scopes || []).map((x) => { const o = n("option", "", (x.scope === "." ? "Whole project" : x.scope + "/") + " · " + x.files + " files"); o.value = x.slug; return o; }));
+      if (ctx.linked && ![...sel.options].some((o) => o.value === ctx.slug)) {
+        const o = n("option", "", ctx.scope + "/ in " + ctx.project + (ctx.exists ? "" : " (missing)"));
+        o.value = ctx.slug;
+        sel.append(o);
+      }
+      sel.value = ctx.linked ? ctx.slug : "";
+      const hint = n("span", "hint", (sc.scopes || []).length ? "Grounds the plan, the research and the explainer in this code: they get its groups and the files most relevant to the topic, with file:line." : "Build a graph of a folder in the Graph tab to ground this topic in code.");
+      sel.disabled = !(sc.scopes || []).length && !ctx.linked;
+      sel.onchange = async () => {
+        try { await post("/api/craft/context", { graph: sel.value }, "PUT"); Kit.toast(sel.value ? "Topic grounded in " + sel.options[sel.selectedIndex].text.split(" · ")[0] : "Code graph removed from the topic"); }
+        catch (e) { Kit.toast("Could not link the graph: " + e.message, true); }
+      };
+      const lab = n("label", "code-graph-label", "Code graph");
+      row.append(lab, sel, hint);
+      return row;
+    }
+
     // ---- 3. Plan: the model drafts plan.md, you edit or approve it ----
     async function planStep(d, t, box) {
+      const graphRow = await codeGraphRow();
       const doc = await readDoc("plan.md");
       const g = gateOf(t, "plan");
       const status = msg("");
@@ -533,9 +562,9 @@
       if (!doc.exists || !doc.text.trim()) {
         const go = Kit.button("generate", "plan", (e) => draft("", e.currentTarget), "Draft the plan");
         go.classList.remove("secondary");
-        box.replaceChildren(Kit.ui.render("EmptyState", { title: "No plan yet", hint: "The model in the top bar drafts plan.md from the topic and your level: the questions to answer, the sources wanted and the kind of explainer. You then edit or approve it." }),
+        box.replaceChildren(graphRow, Kit.ui.render("EmptyState", { title: "No plan yet", hint: "The model in the top bar drafts plan.md from the topic and your level: the questions to answer, the sources wanted and the kind of explainer. You then edit or approve it." }),
           n("div", "step-nav"), status);
-        box.children[1].append(go);
+        box.children[2].append(go);
         return;
       }
       const reader = Kit.ui.render("Reader", { title: "plan.md", crumb: d.domain + " / " + t.id, path: doc.path, tabs: [{ label: "Plan", kind: "markdown", content: doc.text }] });
@@ -549,7 +578,7 @@
       const side = n("div", "learn-review-side");
       side.append(review);
       wrap.append(reader, side);
-      box.replaceChildren(wrap, n("p", "hint", "Request changes redrafts the plan with your comment. Research starts once the plan is approved."), status);
+      box.replaceChildren(graphRow, wrap, n("p", "hint", "Request changes redrafts the plan with your comment. Research starts once the plan is approved."), status);
     }
 
     // ---- 4. Research: pick the tool, edit the prompt, run it or import ----

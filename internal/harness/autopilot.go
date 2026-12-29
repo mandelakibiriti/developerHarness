@@ -158,6 +158,9 @@ func (rt *Runtime) autoExplainer(ctx context.Context, j *autoJob, domain, topic,
 	if strings.TrimSpace(notes) == "" {
 		return fmt.Errorf("no notes.md for %s", title)
 	}
+	if g := graphDigest(tdir, title); g != "" {
+		notes += "\n\n" + g
+	}
 	if rt.effectiveLLM(ap.Provider, ap.Model).APIKey == "" {
 		return fmt.Errorf("no API key for %s: add one in Settings", ap.Provider)
 	}
