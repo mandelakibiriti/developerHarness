@@ -134,7 +134,10 @@ const TABS = [
 
 function renderTabs() {
   const tab = (id, label) => {
-    const b = el("button", "tab" + (id === "overview" ? " active" : ""), label);
+    const b = el("button", "tab" + (id === "overview" ? " active" : ""));
+    const ic = globalThis.Kit && Kit.icon ? Kit.icon("tab-" + id) : null;
+    if (ic) { ic.setAttribute("width", "16"); ic.setAttribute("height", "16"); ic.classList.add("tab-ic"); b.append(ic); }
+    b.append(el("span", "tab-label", label));
     b.type = "button";
     b.dataset.tab = id;
     b.onclick = () => showPane(id, b);
