@@ -31,17 +31,16 @@ type graphFolder struct {
 // above the project root is reachable.
 func (rt *Runtime) handleGraphFolders(w http.ResponseWriter, r *http.Request) {
 	root := rt.workDir()
-	built := map[string]string{}
-	ents, _ := os.ReadDir(rt.graphsDir())
-	for _, e := range ents {
-		if slug, ok := strings.CutSuffix(e.Name(), ".json"); ok {
-			var g struct{ Scope string }
-			if json.Unmarshal([]byte(readCapped(filepath.Join(rt.graphsDir(), e.Name()), 32<<20)), &g) == nil {
-				built[strings.TrimPrefix(g.Scope, ".")] = slug
-			}
+	built := map[string]string{} // folder, from the working folder -> its graph
+	for _, s := range rt.graphScopes() {
+		if s.abs == "" {
+			continue
+		}
+		if rel, err := filepath.Rel(root, s.abs); err == nil && !strings.HasPrefix(rel, "..") {
+			built[strings.TrimPrefix(filepath.ToSlash(rel), ".")] = s.Slug
 		}
 	}
-	skip := func(name string) bool { return strings.HasPrefix(name, ".") || graphSkip[name] }
+	skip := func(p string) bool { return skipGraphDir(p) }
 	reply := func(v any) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(v)
@@ -52,7 +51,7 @@ func (rt *Runtime) handleGraphFolders(w http.ResponseWriter, r *http.Request) {
 			if err != nil || !d.IsDir() || p == root {
 				return nil
 			}
-			if skip(d.Name()) {
+			if skip(p) {
 				return filepath.SkipDir
 			}
 			rel, _ := filepath.Rel(root, p)
@@ -84,7 +83,7 @@ func (rt *Runtime) handleGraphFolders(w http.ResponseWriter, r *http.Request) {
 	}
 	children := []graphFolder{}
 	for _, e := range list {
-		if e.IsDir() && !skip(e.Name()) {
+		if e.IsDir() && !skip(filepath.Join(root, filepath.FromSlash(dir), e.Name())) {
 			rel := strings.TrimPrefix(dir+"/"+e.Name(), "/")
 			children = append(children, graphFolder{rel, e.Name(), built[rel]})
 		}
@@ -99,30 +98,81 @@ func (rt *Runtime) handleGraphFolders(w http.ResponseWriter, r *http.Request) {
 // graphScope is one built graph, with how it meets the others.
 type graphScope struct {
 	Slug    string      `json:"slug"`
-	Scope   string      `json:"scope"`
+	Scope   string      `json:"scope"`  // the folder, from the project (or from home when outside it)
+	Folder  string      `json:"folder"` // the folder, from home; "" when it cannot be told
+	Topic   string      `json:"topic,omitempty"`
 	Model   string      `json:"model"`
 	BuiltAt string      `json:"built_at"`
 	Files   int         `json:"files"`
 	Groups  []string    `json:"groups"`
 	Links   []graphLink `json:"links"`
-	outside []string    // files it imports from outside its folder
+	abs     string      // the folder, absolute
+	root    string      // the folder its paths are relative to
+	domain  string      // its knowledge domain, when it is a topic's
+	outside []string    // files it imports from outside its folder, absolute
+	names   map[string]bool
 }
 
-// graphLink joins two graphs of the same project: one holds the other's
-// folder, or its files import the other's.
+// graphLink joins two graphs: one holds the other's folder, its files import
+// the other's, or both are topics of one knowledge domain (related).
 type graphLink struct {
 	To      string `json:"to"`                // the other graph's slug
-	Kind    string `json:"kind"`              // contains, within, imports, imported-by
+	Kind    string `json:"kind"`              // contains, within, imports, imported-by, related
 	Imports int    `json:"imports,omitempty"` // how many imports cross
+	Shared  int    `json:"shared,omitempty"`  // names both declare
+	Why     string `json:"why,omitempty"`
 }
 
 func inScope(file, scope string) bool {
 	return scope == "." || scope == "" || file == scope || strings.HasPrefix(file, scope+"/")
 }
 
+func under(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
+}
+
+// graphRoot finds, for a graph saved before graphs recorded their folder,
+// the folder its paths are relative to: the project, the working folder, or
+// a knowledge topic (or its build/), whichever holds its files.
+func (rt *Runtime) graphRoot(scope string, files []string) string {
+	cands := []string{rt.root, rt.workDir()}
+	if kr, err := knowledgeRoot(); err == nil {
+		if r, err := filepath.EvalSymlinks(kr); err == nil {
+			kr = r
+		}
+		m, _ := filepath.Glob(filepath.Join(kr, "*", "topics", "*"))
+		for _, t := range m {
+			cands = append(cands, t, filepath.Join(t, "build"))
+		}
+	}
+	if len(files) > 20 {
+		files = files[:20]
+	}
+	for _, c := range cands {
+		if c == "" || len(files) == 0 {
+			continue
+		}
+		ok := true
+		for _, f := range files {
+			if !fileExists(filepath.Join(c, filepath.FromSlash(f))) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return c
+		}
+	}
+	return ""
+}
+
 // graphScopes reads every graph built for this project and links them.
 func (rt *Runtime) graphScopes() []graphScope {
 	var list []graphScope
+	kr, _ := knowledgeRoot()
+	if r, err := filepath.EvalSymlinks(kr); err == nil {
+		kr = r // the working folder, and so a graph's folder, is resolved
+	}
 	ents, _ := os.ReadDir(rt.graphsDir())
 	for _, e := range ents {
 		slug, ok := strings.CutSuffix(e.Name(), ".json")
@@ -130,19 +180,51 @@ func (rt *Runtime) graphScopes() []graphScope {
 			continue
 		}
 		var g struct {
-			Scope, Model string
-			BuiltAt      string `json:"built_at"`
-			Nodes        []struct{ Kind string }
-			Communities  []struct{ Name string }
-			External     []struct{ Target string } `json:"external"`
+			Scope, Model, Folder, Root string
+			BuiltAt                    string `json:"built_at"`
+			Nodes                      []struct {
+				Kind, Label string
+				File        string `json:"source_file"`
+			}
+			Communities []struct{ Name string }
+			External    []struct{ Target string } `json:"external"`
 		}
 		if json.Unmarshal([]byte(readCapped(filepath.Join(rt.graphsDir(), e.Name()), 32<<20)), &g) != nil || g.Scope == "" {
 			continue
 		}
-		s := graphScope{Slug: slug, Scope: g.Scope, Model: g.Model, BuiltAt: g.BuiltAt, Groups: []string{}, Links: []graphLink{}}
+		s := graphScope{Slug: slug, Model: g.Model, BuiltAt: g.BuiltAt, Groups: []string{}, Links: []graphLink{}, names: map[string]bool{}}
+		var files []string
 		for _, n := range g.Nodes {
-			if n.Kind == "file" {
+			switch n.Kind {
+			case "file":
 				s.Files++
+				files = append(files, n.File)
+			case "symbol":
+				if len(n.Label) >= 4 {
+					s.names[n.Label] = true
+				}
+			}
+		}
+		s.root, s.abs = g.Root, g.Folder
+		if s.abs == "" { // built before graphs recorded their folder
+			if s.root = rt.graphRoot(g.Scope, files); s.root != "" {
+				s.abs = filepath.Join(s.root, filepath.FromSlash(strings.TrimPrefix(g.Scope, ".")))
+			}
+		}
+		s.Scope = g.Scope
+		if s.abs != "" {
+			s.Folder = homeRel(s.abs)
+			if rel, err := filepath.Rel(rt.root, s.abs); err == nil && !strings.HasPrefix(rel, "..") {
+				s.Scope = filepath.ToSlash(rel)
+			} else {
+				s.Scope = s.Folder
+			}
+			if kr != "" {
+				if rel, err := filepath.Rel(kr, s.abs); err == nil && !strings.HasPrefix(rel, "..") {
+					if p := strings.Split(filepath.ToSlash(rel), "/"); len(p) >= 3 && p[1] == "topics" {
+						s.domain, s.Topic = p[0], p[0]+" / "+p[2]
+					}
+				}
 			}
 		}
 		for i, c := range g.Communities {
@@ -150,26 +232,36 @@ func (rt *Runtime) graphScopes() []graphScope {
 				s.Groups = append(s.Groups, c.Name)
 			}
 		}
-		for _, x := range g.External {
-			s.outside = append(s.outside, x.Target)
+		if s.root != "" {
+			for _, x := range g.External {
+				s.outside = append(s.outside, filepath.Join(s.root, filepath.FromSlash(x.Target)))
+			}
 		}
 		list = append(list, s)
 	}
 	for i := range list {
 		for j := range list {
 			a, b := &list[i], &list[j]
-			if i == j {
+			if i == j || a.abs == "" || b.abs == "" {
 				continue
 			}
 			switch {
-			case a.Scope != b.Scope && inScope(b.Scope, a.Scope):
+			case a.abs != b.abs && under(b.abs, a.abs):
 				a.Links = append(a.Links, graphLink{To: b.Slug, Kind: "contains"})
-			case a.Scope != b.Scope && inScope(a.Scope, b.Scope):
+			case a.abs != b.abs && under(a.abs, b.abs):
 				a.Links = append(a.Links, graphLink{To: b.Slug, Kind: "within"})
+			case a.domain != "" && a.domain == b.domain && a.Topic != b.Topic:
+				shared := 0
+				for n := range a.names {
+					if b.names[n] {
+						shared++
+					}
+				}
+				a.Links = append(a.Links, graphLink{To: b.Slug, Kind: "related", Shared: shared, Why: "topics of " + a.domain})
 			}
 			n := 0
 			for _, f := range a.outside {
-				if inScope(f, b.Scope) {
+				if under(f, b.abs) {
 					n++
 				}
 			}
@@ -239,10 +331,19 @@ func (rt *Runtime) handleCraftContext(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no such graph in this project: build it in the Graph tab", http.StatusNotFound)
 			return
 		default:
-			var g struct{ Scope string }
+			var g struct{ Scope, Root string }
 			gp := filepath.Join(rt.graphsDir(), req.Graph+".json")
 			json.Unmarshal([]byte(readCapped(gp, 32<<20)), &g)
-			b, _ := json.MarshalIndent(topicContext{Graph: gp, Project: rt.workDir(), Scope: g.Scope}, "", "  ")
+			proj := g.Root // the folder the graph's paths are relative to
+			for _, x := range rt.graphScopes() {
+				if proj == "" && x.Slug == req.Graph {
+					proj = x.root
+				}
+			}
+			if proj == "" {
+				proj = rt.workDir()
+			}
+			b, _ := json.MarshalIndent(topicContext{Graph: gp, Project: proj, Scope: g.Scope}, "", "  ")
 			if err := os.WriteFile(p, b, 0o644); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
