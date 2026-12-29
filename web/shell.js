@@ -1512,8 +1512,10 @@ async function renderGraph() {
   bhead.append(el("span", "gen-title", "Build a graph of one folder"), el("span", "hint", "Files, what each declares and what imports what are read on this machine; one call to a local or free model names the groups. Only names go to the model, never code."));
   const folder = el("input", "", ""); // holds the picked folder; the picker shows it
   folder.type = "hidden";
-  folder.value = localStorage.getItem("graph-dir") || "";
-  const picker = folderPicker(folder, () => { localStorage.setItem("graph-dir", folder.value); });
+  // the folder is relative to the working folder, so it is kept per working folder
+  const dirKey = "graph-dir:" + (state.workdir || "");
+  folder.value = localStorage.getItem(dirKey) || "";
+  const picker = folderPicker(folder, () => { localStorage.setItem(dirKey, folder.value); });
   const modelSel = el("select", "", "");
   modelSel.setAttribute("aria-label", "Model that names the groups");
   const buildBtn = Kit.decorate(el("button", "btn", ""), "generate", undefined, "Build graph");
@@ -1706,16 +1708,18 @@ async function renderGraph() {
     gallery.hidden = !list.length && !d.graphify;
     if (gallery.hidden) return;
     const bySlug = new Map(list.map((x) => [x.slug, x]));
-    const label = (x) => (x.scope === "." ? "Whole project" : x.scope + "/");
+    const label = (x) => (x.topic ? x.topic + (x.folder.endsWith("/build") ? " · build" : "") : x.scope === "." ? "Whole project" : x.scope + "/");
     const head = el("summary", "gen-head");
-    head.append(el("span", "gen-title", "Graphs of this project (" + (list.length + (d.graphify ? 1 : 0)) + ")"), el("span", "hint", list.length + (list.length === 1 ? " graph" : " graphs") + ". Graphs of the same project are linked when one holds another's folder or their files import each other."));
+    head.append(el("span", "gen-title", "Graphs built so far (" + (list.length + (d.graphify ? 1 : 0)) + ")"), el("span", "hint", "Every graph is kept, one per folder, whatever the working folder was. Linked when one holds another's folder, their files import each other, or they are topics of one knowledge domain."));
     const cards = el("div", "graph-cards");
-    const KIND = { contains: "holds", within: "inside", imports: "imports", "imported-by": "used by" };
+    const KIND = { contains: "holds", within: "inside", imports: "imports", "imported-by": "used by", related: "related" };
     for (const x of list) {
       const card = el("article", "graph-card" + (x.slug === d.selected ? " is-current" : ""));
       const open = el("button", "graph-card-open", "");
       open.type = "button";
-      open.append(el("span", "graph-card-title", label(x)), el("span", "hint", x.files + " files · " + (x.model ? "named by " + x.model.split("/").pop() : "folder names") + (x.built_at ? " · " + new Date(x.built_at).toLocaleDateString() : "")));
+      open.append(el("span", "graph-card-title", label(x)), el("span", "hint", x.files + " files · " + (x.model ? "named by " + x.model.split("/").pop() : "folder names") + (x.built_at ? " · " + new Date(x.built_at).toLocaleDateString() : "")),
+        el("span", "graph-card-folder", x.folder || "folder unknown: build it again to link it"));
+      open.title = x.folder || "";
       if (x.slug === d.selected) open.setAttribute("aria-current", "true");
       open.onclick = () => show(x.slug);
       card.append(open);
@@ -1725,9 +1729,10 @@ async function renderGraph() {
         for (const l of x.links) {
           const other = bySlug.get(l.to);
           if (!other) continue;
-          const c = el("button", "graph-link graph-link-" + l.kind, KIND[l.kind] + " " + label(other) + (l.imports ? " · " + l.imports : ""));
+          const c = el("button", "graph-link graph-link-" + l.kind, KIND[l.kind] + " " + label(other) + (l.imports ? " · " + l.imports : "") + (l.shared ? " · " + l.shared + " names" : ""));
           c.type = "button";
-          c.title = l.kind === "imports" ? label(x) + " imports " + l.imports + " file(s) of " + label(other) : l.kind === "imported-by" ? label(other) + " imports " + l.imports + " file(s) of " + label(x) : label(x) + (l.kind === "contains" ? " holds " : " is inside ") + label(other);
+          c.title = l.kind === "imports" ? label(x) + " imports " + l.imports + " file(s) of " + label(other) : l.kind === "imported-by" ? label(other) + " imports " + l.imports + " file(s) of " + label(x)
+            : l.kind === "related" ? "Both are " + l.why + (l.shared ? "; they declare " + l.shared + " of the same names" : "") : label(x) + (l.kind === "contains" ? " holds " : " is inside ") + label(other);
           c.onclick = () => show(l.to);
           chips.append(c);
         }
@@ -1765,7 +1770,7 @@ async function renderGraph() {
 
   buildBtn.onclick = async () => {
     const [provider, model] = (modelSel.value || "|").split("|");
-    localStorage.setItem("graph-dir", folder.value.trim());
+    localStorage.setItem(dirKey, folder.value.trim());
     localStorage.setItem("graph-model", modelSel.value);
     buildBtn.disabled = true;
     bstatus.className = "test-out";

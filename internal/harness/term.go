@@ -138,7 +138,7 @@ func (rt *Runtime) handleTerm(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Kind, Session, ID, Data string
-		Cols, Rows               int
+		Cols, Rows              int
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req) != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
@@ -269,4 +269,3 @@ func (rt *Runtime) termStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
-

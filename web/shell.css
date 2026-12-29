@@ -1571,6 +1571,8 @@ button.btn.secondary.danger { color: var(--err); border-color: var(--err); }
 .graph-card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .graph-card-title { font-weight: 600; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; }
 .graph-card.is-current .graph-card-title { color: var(--accent); }
+.graph-card-folder { font: 11px "Geist Mono", ui-monospace, Menlo, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-link-related { border-style: dashed; }
 .graph-card-groups { margin: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph-links { display: flex; flex-wrap: wrap; gap: 4px; }
 .graph-link { all: unset; cursor: pointer; padding: 3px 8px; min-height: 22px; line-height: 22px; border-radius: 999px; border: 1px solid var(--border); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }

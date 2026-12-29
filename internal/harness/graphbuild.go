@@ -40,6 +40,21 @@ var graphExt = map[string]string{
 var graphSkip = map[string]bool{"node_modules": true, "vendor": true, "dist": true, "build": true, "out": true,
 	"graphify-out": true, "target": true, "__pycache__": true, "venv": true, ".venv": true}
 
+// skipGraphDir says whether a folder holds no source of its own: hidden,
+// dependencies or build output. build/ inside a knowledge topic
+// (topics/<t>/build) is the exception: Learn's Build stage writes the topic's
+// code there.
+func skipGraphDir(p string) bool {
+	name := filepath.Base(p)
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+	if name == "build" && filepath.Base(filepath.Dir(filepath.Dir(p))) == "topics" {
+		return false
+	}
+	return graphSkip[name]
+}
+
 var symbolRE = map[string][]*regexp.Regexp{
 	"go":    {regexp.MustCompile(`^func (?:\([^)]*\) )?([A-Za-z_]\w*)`), regexp.MustCompile(`^type ([A-Za-z_]\w*)`)},
 	"js":    {regexp.MustCompile(`^(?:export )?(?:default )?(?:async )?function\*? ?([A-Za-z_$][\w$]*)`), regexp.MustCompile(`^(?:export )?(?:default )?(?:abstract )?class ([A-Za-z_$][\w$]*)`), regexp.MustCompile(`^export (?:const|let|var|interface|type|enum) ([A-Za-z_$][\w$]*)`)},
@@ -81,7 +96,7 @@ func scanGraph(root, dir string) ([]graphFileInfo, error) {
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if p != base && (strings.HasPrefix(name, ".") || graphSkip[name]) {
+			if p != base && skipGraphDir(p) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -160,7 +175,7 @@ func projectSources(root string) []string {
 			return nil
 		}
 		if d.IsDir() {
-			if p != root && (strings.HasPrefix(d.Name(), ".") || graphSkip[d.Name()]) {
+			if p != root && skipGraphDir(p) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -380,6 +395,21 @@ func graphSlug(dir string) string {
 	return strings.Trim(regexp.MustCompile(`[^A-Za-z0-9]+`).ReplaceAllString(dir, "-"), "-")
 }
 
+// folderSlug names a folder's graph: by its path in the project (project,
+// internal-hub) when it is inside it, else by its path from home
+// (knowledge-machine-learning-topics-gradient-descent), so two folders never
+// share a graph file.
+func (rt *Runtime) folderSlug(folder string) string {
+	if rel, err := filepath.Rel(rt.root, folder); err == nil && rt.root != "" && !strings.HasPrefix(rel, "..") {
+		return graphSlug(filepath.ToSlash(rel))
+	}
+	s := graphSlug(strings.TrimPrefix(homeRel(folder), "~/"))
+	if len(s) > 100 {
+		s = s[len(s)-100:]
+	}
+	return strings.Trim(s, "-")
+}
+
 func (rt *Runtime) graphsDir() string { return filepath.Join(rt.home, "graphs") }
 
 // graphFile is the graph the Graph tab and the graph tools read: the folder
@@ -416,13 +446,14 @@ func (rt *Runtime) handleGraphBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	root := rt.workDir()
 	if fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir))); err != nil || !fi.IsDir() {
-		http.Error(w, "no folder "+dir+" in the project", http.StatusBadRequest)
+		http.Error(w, "no folder "+dir+" in the working folder "+homeRel(root)+": pick one again", http.StatusBadRequest)
 		return
 	}
+	folder := filepath.Join(root, filepath.FromSlash(dir))
 	t0 := time.Now()
 	files, _ := scanGraph(root, dir)
 	if len(files) == 0 {
-		http.Error(w, "no source files in "+orDefault(dir, "the project"), http.StatusBadRequest)
+		http.Error(w, "no source files in "+homeRel(folder)+" (hidden, dependency and output folders are skipped; a topic's build/ is read)", http.StatusBadRequest)
 		return
 	}
 	links, external := graphLinks(root, files, projectSources(root))
@@ -482,11 +513,14 @@ func (rt *Runtime) handleGraphBuild(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	g := map[string]any{
-		"scope": scope, "built_at": time.Now().UTC().Format(time.RFC3339), "model": model, "naming": naming,
+		// folder is the graphed folder and root the working folder its paths
+		// are relative to: graphs of different working folders never mix
+		"scope": scope, "folder": folder, "root": root,
+		"built_at": time.Now().UTC().Format(time.RFC3339), "model": model, "naming": naming,
 		"built_at_commit": "", "nodes": nodes, "links": edges, "communities": groups, "external": outside,
 	}
 	b, _ := json.Marshal(g)
-	slug := graphSlug(dir)
+	slug := rt.folderSlug(folder)
 	if err := os.MkdirAll(rt.graphsDir(), 0o755); err == nil {
 		err = os.WriteFile(filepath.Join(rt.graphsDir(), slug+".json"), b, 0o644)
 		if err == nil {
