@@ -1086,96 +1086,176 @@
     draw();
   }
 
-  // Publish: four steps from the domain folder to /<domain>/ on your site,
-  // drawn as one small flow, each step with its one command.
+  // Publish: three steps put a domain at /<domain>/ on your main site.
+  // 1. the main site's repo, checked with this machine's git credentials;
+  // 2. where the domain's own pages are served (its Vercel address);
+  // 3. the site's vercel.json gets the domain's redirect and two rewrites,
+  //    committed and pushed, once per domain. Below, every domain's status:
+  //    mapped, pushed, and the reader current, each with its one action.
   function publishBody(d) {
     const dn = d ? d.domain : "<domain>";
-    const key = "vercel-host:" + dn;
-    const cd = "cd " + (d ? d.path : "~/knowledge/" + dn) + "\n";
-    const topicId = currentTopic() ? currentTopic().id : dn;
-    const hostIn = n("input", "hif-input");
-    hostIn.placeholder = dn + ".vercel.app";
-    hostIn.value = localStorage.getItem(key) || "";
-    hostIn.setAttribute("aria-label", "Vercel address of the " + dn + " project");
-    const host = () => (hostIn.value.trim() || hostIn.placeholder).replace(/^https?:\/\//, "").replace(/\/+$/, "");
-    const hasHost = () => !!hostIn.value.trim();
-    const mapping = () => [
-      '{ "source": "/' + dn + '", "destination": "/' + dn + '/", "permanent": false }',
-      '{ "source": "/' + dn + '/", "destination": "https://' + host() + '/" }',
-      '{ "source": "/' + dn + '/:path*", "destination": "https://' + host() + '/:path*" }',
-    ].join("\n");
-
-    const steps = [
-      { title: "Private repo", where: "GitHub", done: !!(d && d.remote),
-        text: d && d.remote ? "The folder is a private repository: " + d.remote + "." : "Make the folder a private repository. It holds everything: notes, sources, explainers and builds.",
-        cmd: d && d.git ? (d.remote ? "" : cd + "gh repo create " + dn + " --private --source . --push") : cd + "git init -b main && git add -A && git commit -m \"start\"\ngh repo create " + dn + " --private --source . --push" },
-      { title: "Push", where: "git", done: false,
-        text: "Commit the topic and push. Only the explainer pages and the reader are public; notes, sources and builds stay in the private repo.",
-        cmd: cd + "git add -A && git commit -m \"" + topicId + ": explainer\" && git push" },
-      { title: "Host", where: "Vercel", done: hasHost(),
-        text: hasHost() ? "Vercel builds the repo on every push to main." : "On vercel.com: Add New, Project, import the " + dn + " repository, Deploy. Its vercel.json runs publish.sh. Paste the address it shows:",
-        input: true },
-      { title: "Your site", where: "/" + dn + "/", done: false,
-        text: "In the vercel.json of your main site, add the first line to redirects and the other two to rewrites, then push it. Do this once per domain.",
-        cmd: () => mapping() },
-    ];
+    const hostKey = (x) => "vercel-host:" + x; // autopilot reads the same key
+    const cleanHost = (v) => v.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const api = (path, body) => fetchJSON(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
     const box = n("div", "pub");
-    const flow = n("ol", "pub-flow");
-    flow.setAttribute("aria-label", "Publishing steps");
-    const detail = n("div", "pub-steps");
-    // Built once; draw() only updates marks, texts and the mapping, so the
-    // address box keeps its focus while you type.
-    const parts = steps.map((x, i) => {
+    const step = (num, title, hint) => {
       const sec = n("section", "pub-step");
-      const h = n("h4", "");
-      const p = n("p", "hint", "");
-      sec.append(h, p);
-      if (x.input) sec.append(hostIn);
-      let cmd = null;
-      if (typeof x.cmd === "string" && x.cmd) sec.append(promptBox(x.cmd, true));
-      if (typeof x.cmd === "function") { cmd = n("div"); sec.append(cmd); }
-      detail.append(sec);
-      return { sec, h, p, cmd };
-    });
-    const draw = () => {
-      localStorage.setItem(key, hostIn.value);
-      steps[2].done = hasHost();
-      steps[2].text = hasHost() ? "Vercel builds the repo on every push to main, at " + host() + "." : "On vercel.com: Add New, Project, import the " + dn + " repository, Deploy. Its vercel.json runs publish.sh. Paste the address it shows:";
-      const next = steps.findIndex((x) => !x.done);
-      flow.replaceChildren(...steps.map((x, i) => {
-        const li = n("li", "pub-node" + (x.done ? " done" : i === next ? " next" : ""));
-        li.append(n("span", "pub-dot", x.done ? "✓" : String(i + 1)), n("b", "", x.title), n("small", "", x.where));
-        return li;
-      }));
-      steps.forEach((x, i) => {
-        const el = parts[i];
-        el.sec.className = "pub-step" + (x.done ? " done" : "");
-        el.h.textContent = (i + 1) + ". " + x.title + (x.done ? " ✓" : "");
-        el.p.textContent = x.text;
-        if (el.cmd) el.cmd.replaceChildren(promptBox(x.cmd(), true));
-      });
+      const head = n("div", "pub-step-head");
+      const dot = n("span", "pub-dot", String(num));
+      head.append(dot, n("h4", "", title));
+      sec.append(head, n("p", "hint", hint));
+      sec.mark = (done) => { sec.classList.toggle("done", !!done); dot.textContent = done ? "✓" : String(num); };
+      return sec;
     };
-    hostIn.oninput = draw;
-    draw();
+    const line = (cls) => { const p = n("p", "pub-msg " + (cls || "")); p.setAttribute("role", "status"); return p; };
 
-    // The reader: the same layout in every domain.
-    const kitMsg = msg("");
-    const kitBtn = Kit.decorate(n("button", "btn secondary"), "rescan", undefined, d && d.reader ? "Update the reader" : "Install the reader");
-    kitBtn.type = "button";
-    kitBtn.disabled = !d;
-    kitBtn.onclick = async () => {
-      kitBtn.disabled = true;
+    // ---- 1. the main site's repository ----
+    const s1 = step(1, "Your main site's repository", "Paste its address. Test connection checks that the git login or SSH key on this machine can read it; nothing is asked for or stored but the address.");
+    const repoIn = n("input", "hif-input");
+    repoIn.placeholder = "git@github.com:you/your-site.git or https://github.com/you/your-site";
+    repoIn.setAttribute("aria-label", "Main site repository address");
+    repoIn.autocomplete = "off";
+    repoIn.spellcheck = false;
+    const testBtn = Kit.button("check", "main site repository", () => test(), "Test connection");
+    const r1 = n("div", "pub-row");
+    r1.append(repoIn, testBtn);
+    const m1 = line();
+    s1.append(r1, m1);
+    let site = {};
+    async function test() {
+      testBtn.disabled = true;
+      m1.className = "pub-msg";
+      m1.textContent = "Connecting…";
       try {
-        const r = await fetchJSON("/api/craft/kit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain: dn }) });
-        kitMsg.textContent = "✓ Wrote " + r.files.join(", ") + ". Commit and push to publish it.";
-      } catch (e) { kitMsg.textContent = "✗ " + e.message; }
-      kitBtn.disabled = false;
+        const r = await api("/api/craft/site", { repo: repoIn.value.trim() });
+        if (!r.ok) throw new Error(r.error);
+        site = { repo: repoIn.value.trim(), branch: r.branch };
+        m1.className = "pub-msg ok";
+        m1.textContent = "✓ Connected over " + r.via + " · branch " + r.branch;
+        s1.mark(true);
+        refresh();
+      } catch (e) { m1.className = "pub-msg err"; m1.textContent = "✗ " + e.message; s1.mark(false); }
+      testBtn.disabled = false;
+    }
+
+    // ---- 2. where this domain is served ----
+    const s2 = step(2, "Where /" + dn + "/ is served from", "The address of the domain's own Vercel project (on vercel.com: Add New, Project, import the " + dn + " repository, Deploy). Your site sends /" + dn + "/ there.");
+    const hostIn = n("input", "hif-input");
+    hostIn.placeholder = dn + "-notes.vercel.app";
+    hostIn.value = d ? localStorage.getItem(hostKey(dn)) || "" : "";
+    hostIn.setAttribute("aria-label", "Address the " + dn + " pages are served from");
+    hostIn.disabled = !d;
+    hostIn.spellcheck = false;
+    s2.append(hostIn);
+    const okHost = () => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(cleanHost(hostIn.value));
+    hostIn.oninput = () => { if (d) localStorage.setItem(hostKey(dn), cleanHost(hostIn.value)); s2.mark(okHost()); preview.hidden = true; };
+
+    // ---- 3. map the domain on the site ----
+    const s3 = step(3, "Map /" + dn + "/ on your site", "Pulls your site, adds the first line to redirects and the other two to rewrites in its vercel.json (first, so a catch-all cannot hide them), then commits and pushes. Once per domain.");
+    const showBtn = Kit.button("check", "the change", () => map(false), "Preview the change");
+    const r3 = n("div", "pub-row");
+    r3.append(showBtn);
+    const preview = n("div", "pub-preview");
+    preview.hidden = true;
+    const m3 = line();
+    s3.append(r3, preview, m3);
+    async function map(apply, btn) {
+      const b = btn || showBtn;
+      b.disabled = true;
+      m3.className = "pub-msg";
+      m3.textContent = apply ? "Pulling, editing vercel.json and pushing…" : "Pulling your site…";
+      try {
+        const r = await api("/api/craft/site/map", { domain: dn, host: cleanHost(hostIn.value), apply });
+        if (!r.changed) {
+          preview.hidden = true;
+          m3.className = "pub-msg ok";
+          m3.textContent = "✓ /" + dn + "/ is mapped to " + cleanHost(hostIn.value) + " on " + r.branch + ". Nothing to push.";
+          s3.mark(true);
+        } else if (!apply) {
+          const fmt = (x) => JSON.stringify(x).replace(/,"/g, ', "').replace(/":/g, '": ');
+          const diff = n("pre", "pub-diff");
+          diff.textContent = (r.mapped_to ? "// replaces the entries that point at " + r.mapped_to + "\n" : "") + "redirects (first):\n+ " + fmt(r.redirect) + "\nrewrites (first):\n+ " + r.rewrites.map(fmt).join("\n+ ");
+          const push = Kit.button("launch", "vercel.json", (e) => map(true, e.currentTarget), "Commit and push to " + r.branch);
+          push.classList.remove("secondary");
+          preview.replaceChildren(n("p", "hint", (r.exists ? "vercel.json" : "A new vercel.json") + " in your site gets:"), diff, push);
+          preview.hidden = false;
+          m3.textContent = "";
+        } else {
+          preview.hidden = true;
+          m3.className = "pub-msg ok";
+          m3.textContent = "✓ Pushed " + r.commit + " to " + r.branch + ": Vercel redeploys your site, then /" + dn + "/ opens the domain.";
+          s3.mark(true);
+          refresh();
+        }
+      } catch (e) { m3.className = "pub-msg err"; m3.textContent = "✗ " + e.message; }
+      b.disabled = false;
+    }
+    const can3 = () => { showBtn.disabled = !(d && site.repo && okHost()); };
+    hostIn.addEventListener("input", can3);
+
+    // ---- status: every domain, mapped, pushed, reader current ----
+    const st = n("section", "pub-status");
+    const stHead = n("div", "pub-step-head");
+    stHead.append(n("h4", "", "Status by domain"), Kit.button("rescan", "status", () => refresh(), "Check again"));
+    const table = n("table", "pub-table");
+    st.append(stHead, n("p", "hint", "A domain is live when it is mapped on your site, nothing is left to push in its own repo, and it has the current reader."), table);
+    const cell = (ok, text, action) => {
+      const td = n("td", "");
+      const tag = n("span", "pub-tag " + (ok === true ? "ok" : ok === false ? "todo" : "na"), text);
+      td.append(tag);
+      if (action) td.append(action);
+      return td;
     };
-    const kit = n("div", "pub-kit");
-    kit.append(n("h4", "", "The reader"),
-      n("p", "hint", "Every domain is read through the same page: its contents in a collapsible left sidebar, the explainer in the middle, and a tutor chat on the right that knows the page being read. The contents come from this domain; the chat code is the same everywhere and shares its settings with the other books on your site."),
-      kitBtn, kitMsg);
-    box.append(n("p", "hint", "Publishing puts the domain at /" + dn + "/ on your main site: a private repo on GitHub, pushed, hosted by Vercel, and mapped to a path on your site."), flow, detail, kit);
+    async function refresh() {
+      can3();
+      const domains = (S.craft && S.craft.domains) || [];
+      const head = n("tr");
+      ["Domain", "On your site", "Domain repo", "Reader"].forEach((h) => head.append(n("th", "", h)));
+      table.replaceChildren(head);
+      for (const x of domains) {
+        const tr = n("tr");
+        tr.append(n("td", "pub-dom", x.domain), n("td", "hint", "Checking…"));
+        table.append(tr);
+        const host = localStorage.getItem(hostKey(x.domain)) || "";
+        fetchJSON("/api/craft/site/status?" + new URLSearchParams({ domain: x.domain, host })).then((r) => {
+          const sitec = !r.site.configured ? cell(null, "connect step 1") : !host ? cell(null, "no address yet") : r.site.error ? cell(false, "can't read the site") :
+            r.site.mapped ? cell(true, "mapped") : cell(false, r.site.mapped_to ? "points at " + r.site.mapped_to : "not mapped");
+          const g = r.domain;
+          const pushBtn = Kit.button("launch", x.domain + " repository", async (e) => {
+            e.currentTarget.disabled = true;
+            try { await api("/api/craft/site/push", { domain: x.domain }); Kit.toast("Pushed " + x.domain); } catch (err) { Kit.toast("Could not push " + x.domain + ": " + err.message, true); }
+            refresh();
+          }, "Push");
+          const repoc = !g.repo || !g.remote ? cell(null, "not on GitHub yet") :
+            g.changes === 0 && g.ahead === 0 ? cell(true, "pushed") :
+            cell(false, g.ahead < 0 ? "never pushed" : [g.changes ? g.changes + " changed" : "", g.ahead ? g.ahead + " to push" : ""].filter(Boolean).join(", "), pushBtn);
+          const kitBtn = Kit.button("rescan", x.domain + " reader", async (e) => {
+            e.currentTarget.disabled = true;
+            try { await api("/api/craft/kit", { domain: x.domain }); Kit.toast("Reader updated in " + x.domain + ": push it to publish"); } catch (err) { Kit.toast(err.message, true); }
+            refresh();
+          }, r.reader.installed ? "Update" : "Install");
+          const readc = r.reader.current ? cell(true, "current") : cell(false, r.reader.installed ? "older" : "missing", kitBtn);
+          tr.replaceChildren(n("td", "pub-dom", x.domain), sitec, repoc, readc);
+          if (x.domain === dn) {
+            s3.mark(r.site.mapped);
+            if (!g.remote) s3.querySelector(".hint").textContent = "The domain folder is not on GitHub yet. In a terminal: cd " + (d ? d.path : "") + " && gh repo create " + dn + " --private --source . --push. Then map it here.";
+          }
+        }).catch((e) => tr.replaceChildren(n("td", "pub-dom", x.domain), n("td", "hint", e.message)));
+      }
+      if (!domains.length) table.append(n("tr", "", "")), table.lastChild.append(n("td", "hint", "No domain yet."));
+    }
+
+    box.append(s1, s2, s3, st);
+    api("/api/craft/site").then((c) => {
+      if (c.repo) {
+        repoIn.value = c.repo;
+        site = c;
+        s1.mark(true);
+        m1.textContent = "Saved: branch " + c.branch + ". Test connection again any time.";
+      }
+      s2.mark(okHost());
+      refresh();
+    }).catch(() => refresh());
     return box;
   }
 

@@ -415,6 +415,8 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/craft/gate", rt.handleCraftEdit)
 	mux.HandleFunc("/api/craft/explain", rt.lasting("explain", rt.handleCraftExplain))
 	mux.HandleFunc("/api/craft/kit", rt.handleCraftKit)
+	mux.HandleFunc("/api/craft/site", rt.handleSite)
+	mux.HandleFunc("/api/craft/site/", rt.handleSite)
 	mux.HandleFunc("/api/craft/page", rt.handleCraftPage)
 	mux.HandleFunc("/api/workdir", rt.handleWorkdir)
 	mux.HandleFunc("/api/qe", rt.handleQE)
