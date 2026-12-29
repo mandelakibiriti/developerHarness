@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -60,7 +61,6 @@ func New(dsn, token string) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{db: d}
-	app := newAppAPI(d, token)
 	mux := http.NewServeMux()
 	api, h := storev1connect.NewStandardsServiceHandler(s, connect.WithReadMaxBytes(maxBody))
 	mux.Handle(api, h)
@@ -80,67 +80,38 @@ func New(dsn, token string) (*Server, error) {
 	asset("/markdown.js", "text/javascript", func() ([]byte, error) { return web.FS.ReadFile("markdown.js") })
 	asset("/view.js", "text/javascript", func() ([]byte, error) { return viewFS.ReadFile("view/view.js") })
 	asset("/view.css", "text/css", func() ([]byte, error) { return viewFS.ReadFile("view/view.css") })
-	asset("/admin", "text/html; charset=utf-8", func() ([]byte, error) { return viewFS.ReadFile("view/admin.html") })
-	asset("/admin.js", "text/javascript", func() ([]byte, error) { return viewFS.ReadFile("view/admin.js") })
 	mux.HandleFunc("PUT /api/backups/{project}", s.putBackup)
 	mux.HandleFunc("GET /api/backups/{project}", s.listBackups)
 	mux.HandleFunc("GET /api/backups/{project}/{id}", s.getBackup)
-	mux.HandleFunc("GET /api/admin/users", jsonAPI(app.adminUsers))
-	mux.HandleFunc("POST /api/admin/invite", jsonAPI(app.adminInvite))
-	mux.HandleFunc("POST /api/admin/user", jsonAPI(app.adminAction))
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
-	root.Handle("/", authed(token, app, mux))
-	// The planner signs people in with their own accounts, not the store token.
-	pub := http.NewServeMux()
-	static := func(route, ctype, file string) {
-		pub.HandleFunc("GET "+route, func(w http.ResponseWriter, _ *http.Request) {
-			b, err := viewFS.ReadFile(file)
-			if err != nil {
-				fail(w, err)
-				return
-			}
-			w.Header().Set("Content-Type", ctype)
-			w.Write(b)
-		})
-	}
-	static("/app.css", "text/css", "view/view.css")
-	planner, err := plannerHandler()
-	if err != nil {
-		return nil, err
-	}
-	pub.Handle("/planner/", planner)
-	pub.Handle("GET /planner", http.RedirectHandler("/planner/", http.StatusMovedPermanently))
-	pub.HandleFunc("POST /api/app/prelogin", jsonAPI(app.prelogin))
-	pub.HandleFunc("POST /api/app/login", jsonAPI(app.login))
-	pub.HandleFunc("POST /api/app/logout", jsonAPI(app.logout))
-	pub.HandleFunc("GET /api/app/me", jsonAPI(app.me))
-	pub.HandleFunc("POST /api/app/invite", jsonAPI(app.inviteCheck))
-	pub.HandleFunc("POST /api/app/register", jsonAPI(app.register))
-	pub.HandleFunc("POST /api/app/recover/start", jsonAPI(app.recoverStart))
-	pub.HandleFunc("POST /api/app/recover/key", jsonAPI(app.recoverKey))
-	pub.HandleFunc("POST /api/app/recover/finish", jsonAPI(app.recoverFinish))
-	pub.HandleFunc("POST /api/app/passphrase", jsonAPI(app.changePassphrase))
-	pub.HandleFunc("POST /api/app/login/code", jsonAPI(app.loginCode))
-	pub.HandleFunc("GET /api/app/agents", jsonAPI(app.agents))
-	pub.HandleFunc("GET /api/app/tokens", jsonAPI(app.tokens))
-	pub.HandleFunc("POST /api/app/tokens", jsonAPI(app.newToken))
-	pub.HandleFunc("POST /api/app/tokens/revoke", jsonAPI(app.revokeToken))
-	pub.HandleFunc("POST /api/app/2fa/setup", jsonAPI(app.totpSetup))
-	pub.HandleFunc("POST /api/app/2fa/enable", jsonAPI(app.totpEnable))
-	pub.HandleFunc("POST /api/app/2fa/disable", jsonAPI(app.totpDisable))
-	pub.HandleFunc("GET /api/app/vault", jsonAPI(app.vault))
-	pub.HandleFunc("PUT /api/app/vault", jsonAPI(app.vault))
-	for _, p := range []string{"/planner", "/planner/", "/app.css", "/api/app/"} {
-		root.Handle(p, headers(pub))
+	root.Handle("/", authed(token, mux))
+	// The planner is its own service now. Old links get a pointer, not a sign-in prompt.
+	for _, p := range []string{"/planner", "/planner/", "/api/app/"} {
+		root.HandleFunc(p, plannerMoved)
 	}
 	s.Handler = root
 	return s, nil
 }
 
+// plannerMoved answers the old planner addresses. HARNESS_PLANNER_URL, when set to an https address, is linked.
+func plannerMoved(w http.ResponseWriter, _ *http.Request) {
+	msg := "The planner is no longer part of the harness store: it runs as its own service."
+	if u := os.Getenv("HARNESS_PLANNER_URL"); strings.HasPrefix(u, "https://") && !strings.ContainsAny(u, " \t\r\n") {
+		msg += " Open it at " + u
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.Error(w, msg, http.StatusNotFound)
+}
+
 // Close closes the database.
 func (s *Server) Close() error { return s.db.Close() }
+
+// secure reports whether the request came over HTTPS, here or at a proxy.
+func secure(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
 
 // headers sets the page policy: scripts and styles from this host only,
 // requests to this host only, never framed.
@@ -159,35 +130,15 @@ func headers(next http.Handler) http.Handler {
 	})
 }
 
-func authed(token string, app *appAPI, next http.Handler) http.Handler {
+func authed(token string, next http.Handler) http.Handler {
 	want := sha256.Sum256([]byte(token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if ok && strings.HasPrefix(got, SyncTokenPrefix) {
-			// An account's sync token reaches only that account's sessions.
-			o, err := app.db.syncUser(r.Context(), got)
-			if err != nil {
-				fail(w, err)
-				return
-			}
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			if o == "" {
-				http.Error(w, "unknown or revoked sync token", http.StatusUnauthorized)
-				return
-			}
-			if !syncAllowed[r.URL.Path] && !isBackupPath(r.URL.Path) {
-				http.Error(w, "a sync token can only send and list its account's agent sessions and backups", http.StatusForbidden)
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(withOwner(r.Context(), o)))
-			return
-		}
 		if !ok {
 			_, got, _ = r.BasicAuth()
 			// A browser resends the password by itself, so another site could make it post.
-			// Only the API's own clients (Bearer) may write, and the admin page, whose
-			// JSON requests carry a header no other site can add without CORS, which this server never grants.
-			if r.Method != http.MethodGet && !(strings.HasPrefix(r.URL.Path, "/api/admin/") && r.Header.Get("X-Harness-Admin") == "1" && sameOrigin(r)) {
+			// Only the API's own clients (Bearer) may write.
+			if r.Method != http.MethodGet {
 				got = ""
 			}
 		}

@@ -5,15 +5,15 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"testing"
 )
 
-// Backups are opaque bytes per owner: the admin and an account each see only
-// their own, and a sync token may reach its backups but nothing else new.
-func TestBackupsAreKeptPerOwner(t *testing.T) {
+// Backups are opaque bytes the store token's owner can put, list and fetch. A planner account's
+// sync token no longer works here: the planner is its own service, and rows its accounts wrote
+// earlier are left alone and not reachable.
+func TestBackupsBelongToTheStoreToken(t *testing.T) {
 	_, srv := start(t)
-	ana := signUp(t, srv, "ana")
-	_, anaTok := ana.syncToken(t, "laptop")
 	call := func(token, method, path string, body []byte) (int, []byte) {
 		t.Helper()
 		req, _ := http.NewRequest(method, srv.URL+path, bytes.NewReader(body))
@@ -26,30 +26,46 @@ func TestBackupsAreKeptPerOwner(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return res.StatusCode, b
 	}
-	if code, b := call(tok, "PUT", "/api/backups/shop", []byte("admin-cipher")); code != 200 {
-		t.Fatalf("admin put: %d %s", code, b)
-	}
-	if code, b := call(anaTok, "PUT", "/api/backups/shop", []byte("ana-cipher")); code != 200 {
-		t.Fatalf("ana put: %d %s", code, b)
+	if code, b := call(tok, "PUT", "/api/backups/shop", []byte("cipher")); code != 200 {
+		t.Fatalf("put: %d %s", code, b)
 	}
 	var list []struct{ ID int64 }
-	_, b := call(anaTok, "GET", "/api/backups/shop", nil)
-	json.Unmarshal(b, &list)
-	if len(list) != 1 {
-		t.Fatalf("ana sees %d backups: %s", len(list), b)
+	_, b := call(tok, "GET", "/api/backups/shop", nil)
+	if err := json.Unmarshal(b, &list); err != nil || len(list) != 1 {
+		t.Fatalf("list %s: %v", b, err)
 	}
-	if code, b := call(anaTok, "GET", "/api/backups/shop/"+jsonNum(list[0].ID), nil); code != 200 || string(b) != "ana-cipher" {
-		t.Errorf("ana get: %d %q", code, b)
+	if code, b := call(tok, "GET", "/api/backups/shop/"+strconv.FormatInt(list[0].ID, 10), nil); code != 200 || string(b) != "cipher" {
+		t.Errorf("get: %d %q", code, b)
 	}
-	_, b = call(tok, "GET", "/api/backups/shop", nil)
-	var admin []struct{ ID int64 }
-	json.Unmarshal(b, &admin)
-	if len(admin) != 1 || admin[0].ID == list[0].ID {
-		t.Errorf("admin list %s", b)
-	}
-	if code, _ := call(tok, "GET", "/api/backups/shop/"+jsonNum(list[0].ID), nil); code != 404 {
-		t.Errorf("the admin reached ana's backup: %d", code)
+	if code, _ := call(SyncTokenPrefixForTest+"abc", "PUT", "/api/backups/shop", []byte("x")); code != http.StatusUnauthorized {
+		t.Errorf("an account sync token should no longer be accepted, got %d", code)
 	}
 }
 
-func jsonNum(n int64) string { b, _ := json.Marshal(n); return string(b) }
+// SyncTokenPrefixForTest is the prefix planner sync tokens carry.
+const SyncTokenPrefixForTest = "hsu_"
+
+// The planner moved out: its addresses answer 404 with a pointer, without asking for a sign-in.
+func TestOldPlannerAddressesPointToTheNewOne(t *testing.T) {
+	_, srv := start(t)
+	t.Setenv("HARNESS_PLANNER_URL", "https://planner.example")
+	for _, p := range []string{"/planner/", "/planner", "/api/app/me"} {
+		res, err := http.Get(srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != http.StatusNotFound || !bytes.Contains(b, []byte("https://planner.example")) {
+			t.Errorf("%s: %d %q", p, res.StatusCode, b)
+		}
+	}
+	// the people page and its API are gone too, and still sit behind the store token
+	for _, p := range []string{"/admin", "/api/admin/users"} {
+		res, _ := http.Get(srv.URL + p)
+		res.Body.Close()
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s without a token: %d", p, res.StatusCode)
+		}
+	}
+}

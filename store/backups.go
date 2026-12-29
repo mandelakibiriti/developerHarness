@@ -7,15 +7,15 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 )
 
 // --- Encrypted backups of a hub's chats and logs ---
 //
 // The hub encrypts before it sends: the store keeps opaque bytes and never
-// sees a key. Each owner (the store token's admin, or an account by its sync
-// token) sees only its own; the newest keepBackups per project are kept.
+// sees a key. The newest keepBackups per project are kept. The owner column
+// stays for the rows accounts wrote before the planner moved out: they are
+// not read or deleted here.
 //
 //	PUT /api/backups/{project}         the body is the archive
 //	GET /api/backups/{project}         [{id, at, size}] newest first
@@ -31,8 +31,6 @@ const (
 	keepBackups = 20
 )
 
-func isBackupPath(p string) bool { return strings.HasPrefix(p, "/api/backups/") }
-
 func (s *Server) putBackup(w http.ResponseWriter, r *http.Request) {
 	project := r.PathValue("project")
 	if !ValidName(project) {
@@ -44,7 +42,7 @@ func (s *Server) putBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the archive is empty or over 4 MiB", http.StatusRequestEntityTooLarge)
 		return
 	}
-	o, ctx, d := string(ownerFrom(r.Context())), r.Context(), s.db
+	o, ctx, d := "", r.Context(), s.db
 	var id int64
 	at := time.Now().UTC().Format(time.RFC3339)
 	if d.pg {
@@ -69,7 +67,7 @@ func (s *Server) putBackup(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.QueryContext(r.Context(), s.db.q(`SELECT seq, at, size FROM backups WHERE owner = ? AND project = ? ORDER BY seq DESC`),
-		string(ownerFrom(r.Context())), r.PathValue("project"))
+		"", r.PathValue("project"))
 	if err != nil {
 		fail(w, err)
 		return
@@ -96,7 +94,7 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getBackup(w http.ResponseWriter, r *http.Request) {
 	var data []byte
 	err := s.db.QueryRowContext(r.Context(), s.db.q(`SELECT data FROM backups WHERE owner = ? AND project = ? AND seq = ?`),
-		string(ownerFrom(r.Context())), r.PathValue("project"), r.PathValue("id")).Scan(&data)
+		"", r.PathValue("project"), r.PathValue("id")).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 		return
