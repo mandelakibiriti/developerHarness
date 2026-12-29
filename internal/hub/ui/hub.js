@@ -102,11 +102,11 @@ async function updateAction(kind, u, clear) {
 }
 
 function updateRow(u) {
-  const newer = !u.current && u.latest && u.latest !== u.pinned;
+  const newer = !u.current && !u.info && u.latest && u.latest !== u.pinned;
   const job = (lastCheck.jobs || {})[u.id];
   const reminded = (lastCheck.remind || {})[u.id];
-  const state = newer ? "update" : u.current ? "current" : "unknown";
-  const status = el("span", newer ? "update available" + (u.behind ? " (" + u.behind + (u.behind === 1 ? " commit)" : " commits)") : "") : state, "state " + state);
+  const state = newer ? "update" : u.current ? "current" : u.info ? "pinned" : "unknown";
+  const status = el("span", u.info ? "newer out, pinned in the harness" : newer ? "update available" + (u.behind ? " (" + u.behind + (u.behind === 1 ? " commit)" : " commits)") : "") : state, "state " + state);
   const cell = el("div");
   if (u.command) {
     cell.append(el("code", u.command, "cmd"));
@@ -134,7 +134,7 @@ function renderUpdates(rep) {
   clearTimeout(renderUpdates.t);
   if (Object.values(lastCheck.jobs || {}).some((j) => j.state === "running")) renderUpdates.t = setTimeout(loadUpdates, 1500);
   const list = (rep.updates || []).slice().sort((a, b) =>
-    Number(!a.current && !!a.latest && a.latest !== a.pinned) < Number(!b.current && !!b.latest && b.latest !== b.pinned) ? 1 : -1);
+    Number(!a.current && !a.info && !!a.latest && a.latest !== a.pinned) < Number(!b.current && !b.info && !!b.latest && b.latest !== b.pinned) ? 1 : -1);
   const checked = when(rep.checked_at);
   document.getElementById("updates-status").textContent = rep.running ? "Checking…" :
     checked ? "Last checked " + checked + ": " + (rep.available ? rep.available + " with a newer version." : "everything is current.") :

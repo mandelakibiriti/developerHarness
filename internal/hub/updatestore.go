@@ -43,10 +43,30 @@ type updateStore struct {
 	git     func(ctx context.Context, dir string, args ...string) (string, error)
 	jobs    map[string]ApplyJob
 	seen    time.Time // last local recount of the checkouts
+	// local is what this machine has now of a skill, npm package or brew
+	// formula that had an update (the commit or version), "" if unknown.
+	local    func(ctx context.Context, u Update) string
+	seenSlow time.Time // last recount of those; npm and brew are slow
+}
+
+// localNow is installedNow; tests replace it so they never ask this Mac.
+var localNow = installedNow
+
+// installedNow asks the skills lock file, npm or Homebrew.
+func installedNow(ctx context.Context, u Update) string {
+	switch {
+	case u.What == "skill commit":
+		return short(defaultUpstream().installedSkillAny(u.ID))
+	case u.What == "npm version" && u.Package != "":
+		return npmGlobal(ctx, u.Package)
+	case u.What == "Homebrew" && u.Package != "":
+		return brewLocal(ctx, u.Package)
+	}
+	return ""
 }
 
 func newUpdateStore(dir string, check checkFunc) *updateStore {
-	s := &updateStore{path: filepath.Join(dir, "updates.json"), check: check, started: time.Now(), git: runGit, jobs: map[string]ApplyJob{}}
+	s := &updateStore{path: filepath.Join(dir, "updates.json"), check: check, started: time.Now(), git: runGit, local: localNow, jobs: map[string]ApplyJob{}}
 	if b, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(b, &s.rep) // a broken file means: never checked
 	}
@@ -128,10 +148,20 @@ func (s *updateStore) saveLocked() {
 	}
 }
 
-// due says whether the last check is older than a week (or never ran).
+// due says whether the last check is older than a week (or never ran), or
+// was made by an older harness that did not record what a recount needs: a
+// checkout's folder, a package's name. Such updates would never clear.
 func (s *updateStore) due(now time.Time) bool {
 	r := s.report()
-	return !r.Running && now.Sub(r.CheckedAt) >= Weekly
+	if r.Running {
+		return false
+	}
+	for _, u := range r.Updates {
+		if u.newer() && ((u.What == "git checkout" && u.Dir == "") || ((u.What == "npm version" || u.What == "Homebrew") && u.Package == "") || u.ID == "skills-cli") {
+			return true
+		}
+	}
+	return now.Sub(r.CheckedAt) >= Weekly
 }
 
 // weekly checks once a week for as long as the process runs: at start if the
@@ -153,4 +183,4 @@ func (s *updateStore) weekly(tools func() []Tool) {
 }
 
 // newer: upstream has a version the pin (or the installed tool) does not.
-func (u Update) newer() bool { return !u.Current && u.Latest != "" && u.Latest != u.Pinned }
+func (u Update) newer() bool { return !u.Current && !u.Info && u.Latest != "" && u.Latest != u.Pinned }
