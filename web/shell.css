@@ -1218,6 +1218,13 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .sidebar .sidebar-head { padding: 0 0 8px; border-bottom: 0; font: 600 11px "Geist Mono", ui-monospace, Menlo, monospace; letter-spacing: .1em; }
 .sidebar .sidebar-head button.btn { font-family: "Geist", "Inter", ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 .workdir { margin-bottom: 8px; }
+.workdir-row { position: relative; display: flex; gap: 6px; }
+.workdir-row > input { flex: 1; min-width: 0; }
+.workdir .folder-picker { position: static; flex: none; }
+.workdir .folder-picker-btn { width: auto; min-height: 32px; height: 32px; padding: 0 10px; gap: 4px; }
+.workdir .folder-pop { left: 0; right: 0; width: auto; }
+.workdir .folder-pop .hif-input { height: 32px; }
+.folder-seg:disabled { color: var(--muted); cursor: default; background: none; }
 .workdir input { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--secondary); color: var(--fg); font-size: 12px; }
 .workdir input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .workdir .hint { margin: 4px 0 0; font-size: 11.5px; overflow-wrap: anywhere; }

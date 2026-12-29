@@ -1386,7 +1386,12 @@ async function renderMap() {
 // folder; it opens a list with Up a level, the subfolders (graphed ones
 // marked) and a search box where @name finds a folder anywhere. It starts at
 // the project root, the folder the Explorer shows, and never goes above it.
-function folderPicker(input, onPick) {
+// With opts.go the picker navigates instead (the Explorer sidebar): it lists
+// the working folder's subfolders, and a click on one, on ↑ Up or on a part
+// of the path moves the working folder there at once; @ finds a folder
+// below it. opts.go(path) gets a ~/ path and returns a promise.
+function folderPicker(input, onPick, opts = {}) {
+  const nav = typeof opts.go === "function";
   const wrap = el("div", "folder-picker");
   const btn = el("button", "btn secondary folder-picker-btn", "");
   btn.type = "button";
@@ -1405,8 +1410,20 @@ function folderPicker(input, onPick) {
   wrap.append(btn, pop);
   let rootName = "project";
   const name = (p) => (p ? p + "/" : rootName + " (whole project)");
-  const label = () => { btn.replaceChildren(el("span", "folder-picker-ic", "▤"), el("span", "folder-picker-path", name(input.value)), el("span", "folder-picker-caret", "▾")); btn.setAttribute("aria-label", "Folder to graph: " + name(input.value)); };
-  const pick = (p, close) => { input.value = p; label(); onPick(p); if (close) toggle(false); else browse(p); };
+  let here = ""; // nav: the working folder, as ~/…
+  const label = () => {
+    if (nav) { btn.replaceChildren(el("span", "folder-picker-ic", "▤"), el("span", "folder-picker-caret", "▾")); btn.setAttribute("aria-label", "Browse folders, or type @ to find one"); btn.title = "Browse folders · @ to find one"; return; }
+    btn.replaceChildren(el("span", "folder-picker-ic", "▤"), el("span", "folder-picker-path", name(input.value)), el("span", "folder-picker-caret", "▾")); btn.setAttribute("aria-label", "Folder to graph: " + name(input.value));
+  };
+  const go = async (to, close) => {
+    list.replaceChildren(el("li", "hint", "Opening " + to.split("/").pop() + "…"));
+    try { await opts.go(to); } catch (e) { list.replaceChildren(el("li", "hint", e.message)); return; }
+    if (close) toggle(false); else { browse(""); search.focus(); }
+  };
+  const pick = (p, close) => {
+    if (nav) return go(here + "/" + p, close);
+    input.value = p; label(); onPick(p); if (close) toggle(false); else browse(p);
+  };
   const option = (text, hint, onChoose, cls) => {
     const li = el("li", "folder-opt" + (cls ? " " + cls : ""));
     li.setAttribute("role", "option");
@@ -1425,11 +1442,25 @@ function folderPicker(input, onPick) {
       crumb.replaceChildren();
       const parts = d.dir ? d.dir.split("/") : [];
       const seg = (text, p) => { const b = el("button", "folder-seg", text); b.type = "button"; b.onclick = () => pick(p); return b; };
-      crumb.append(seg(rootName, ""));
-      parts.forEach((x, i) => crumb.append(el("span", "hint", "/"), seg(x, parts.slice(0, i + 1).join("/"))));
-      const rows = [option("Use " + name(d.dir), d.built ? "graphed" : "", () => pick(d.dir, true), "folder-use")];
-      if (!d.at_root) rows.push(option("↑ Up to " + name(d.parent), "", () => pick(d.parent)));
-      for (const c of d.children) rows.push(option(c.name + "/", c.built ? "graphed" : "", () => pick(c.path)));
+      let rows;
+      if (nav) {
+        here = d.root;
+        const up = here.split("/"); // ["~", "Documents", …]; ~ itself is not a working folder
+        up.forEach((x, i) => {
+          const b = el("button", "folder-seg", x);
+          b.type = "button";
+          b.disabled = i === 0 || i === up.length - 1;
+          b.onclick = () => go(up.slice(0, i + 1).join("/"));
+          crumb.append(...(i ? [el("span", "hint", "/"), b] : [b]));
+        });
+        rows = up.length > 2 ? [option("↑ Up to " + up[up.length - 2] + "/", "", () => go(up.slice(0, -1).join("/")))] : [];
+      } else {
+        crumb.append(seg(rootName, ""));
+        parts.forEach((x, i) => crumb.append(el("span", "hint", "/"), seg(x, parts.slice(0, i + 1).join("/"))));
+        rows = [option("Use " + name(d.dir), d.built ? "graphed" : "", () => pick(d.dir, true), "folder-use")];
+        if (!d.at_root) rows.push(option("↑ Up to " + name(d.parent), "", () => pick(d.parent)));
+      }
+      for (const c of d.children) rows.push(option(c.name + "/", c.built ? "graphed" : "", () => pick(c.path, false)));
       if (!d.children.length) rows.push(el("li", "hint", "No subfolders."));
       list.replaceChildren(...rows);
     } catch (e) { list.replaceChildren(el("li", "hint", e.message)); }
@@ -1438,7 +1469,7 @@ function folderPicker(input, onPick) {
   search.oninput = () => {
     clearTimeout(timer);
     const q = search.value.replace(/^@/, "").trim();
-    if (!q) { browse(input.value); return; }
+    if (!q) { browse(nav ? "" : input.value); return; }
     timer = setTimeout(async () => {
       const d = await fetchJSON("/api/graph/folders?q=" + encodeURIComponent(q)).catch(() => ({ matches: [] }));
       const m = d.matches || [];
@@ -1448,8 +1479,9 @@ function folderPicker(input, onPick) {
   function toggle(open) {
     pop.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
-    if (open) { search.value = ""; browse(input.value); search.focus(); }
+    if (open) { search.value = ""; browse(nav ? "" : input.value); search.focus(); }
   }
+  wrap.open = (q) => { toggle(true); if (q) { search.value = q; search.oninput(); } };
   btn.onclick = () => toggle(pop.hidden);
   btn.onkeydown = (e) => { if (e.key === "@") { e.preventDefault(); toggle(true); search.value = "@"; } };
   wrap.addEventListener("keydown", (e) => {
@@ -2323,6 +2355,12 @@ function initWorkdir() {
     try { await setWorkdir(input.value); input.blur(); } catch (e) { msg.textContent = e.message; }
   };
   form.onsubmit = (e) => { e.preventDefault(); go(); };
+  // the folders of the working folder, one click (or @name) away
+  const picker = folderPicker(el("input"), () => {}, { go: (p) => setWorkdir(p) });
+  const row = el("div", "workdir-row");
+  input.replaceWith(row);
+  row.append(input, picker);
+  input.addEventListener("keydown", (e) => { if (e.key === "@" && !input.value) { e.preventDefault(); picker.open("@"); } });
   input.addEventListener("input", (e) => { if (e.inputType === "insertReplacementText" || e.inputType === undefined) go(); }); // picked from the list
   fetchJSON("/api/workdir").then(showWorkdir).catch(() => {});
 }
