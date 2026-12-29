@@ -70,6 +70,8 @@ func main() {
 		cmdSetup(os.Args[2:])
 	case "store":
 		cmdStore(os.Args[2:])
+	case "planner":
+		cmdPlanner(os.Args[2:])
 	case "gate":
 		cmdGate(os.Args[2:])
 	case "qe":
@@ -120,6 +122,7 @@ Usage:
   harness gate propose --id ID --command "..." --why "..." [--inputs globs] [--toolchain "go version"] [--no-cache]
   harness gate approve [id...]         a person reviews the proposals, at a terminal
   harness store    sync | status | pull --from PROJECT | projects | insights [--json]
+  harness planner  sync | status   (send agent sessions to a linked portal_planner)
   harness store    delete --project NAME | allow --project NAME   (a person, at a terminal)
   harness gate     --name <name> --result pass|fail|unknown [--output path] [--hint-rung N]   record a claim
   harness qe       run | list   (run the project's Go tests and record them for the Quality tab / list proposed tests)

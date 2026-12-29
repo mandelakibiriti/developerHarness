@@ -414,6 +414,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/llm/vision", rt.handleVision)
 	mux.HandleFunc("/api/jobs", rt.handleJobs)
 	mux.HandleFunc("/api/history", rt.handleHistory)
+	mux.HandleFunc("/api/planner", rt.handlePlanner)
 	mux.HandleFunc("/api/history/chats", rt.handleHistoryChats)
 	mux.HandleFunc("/api/history/backup", rt.handleHistoryBackup)
 	mux.HandleFunc("/api/history/backups", rt.handleHistoryBackups)

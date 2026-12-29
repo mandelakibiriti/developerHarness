@@ -128,3 +128,20 @@ func TestDocsRejectsPathTraversal(t *testing.T) {
 		t.Fatalf("PUT architecture.md = %d", rec.Code)
 	}
 }
+
+// Settings › Planner reports the link and never returns the token.
+func TestPlannerStatusNeverReturnsTheToken(t *testing.T) {
+	t.Setenv("HARNESS_PLANNER_TOKEN", "hsu_super-secret")
+	h, _ := newTestRuntime(t, t.TempDir())
+	rec := serveJSON(h, http.MethodGet, "/api/planner", "")
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, `"linked":false`) || !strings.Contains(body, `"token":true`) || strings.Contains(body, "super-secret") {
+		t.Errorf("%d %s", rec.Code, body)
+	}
+	if rec := serveJSON(h, http.MethodPost, "/api/planner", ""); rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "super-secret") {
+		t.Errorf("sending while not linked: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serveJSON(h, http.MethodDelete, "/api/planner", ""); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("DELETE: %d", rec.Code)
+	}
+}

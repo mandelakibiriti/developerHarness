@@ -39,6 +39,8 @@ type Config struct {
 	Embeddings *Embeddings `json:"embeddings,omitempty"`
 	// Store is the remote standards store. Omit it and nothing leaves the machine.
 	Store *Store `json:"store,omitempty"`
+	// Planner links this harness to a portal_planner account: agent sessions go there.
+	Planner *Planner `json:"planner,omitempty"`
 }
 
 // Store says where approved gates, rule packs and gate verdicts are published.
@@ -48,16 +50,26 @@ type Store struct {
 	Project string `json:"project"`
 }
 
+// Planner says where to send this machine's agent sessions. The token is never in this file: it comes
+// from HARNESS_PLANNER_TOKEN, and HARNESS_PLANNER_URL, when set, replaces URL (preview or production).
+type Planner struct {
+	URL     string `json:"url"`
+	Project string `json:"project"`
+}
+
 // CheckStoreURL allows https, or plain http to this machine: the token goes with every call.
-func CheckStoreURL(raw string) error {
+func CheckStoreURL(raw string) error { return CheckURL("store.url", raw) }
+
+// CheckURL is CheckStoreURL for any setting; field names it in the error.
+func CheckURL(field, raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("store.url: %w", err)
+		return fmt.Errorf("%s: %w", field, err)
 	}
 	ip := net.ParseIP(u.Hostname())
 	local := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
 	if u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && local)) {
-		return fmt.Errorf("store.url %q must be https (http only for localhost)", raw)
+		return fmt.Errorf("%s %q must be https (http only for localhost)", field, raw)
 	}
 	return nil
 }
@@ -272,6 +284,14 @@ func (c *Config) Validate() error {
 		}
 		if c.Store.Project == "" {
 			return fmt.Errorf("store.project is required when store.url is set")
+		}
+	}
+	if c.Planner != nil {
+		if err := CheckURL("planner.url", c.Planner.URL); err != nil {
+			return err
+		}
+		if c.Planner.Project == "" {
+			return fmt.Errorf("planner.project is required when planner.url is set")
 		}
 	}
 	return checkDeps(c.Tools)

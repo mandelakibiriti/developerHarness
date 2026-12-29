@@ -62,7 +62,7 @@ func ReadState(root string) State {
 // store on a protected preview deployment. Optional.
 const BypassEnv = "HARNESS_STORE_BYPASS"
 
-type bearer struct{ token, bypass string }
+type bearer struct{ token, bypass, bypassEnv string }
 
 func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
@@ -75,7 +75,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 		resp.Body.Close()
 		hint := ""
 		if loc := resp.Header.Get("Location"); strings.Contains(loc, "vercel.com/sso") || strings.Contains(loc, "vercel.com/login") {
-			hint = ": this Vercel deployment is behind Deployment Protection; set " + BypassEnv + " to its Protection Bypass for Automation secret, or turn protection off for it"
+			hint = ": this Vercel deployment is behind Deployment Protection; set " + b.bypassEnv + " to its Protection Bypass for Automation secret, or turn protection off for it"
 		}
 		return nil, fmt.Errorf("the store redirected (%d), and the token is never sent on%s", resp.StatusCode, hint)
 	}
@@ -100,17 +100,14 @@ func HTTP(s *config.Store, wait time.Duration) (*http.Client, string, error) {
 	if tok == "" {
 		return nil, "", errors.New(TokenEnv + " is not set")
 	}
-	hc := &http.Client{Transport: bearer{tok, os.Getenv(BypassEnv)}, Timeout: wait,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }} // never carry the token elsewhere
-	return hc, strings.TrimRight(s.URL, "/"), nil
+	return noRedirect(tok, os.Getenv(BypassEnv), BypassEnv, wait), strings.TrimRight(s.URL, "/"), nil
 }
 
-// AccountToken reports whether the token is a planner account's sync token
-// (made in the planner's Settings) rather than the store's own token. The store
-// no longer accepts one: it is kept until a harness can be linked to the planner. It
-// sends only that account's agent sessions: standards, verdicts and runs
-// belong to the store's owner.
-func AccountToken() bool { return strings.HasPrefix(os.Getenv(TokenEnv), "hsu_") }
+// noRedirect is a client that sends the token and never follows a redirect, so it never reaches another host.
+func noRedirect(token, bypass, bypassEnv string, wait time.Duration) *http.Client {
+	return &http.Client{Transport: bearer{token, bypass, bypassEnv}, Timeout: wait,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
 
 // Sync sends what the store does not have yet and records the outcome.
 func Sync(ctx context.Context, root string, cfg *config.Config) (State, error) {
@@ -134,13 +131,6 @@ func sync(ctx context.Context, root string, cfg *config.Config, st *State) error
 	}
 	if target := cfg.Store.URL + " " + cfg.Store.Project; st.Target != target {
 		*st = State{Target: target}
-	}
-	if AccountToken() {
-		evs, err := events.ReadAll(filepath.Join(root, ".harness", "events.jsonl"))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return sendSessions(ctx, c, root, cfg, evs)
 	}
 	items, err := items(root, cfg)
 	if err != nil {
@@ -178,7 +168,7 @@ func sync(ctx context.Context, root string, cfg *config.Config, st *State) error
 	if err := sendRuns(ctx, c, cfg, evs); err != nil {
 		return err
 	}
-	return sendSessions(ctx, c, root, cfg, evs)
+	return sendSessions(ctx, c, root, cfg.Store.Project, evs)
 }
 
 // localSession is the part of .harness/sessions.json that is sent. The task,
@@ -202,7 +192,7 @@ type localSession struct {
 // sendSessions sends every agent session's latest totals, with the gate
 // checks that ran in the project while it was open. The store keeps the
 // latest copy of each, so sending again is how a running session grows.
-func sendSessions(ctx context.Context, c storev1connect.StandardsServiceClient, root string, cfg *config.Config, evs []events.Event) error {
+func sendSessions(ctx context.Context, c storev1connect.StandardsServiceClient, root, project string, evs []events.Event) error {
 	b, err := os.ReadFile(filepath.Join(root, ".harness", "sessions.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -236,7 +226,7 @@ func sendSessions(ctx context.Context, c storev1connect.StandardsServiceClient, 
 	}
 	for len(xs) > 0 {
 		n := min(maxSessions, len(xs))
-		if _, err := c.RecordSessions(ctx, connect.NewRequest(&pb.RecordSessionsRequest{Project: cfg.Store.Project, Sessions: xs[:n]})); err != nil {
+		if _, err := c.RecordSessions(ctx, connect.NewRequest(&pb.RecordSessionsRequest{Project: project, Sessions: xs[:n]})); err != nil {
 			return err
 		}
 		xs = xs[n:]
