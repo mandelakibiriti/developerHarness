@@ -50,6 +50,7 @@ func (rt *Runtime) handleSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	_, oldErr := os.Stat(localdb.KeyPath())
 	out["has"], out["file"], out["oldKey"] = sec != nil, homeRel(localdb.SecretPath()), oldErr == nil
+	out["fileFromEnv"] = os.Getenv("HARNESS_SECRET_FILE") != "" // exported in the terminal that started the hub
 	out["store"] = rt.cfg.Store != nil
 	out["storeFromSecret"] = sec != nil && rt.cfg.Store != nil && os.Getenv(storesync.TokenEnv) == "" && rt.cfg.Store.Token == ""
 	w.Header().Set("Content-Type", "application/json")
