@@ -2377,6 +2377,48 @@ async function remotesCard() {
     const row = el("div", "vision-row");
     row.append(save, test);
     if (r && r.source === "local") row.appendChild(Kit.button("remove", k.kind, () => load({ method: "DELETE" }, "/api/remotes?kind=" + k.kind), "Remove"));
+    let sched = null;
+    if (k.kind === "store" && r) {
+      sched = el("div", "remote-sched");
+      const sl = r.sealed || {};
+      const when = (t) => t ? new Date(t).toLocaleString() : "never";
+      const line = el("p", "hint", !sl.on ? "Sessions go to the store in the clear until you make a secret (above); then only sealed."
+        : "Sealed sessions: " + (sl.error ? "✗ " + sl.error : sl.seq ? "sent " + when(sl.at) + " · " + sl.sessions + " session(s)" : "not sent yet") + " · backup " + when(sl.backupAt) + ". The store keeps them and cannot read them.");
+      line.setAttribute("aria-live", "polite");
+      const every = el("select", "hif-select");
+      for (const [v, t] of [["off", "Only when asked"], ["15m", "Every 15 minutes"], ["", "Every hour"], ["6h", "Every 6 hours"], ["24h", "Every 24 hours"]]) {
+        const o = el("option", "", t); o.value = v; every.appendChild(o);
+      }
+      every.value = ["off", "15m", "", "6h", "24h"].includes(r.every || "") ? (r.every || "") : "";
+      every.disabled = !sl.on;
+      every.onchange = async () => {
+        await load(json("PUT", { kind: "store", url: r.url, project: r.project, every: every.value }));
+        Kit.toast(every.value === "off" ? "Sends only when asked" : "Sends " + every.options[every.selectedIndex].text.toLowerCase());
+      };
+      const sendNow = Kit.button("send", "store", async () => {
+        sendNow.disabled = true;
+        line.textContent = "Sending…";
+        try {
+          const o = await fetchJSON("/api/remotes/send", { method: "POST" });
+          const e = [o.sessionsError, o.backupError].filter(Boolean);
+          line.textContent = e.length ? "✗ " + e.join(" · ") : "✓ Sent " + o.sessions + " session(s) sealed" + (o.backup && o.backup.skipped ? "; backup unchanged" : "; backed up");
+        } catch (e) { line.textContent = "✗ " + e.message.trim(); }
+        sendNow.disabled = false;
+      }, "Send now");
+      const readBack = Kit.button("history", "store", async () => {
+        line.textContent = "Reading…";
+        try {
+          const o = await fetchJSON("/api/remotes/sessions");
+          const t = o.summary.totals;
+          line.textContent = "✓ Opened here: " + t.sessions + " session(s), " + (t.tokensIn + t.tokensOut).toLocaleString() + " tokens, $" + t.costUsd.toFixed(2) + ", checks " + t.evalsPassed + "/" + t.evals + " · made " + when(o.summary.made);
+        } catch (e) { line.textContent = "✗ " + e.message.trim(); }
+      }, "Read back");
+      sendNow.disabled = readBack.disabled = !sl.on || !r.token;
+      const row = el("div", "vision-row");
+      every.setAttribute("aria-label", "How often to send to the store");
+      row.append(every, sendNow, readBack);
+      sched.append(line, row);
+    }
     if (k.kind === "planner") {
       const send = Kit.button("save", "send", async () => {
         send.disabled = true;
@@ -2391,6 +2433,7 @@ async function remotesCard() {
       row.appendChild(send);
     }
     box.append(status, fu, fp, ft, fb, row);
+    if (sched) box.appendChild(sched);
     return box;
   };
   await load();

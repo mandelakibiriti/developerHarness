@@ -26,6 +26,8 @@ import (
 //	DELETE /api/remotes?kind=store|planner
 //	POST   /api/remotes/import                copy harness.json's blocks into the local file
 //	POST   /api/remotes/test?kind=store|planner  one call that needs the token, changing nothing
+//	POST   /api/remotes/send                  the sealed session summary now, and a backup if anything changed
+//	GET    /api/remotes/sessions              the store's sealed summary, opened here with the secret
 func (rt *Runtime) handleRemotes(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
@@ -36,6 +38,24 @@ func (rt *Runtime) handleRemotes(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+	case r.URL.Path == "/api/remotes/send" && r.Method == http.MethodPost:
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+		defer cancel()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(rt.sendToStore(ctx))
+		return
+	case r.URL.Path == "/api/remotes/sessions" && r.Method == http.MethodGet:
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		sm, seq, err := storesync.ReadSealed(ctx, rt.root, rt.cfg)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(map[string]any{"seq": seq, "summary": sm})
+		return
 	case r.URL.Path == "/api/remotes/import" && r.Method == http.MethodPost:
 		err = rt.editLocal(func(lp *config.LocalProject, raw *config.Config) error {
 			if raw.Store == nil && raw.Planner == nil {
@@ -53,7 +73,10 @@ func (rt *Runtime) handleRemotes(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	case r.Method == http.MethodPut:
-		var in struct{ Kind, URL, Project, Token, Bypass string }
+		var in struct {
+			Kind, URL, Project, Token, Bypass string
+			Every                             *string // nil keeps the saved one
+		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&in); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
@@ -65,7 +88,10 @@ func (rt *Runtime) handleRemotes(w http.ResponseWriter, r *http.Request) {
 			}
 			r := config.Remote{URL: in.URL, Project: in.Project, Token: in.Token, Bypass: in.Bypass}
 			if old := *slot; old != nil {
-				r.Token, r.Bypass = keep(in.Token, old.Token), keep(in.Bypass, old.Bypass)
+				r.Token, r.Bypass, r.Every = keep(in.Token, old.Token), keep(in.Bypass, old.Bypass), old.Every
+			}
+			if in.Every != nil {
+				r.Every = *in.Every
 			}
 			*slot = &r
 			return nil
@@ -105,6 +131,9 @@ func (rt *Runtime) writeRemotes(w http.ResponseWriter) {
 		case v["token"] == true:
 			v["tokenFrom"] = "secret"
 		}
+		v["every"] = s.Every
+		st := storesync.ReadSealedState(rt.root)
+		v["sealed"] = map[string]any{"on": storesync.SendsSealed(), "at": st.At, "seq": st.Seq, "sessions": st.Sessions, "error": st.Error, "backupAt": st.BackupAt}
 		out["store"] = v
 	}
 	if p := rt.cfg.Planner; p != nil {
@@ -150,16 +179,19 @@ func (rt *Runtime) testRemote(ctx context.Context, kind string) error {
 		if err != nil {
 			return err
 		}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/backups/"+rt.cfg.Store.Project, nil)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/health", nil)
 		res, err := hc.Do(req)
 		if err != nil {
 			return err
 		}
 		defer res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			return fmt.Errorf("the store answered %s", res.Status)
+		switch res.StatusCode {
+		case http.StatusOK:
+			return nil
+		case http.StatusNotFound: // past the token check, so the token works
+			return errors.New("the token works, but this store is older and cannot keep sealed sessions: redeploy it from master")
 		}
-		return nil
+		return fmt.Errorf("the store answered %s", res.Status)
 	case "planner":
 		hc, base, err := storesync.PlannerHTTP(rt.cfg.Planner, 20*time.Second)
 		if err != nil {

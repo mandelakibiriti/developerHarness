@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -238,53 +240,92 @@ func (rt *Runtime) handleHistoryBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	sendMu.Lock()
+	out, code, err := rt.backup(r.Context(), false)
+	sendMu.Unlock()
+	if err != nil {
+		http.Error(w, err.Error(), code)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// backup seals every chat and log and sends it to the store. With onlyChanged it sends nothing when
+// they are the same as at the last backup (out["skipped"] is then true). code is an HTTP status for
+// the error.
+func (rt *Runtime) backup(ctx context.Context, onlyChanged bool) (map[string]any, int, error) {
 	hc, base, err := storesync.HTTP(rt.cfg.Store, 2*time.Minute)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return nil, http.StatusBadRequest, err
 	}
 	key, err := localdb.SealKey()
 	if err != nil {
-		http.Error(w, "backup key: "+err.Error(), http.StatusInternalServerError)
-		return
+		return nil, http.StatusInternalServerError, errors.New("backup key: " + err.Error())
 	}
 	a := localdb.Archive{Made: time.Now().UTC(), Project: rt.cfg.Store.Project}
 	var chats, evs [][]byte
 	if db := rt.historyConn(); db != nil {
 		rt.mirrorHistory()
-		chats, evs, err = db.Export(r.Context())
+		chats, evs, err = db.Export(ctx)
 	} else if chats, err = jsonLines(rt.transcriptsPath()); err == nil {
 		evs, err = jsonLines(filepath.Join(rt.home, "events.jsonl"))
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return nil, http.StatusInternalServerError, err
 	}
+	h := sha256.New()
 	for _, c := range chats {
 		a.Chats = append(a.Chats, c)
+		h.Write(c)
+		h.Write([]byte{'\n'})
 	}
+	h.Write([]byte{0})
 	for _, e := range evs {
 		a.Events = append(a.Events, e)
+		if !bookkeeping(e) {
+			h.Write(e)
+			h.Write([]byte{'\n'})
+		}
+	}
+	fp := hex.EncodeToString(h.Sum(nil))
+	st := storesync.ReadSealedState(rt.root)
+	if onlyChanged && fp == st.BackupFP {
+		return map[string]any{"skipped": true}, 0, nil
 	}
 	sealed, err := localdb.Seal(key, a)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return nil, http.StatusInternalServerError, err
 	}
 	if len(sealed) > 4<<20 {
-		http.Error(w, fmt.Sprintf("the backup is %d MiB once compressed and encrypted, over the store's 4 MiB", len(sealed)>>20), http.StatusRequestEntityTooLarge)
-		return
+		return nil, http.StatusRequestEntityTooLarge, fmt.Errorf("the backup is %d MiB once compressed and encrypted, over the store's 4 MiB", len(sealed)>>20)
 	}
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPut, base+"/api/backups/"+rt.cfg.Store.Project, bytes.NewReader(sealed))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, base+"/api/backups/"+rt.cfg.Store.Project, bytes.NewReader(sealed))
 	req.Header.Set("Content-Type", "application/octet-stream")
 	body, code, err := storeDo(hc, req)
 	if err != nil || code != 200 {
-		http.Error(w, "the store did not take it: "+storeErr(code, body, err), http.StatusBadGateway)
-		return
+		return nil, http.StatusBadGateway, errors.New("the store did not take it: " + storeErr(code, body, err))
 	}
+	// the change that was backed up is recorded only once the store has it
+	st = storesync.ReadSealedState(rt.root)
+	st.BackupFP, st.BackupAt = fp, time.Now().UTC().Format(time.RFC3339)
+	_ = storesync.WriteSealedState(rt.root, st)
 	rt.log.Append(events.Event{Ev: "history-backup", Data: map[string]any{"chats": len(a.Chats), "events": len(a.Events), "bytes": len(sealed)}})
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"chats": len(a.Chats), "events": len(a.Events), "bytes": len(sealed), "stored": json.RawMessage(body)})
+	return map[string]any{"chats": len(a.Chats), "events": len(a.Events), "bytes": len(sealed), "stored": json.RawMessage(body)}, 0, nil
+}
+
+// bookkeeping is an event the harness logs about itself (a send, a backup, a start or stop): it is
+// backed up, but alone it is not a change worth a new backup, or every send would make the next one.
+func bookkeeping(line []byte) bool {
+	var e struct{ Ev string }
+	if json.Unmarshal(line, &e) != nil {
+		return false
+	}
+	switch e.Ev {
+	case "history-backup", "remote-send", "harness-start", "harness-stop":
+		return true
+	}
+	return false
 }
 
 func (rt *Runtime) handleHistoryBackups(w http.ResponseWriter, r *http.Request) {

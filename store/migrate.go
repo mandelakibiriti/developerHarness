@@ -21,6 +21,7 @@ var migrateTables = []struct {
 	{"tombstones", "", nil},
 	{"agent_sessions", "seq", []string{"tokens_reported"}},
 	{"backups", "seq", nil},
+	{"sealed", "", nil},
 }
 
 // Migrate copies the store's data from one database to another (a Postgres URL or a SQLite file). It counts

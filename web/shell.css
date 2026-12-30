@@ -1719,3 +1719,8 @@ a.instance-port:hover, a.instance-port:focus-visible { color: var(--fg); outline
 .secret-import-box summary { cursor: pointer; font-size: 13px; }
 .secret-import-box[open] summary { margin-bottom: 8px; }
 .secret-import-box label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.remote-sched { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.remote-sched .hint { margin: 0 0 8px; }
+.remote-sched label { font-size: 13px; color: var(--muted); }
+.remote-sched .hif-select { flex: 0 1 170px; min-width: 0; }
+.remote-sched .vision-row .btn, .secret-reveal .vision-row .btn, .secret-import-box .vision-row .btn { margin-top: 0; }

@@ -53,6 +53,7 @@ type Store struct {
 	Project string `json:"project"`
 	Token   string `json:"-"` // from the local file; HARNESS_STORE_TOKEN wins
 	Bypass  string `json:"-"` // from the local file; HARNESS_STORE_BYPASS wins
+	Every   string `json:"-"` // from the local file: see Remote.Every
 	Source  string `json:"-"` // "harness.json" or "local"
 }
 
