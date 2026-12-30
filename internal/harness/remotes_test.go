@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/devex/harness/internal/config"
+	"github.com/devex/harness/internal/localdb"
 )
 
 // Settings › Remotes saves to the local file, applies at once, and never sends a token back.
@@ -57,6 +58,28 @@ func TestRemotesAPI(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(cfgPath); string(b) != body {
 		t.Fatal("harness.json was changed")
+	}
+	// a value meant for somewhere else is refused before it is saved, and never echoed
+	t.Setenv("HARNESS_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
+	s, err := localdb.NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec, _ := localdb.ParseSecret(s)
+	for _, c := range []struct{ kind, tok, want string }{
+		{"store", localdb.StoreTokenHash(sec), "store hash"},
+		{"planner", localdb.StoreTokenHash(sec), "store hash"},
+		{"store", "hsu_abc", "planner sync token"},
+		{"planner", "hs1_abc", "your secret itself"},
+		{"planner", "hsk1_abc", "sessions key"},
+	} {
+		code, out := call("PUT", "/api/remotes", `{"kind":"`+c.kind+`","url":"https://private.example","project":"p","token":"`+c.tok+`"}`)
+		if code == 200 || !strings.Contains(out, c.want) || strings.Contains(out, c.tok) {
+			t.Errorf("%s %s…: %d %s", c.kind, c.tok[:4], code, out)
+		}
+	}
+	if rt.cfg.Store.Token != "s3cret" {
+		t.Fatal("a refused token replaced the saved one")
 	}
 	if code, _ := call("PUT", "/api/remotes", `{"kind":"store","url":"http://plain.example","project":"x"}`); code != http.StatusBadRequest {
 		t.Fatal("plain http to another host is refused")
