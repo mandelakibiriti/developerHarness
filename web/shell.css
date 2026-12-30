@@ -1700,3 +1700,14 @@ a.instance-port:hover, a.instance-port:focus-visible { color: var(--fg); outline
 .term-pane .xterm { height: 100%; }
 .workspace { padding-bottom: var(--term-dock, 0px); }
 @media (max-width: 640px) { .term-tools .btn { padding: 0 8px; } .term-tab { max-width: 160px; } }
+
+/* Settings › Remotes */
+.remotes { display: grid; gap: 12px; }
+.remote { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0; min-width: 0; }
+.remote legend { padding: 0 4px; font-weight: 600; }
+.remote > .hint { margin: 0 0 4px; }
+.remote-status { margin: 0 0 12px; font-size: 13px; color: var(--fg); overflow-wrap: anywhere; }
+.remote .field input { width: 100%; box-sizing: border-box; }
+.remote-warn:empty { display: none; }
+.remote-warn { display: grid; gap: 8px; justify-items: start; margin-bottom: 12px; }
+.hint.warn { color: var(--warn); }

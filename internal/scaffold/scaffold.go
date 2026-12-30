@@ -258,7 +258,7 @@ func Init(dir string, port int) (Result, error) {
 	}
 
 	err = fs.WalkDir(harnessassets.FS, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || p == "harness.json" {
+		if err != nil || d.IsDir() || p == "harness.example.json" {
 			return err
 		}
 		b, err := harnessassets.FS.ReadFile(p)
@@ -296,7 +296,7 @@ func Init(dir string, port int) (Result, error) {
 	res.Port = port
 
 	// harness.json goes last: its presence means the instance is complete.
-	tmpl, err := harnessassets.FS.ReadFile("harness.json")
+	tmpl, err := harnessassets.FS.ReadFile("harness.example.json")
 	if err != nil {
 		return res, err
 	}
@@ -304,6 +304,10 @@ func Init(dir string, port int) (Result, error) {
 	if err := json.Unmarshal(tmpl, &cfg); err != nil {
 		return res, err
 	}
+	// where backups and sessions go is each install's own, kept in its local remotes file: a new
+	// project never starts pointed at someone else's store or planner
+	delete(cfg, "store")
+	delete(cfg, "planner")
 	cfg["listen"] = "127.0.0.1:" + strconv.Itoa(port)
 	cfg["rules"] = rulesFor(dir)
 	cfg["level"], cfg["profile"] = "beginner", "core"

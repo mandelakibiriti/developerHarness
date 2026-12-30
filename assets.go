@@ -4,5 +4,5 @@ package harnessassets
 
 import "embed"
 
-//go:embed harness.json tracks/*.json rules/*.md .claude/skills
+//go:embed harness.example.json tracks/*.json rules/*.md .claude/skills
 var FS embed.FS

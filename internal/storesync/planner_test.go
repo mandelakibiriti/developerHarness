@@ -92,7 +92,7 @@ func TestSyncPlannerRefusesWhatItCannotSendSafely(t *testing.T) {
 		t.Errorf("a non-sync token: %v", err)
 	}
 	t.Setenv(PlannerTokenEnv, "hsu_x")
-	if _, err := SyncPlanner(context.Background(), root, &config.Config{}); err == nil || !strings.Contains(err.Error(), "planner.url") {
+	if _, err := SyncPlanner(context.Background(), root, &config.Config{}); err == nil || !strings.Contains(err.Error(), "no planner linked") {
 		t.Errorf("not linked: %v", err)
 	}
 	t.Setenv(PlannerURLEnv, "http://planner.example.com") // plain http to another host

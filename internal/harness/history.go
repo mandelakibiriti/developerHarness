@@ -145,7 +145,7 @@ func (rt *Runtime) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"enabled": rt.historyOn(), "postgres": homeRel(localdb.Bin()), "dir": homeRel(filepath.Join(rt.home, "pg")),
-		"key": homeRel(localdb.KeyPath()), "store": rt.cfg.Store != nil && os.Getenv(storesync.TokenEnv) != ""}
+		"key": homeRel(localdb.KeyPath()), "store": rt.cfg.Store != nil && storesync.StoreToken(rt.cfg.Store) != ""}
 	_, err := os.Stat(localdb.KeyPath())
 	out["has_key"] = err == nil
 	rt.history.mu.Lock()
