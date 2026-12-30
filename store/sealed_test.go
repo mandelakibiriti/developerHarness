@@ -23,7 +23,7 @@ func TestSealedKeepsTheNewest(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(s)
-	defer srv.Close()
+	t.Cleanup(func() { srv.Close(); s.Close() }) // Windows cannot remove an open database file
 	do := func(method, path string, body []byte) (int, []byte) {
 		req, _ := http.NewRequest(method, srv.URL+path, bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+tok)
