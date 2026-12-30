@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -52,9 +53,44 @@ type Server struct {
 
 // New opens the database: a Postgres URL, or the path of a SQLite file. Every request except /healthz needs token:
 // `Authorization: Bearer` for the API, or the browser's password prompt (any user name).
-func New(dsn, token string) (*Server, error) {
-	if len(token) < MinToken {
+func New(dsn, token string) (*Server, error) { return NewAuth(dsn, Auth{Token: token}) }
+
+// Auth is what the store checks a token against: the token itself (HARNESS_STORE_TOKEN), its SHA-256
+// in hex (HARNESS_STORE_TOKEN_SHA256), or both while moving from one to the other. With only the hash,
+// the store's own settings cannot be used to sign in.
+type Auth struct{ Token, SHA256 string }
+
+// AuthFromEnv reads HARNESS_STORE_TOKEN and HARNESS_STORE_TOKEN_SHA256.
+func AuthFromEnv() Auth {
+	return Auth{Token: os.Getenv("HARNESS_STORE_TOKEN"), SHA256: strings.ToLower(strings.TrimSpace(os.Getenv("HARNESS_STORE_TOKEN_SHA256")))}
+}
+
+func (a Auth) wants() ([][32]byte, error) {
+	var out [][32]byte
+	if a.Token != "" {
+		if len(a.Token) < MinToken {
+			return nil, fmt.Errorf("the store token must be at least %d characters", MinToken)
+		}
+		out = append(out, sha256.Sum256([]byte(a.Token)))
+	}
+	if a.SHA256 != "" {
+		b, err := hex.DecodeString(a.SHA256)
+		if err != nil || len(b) != 32 {
+			return nil, errors.New("HARNESS_STORE_TOKEN_SHA256 must be 64 hex characters")
+		}
+		out = append(out, [32]byte(b))
+	}
+	if len(out) == 0 {
 		return nil, fmt.Errorf("the store token must be at least %d characters", MinToken)
+	}
+	return out, nil
+}
+
+// NewAuth is New with the token given as Auth.
+func NewAuth(dsn string, auth Auth) (*Server, error) {
+	wants, err := auth.wants()
+	if err != nil {
+		return nil, err
 	}
 	d, err := openDB(dsn)
 	if err != nil {
@@ -90,7 +126,7 @@ func New(dsn, token string) (*Server, error) {
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
-	root.Handle("/", authed(token, mux))
+	root.Handle("/", authed(wants, mux))
 	// The planner is its own service now. Old links get a pointer, not a sign-in prompt.
 	for _, p := range []string{"/planner", "/planner/", "/api/app/"} {
 		root.HandleFunc(p, plannerMoved)
@@ -134,8 +170,7 @@ func headers(next http.Handler) http.Handler {
 	})
 }
 
-func authed(token string, next http.Handler) http.Handler {
-	want := sha256.Sum256([]byte(token))
+func authed(wants [][32]byte, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
@@ -149,7 +184,11 @@ func authed(token string, next http.Handler) http.Handler {
 		sum := sha256.Sum256([]byte(got))
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		if subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
+		ok = false
+		for _, want := range wants {
+			ok = subtle.ConstantTimeCompare(sum[:], want[:]) == 1 || ok
+		}
+		if !ok {
 			h.Set("WWW-Authenticate", `Basic realm="harness store: any user name, the password is your HARNESS_STORE_TOKEN"`)
 			http.Error(w, "missing or wrong token: sign in with any user name and your HARNESS_STORE_TOKEN as the password", http.StatusUnauthorized)
 			return

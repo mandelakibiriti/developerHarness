@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"connectrpc.com/connect"
@@ -95,7 +96,16 @@ func (rt *Runtime) writeRemotes(w http.ResponseWriter) {
 	}
 	out := map[string]any{"file": homeRel(config.LocalPath()), "inRepo": raw != nil && (raw.Store != nil || raw.Planner != nil)}
 	if s := rt.cfg.Store; s != nil {
-		out["store"] = view(s.URL, s.Project, s.Source, storesync.StoreToken(s), s.Bypass != "")
+		v := view(s.URL, s.Project, s.Source, storesync.StoreToken(s), s.Bypass != "")
+		switch {
+		case os.Getenv(storesync.TokenEnv) != "":
+			v["tokenFrom"] = "exported"
+		case s.Token != "":
+			v["tokenFrom"] = "saved"
+		case v["token"] == true:
+			v["tokenFrom"] = "secret"
+		}
+		out["store"] = v
 	}
 	if p := rt.cfg.Planner; p != nil {
 		out["planner"] = view(storesync.PlannerURL(p), p.Project, p.Source, storesync.PlannerToken(p), p.Bypass != "")

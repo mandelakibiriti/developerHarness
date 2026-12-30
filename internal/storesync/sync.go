@@ -26,6 +26,7 @@ import (
 	"github.com/devex/harness/internal/events"
 	"github.com/devex/harness/internal/gate"
 	"github.com/devex/harness/internal/improve"
+	"github.com/devex/harness/internal/localdb"
 	pb "github.com/devex/harness/store/storev1"
 	"github.com/devex/harness/store/storev1/storev1connect"
 )
@@ -108,17 +109,24 @@ func HTTP(s *config.Store, wait time.Duration) (*http.Client, string, error) {
 	}
 	tok := StoreToken(s)
 	if tok == "" {
-		return nil, "", errors.New("no store token: add it in Settings › Remotes, or set " + TokenEnv)
+		return nil, "", errors.New("no store token: import your secret (Settings › Secret, or `harness secret import`), add a token under Settings › Remotes, or set " + TokenEnv)
 	}
 	return noRedirect(tok, or(os.Getenv(BypassEnv), s.Bypass), BypassEnv, wait), strings.TrimRight(s.URL, "/"), nil
 }
 
-// StoreToken is the store token: HARNESS_STORE_TOKEN, else the local remotes file's.
+// StoreToken is the store token: HARNESS_STORE_TOKEN, else the local remotes file's, else the one
+// made from this machine's secret (localdb.StoreToken).
 func StoreToken(s *config.Store) string {
-	if s == nil {
-		return os.Getenv(TokenEnv)
+	t := os.Getenv(TokenEnv)
+	if t == "" && s != nil {
+		t = s.Token
 	}
-	return or(os.Getenv(TokenEnv), s.Token)
+	if t == "" {
+		if sec, err := localdb.ReadSecret(); err == nil && sec != nil {
+			t = localdb.StoreToken(sec)
+		}
+	}
+	return t
 }
 
 func or(a, b string) string {

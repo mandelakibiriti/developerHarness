@@ -243,7 +243,7 @@ func (rt *Runtime) handleHistoryBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	key, err := localdb.Key(true)
+	key, err := localdb.SealKey()
 	if err != nil {
 		http.Error(w, "backup key: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -321,9 +321,9 @@ func (rt *Runtime) handleHistoryRestore(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	key, err := localdb.Key(false)
+	keys, err := localdb.OpenKeys()
 	if err != nil {
-		http.Error(w, "no backup key at "+homeRel(localdb.KeyPath())+": copy the key you backed up with there", http.StatusBadRequest)
+		http.Error(w, err.Error()+" (Settings › Secret)", http.StatusBadRequest)
 		return
 	}
 	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, base+"/api/backups/"+rt.cfg.Store.Project+"/"+strconv.FormatInt(in.ID, 10), nil)
@@ -332,7 +332,7 @@ func (rt *Runtime) handleHistoryRestore(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "could not fetch it: "+storeErr(code, body, err), http.StatusBadGateway)
 		return
 	}
-	a, err := localdb.Unseal(key, rt.cfg.Store.Project, body)
+	a, err := localdb.UnsealAny(keys, rt.cfg.Store.Project, body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
