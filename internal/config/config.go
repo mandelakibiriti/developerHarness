@@ -43,11 +43,16 @@ type Config struct {
 	Planner *Planner `json:"planner,omitempty"`
 }
 
-// Store says where approved gates, rule packs and gate verdicts are published.
-// The token is never in this file: it comes from HARNESS_STORE_TOKEN.
+// Store says where approved gates, rule packs and gate verdicts are published, and backups go.
+// Prefer the local remotes file (local.go) to harness.json for it: an address here is visible to
+// anyone who can read the repo. The token is never in harness.json: it comes from the local file
+// or HARNESS_STORE_TOKEN.
 type Store struct {
 	URL     string `json:"url"`
 	Project string `json:"project"`
+	Token   string `json:"-"` // from the local file; HARNESS_STORE_TOKEN wins
+	Bypass  string `json:"-"` // from the local file; HARNESS_STORE_BYPASS wins
+	Source  string `json:"-"` // "harness.json" or "local"
 }
 
 // Planner says where to send this machine's agent sessions. The token is never in this file: it comes
@@ -55,6 +60,9 @@ type Store struct {
 type Planner struct {
 	URL     string `json:"url"`
 	Project string `json:"project"`
+	Token   string `json:"-"` // from the local file; HARNESS_PLANNER_TOKEN wins
+	Bypass  string `json:"-"` // from the local file; HARNESS_PLANNER_BYPASS wins
+	Source  string `json:"-"` // "harness.json" or "local"
 }
 
 // CheckStoreURL allows https, or plain http to this machine: the token goes with every call.
@@ -201,6 +209,9 @@ func Load(path string) (*Config, error) {
 		for k, v := range c.Tools[i].Env {
 			c.Tools[i].Env[k] = Expand(v, td)
 		}
+	}
+	if err := c.applyLocal(path); err != nil {
+		return nil, err
 	}
 	if err := c.Validate(); err != nil {
 		return nil, err

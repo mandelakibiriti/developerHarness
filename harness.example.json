@@ -38,10 +38,6 @@
     "rules/architecture.md",
     "standards/rules.md"
   ],
-  "store": {
-    "project": "developerHarness",
-    "url": "https://developer-harness.vercel.app"
-  },
   "tools": [
     {
       "health": "http://127.0.0.1:4401/",
@@ -96,7 +92,7 @@
       "profile": "core",
       "tab": "Trail",
       "theme": "shadcn",
-      "version": "@camtrik/agent-trail@\u003cpin\u003e"
+      "version": "@camtrik/agent-trail@<pin>"
     },
     {
       "command": [

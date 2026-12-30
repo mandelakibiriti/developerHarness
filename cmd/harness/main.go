@@ -72,6 +72,8 @@ func main() {
 		cmdStore(os.Args[2:])
 	case "planner":
 		cmdPlanner(os.Args[2:])
+	case "remote":
+		cmdRemote(os.Args[2:])
 	case "gate":
 		cmdGate(os.Args[2:])
 	case "qe":
@@ -123,6 +125,8 @@ Usage:
   harness gate approve [id...]         a person reviews the proposals, at a terminal
   harness store    sync | status | pull --from PROJECT | projects | insights [--json]
   harness planner  sync | status   (send agent sessions to a linked portal_planner)
+  harness remote   list | set store|planner --url U --project P [--token -] [--bypass -] | remove store|planner | import
+                   where backups and sessions go, kept in your user config folder, never in harness.json
   harness store    delete --project NAME | allow --project NAME   (a person, at a terminal)
   harness gate     --name <name> --result pass|fail|unknown [--output path] [--hint-rung N]   record a claim
   harness qe       run | list   (run the project's Go tests and record them for the Quality tab / list proposed tests)

@@ -108,6 +108,9 @@ func (rt *Runtime) SetTrack(tr *track.Track) {
 // and the harness.json path (for persisting the level toggle).
 func (rt *Runtime) SetProject(root, configPath string) {
 	rt.root = root
+	if abs, err := filepath.Abs(configPath); err == nil {
+		configPath = abs
+	}
 	rt.configPath = configPath
 }
 
@@ -415,6 +418,8 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/jobs", rt.handleJobs)
 	mux.HandleFunc("/api/history", rt.handleHistory)
 	mux.HandleFunc("/api/planner", rt.handlePlanner)
+	mux.HandleFunc("/api/remotes", rt.handleRemotes)
+	mux.HandleFunc("/api/remotes/", rt.handleRemotes)
 	mux.HandleFunc("/api/history/chats", rt.handleHistoryChats)
 	mux.HandleFunc("/api/history/backup", rt.handleHistoryBackup)
 	mux.HandleFunc("/api/history/backups", rt.handleHistoryBackups)

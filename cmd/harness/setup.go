@@ -167,7 +167,18 @@ func setup(root, cfgPath string, s setupFlags) {
 		fatal(err)
 		s.project = filepath.Base(abs)
 	}
-	fatal(editConfig(cfgPath, s.store, s.project))
+	fatal(editConfig(cfgPath))
+	if s.store != "" {
+		// the store's address is this install's own: it goes in the local remotes file, not harness.json
+		lp, err := config.LocalFor(cfgPath)
+		fatal(err)
+		r := &config.Remote{URL: s.store, Project: s.project}
+		if lp.Store != nil {
+			r.Token, r.Bypass = lp.Store.Token, lp.Store.Bypass
+		}
+		lp.Store = r
+		fatal(config.SaveLocal(cfgPath, lp))
+	}
 	cfg, err = config.Load(cfgPath)
 	fatal(err)
 
@@ -175,7 +186,7 @@ func setup(root, cfgPath string, s setupFlags) {
 		approveGates(cfg, root, cfgPath, in, nil)
 	}
 	if cfg.Store != nil {
-		fmt.Printf("gates, rules and verdicts sync to %s in the background (token from %s); see `harness store status`\n", cfg.Store.URL, storesync.TokenEnv)
+		fmt.Printf("gates, rules and verdicts sync to %s in the background (token from `harness remote set store --token -` or %s); see `harness store status`\n", cfg.Store.URL, storesync.TokenEnv)
 		syncInBackground(cfg, cfgPath)
 	}
 	fmt.Println("standards are in standards/. To derive project-specific gates and rules from the docs, tell your agent: use the project-standards skill")
@@ -222,8 +233,8 @@ func briefText(scope, outcomes string, docs []string) string {
 	return b.String()
 }
 
-// editConfig adds the project's rule pack, and the store when a URL is given.
-func editConfig(path, storeURL, project string) error {
+// editConfig adds the project's rule pack.
+func editConfig(path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -240,12 +251,6 @@ func editConfig(path, storeURL, project string) error {
 	}
 	if !has {
 		m["rules"], changed = append(rules, storesync.ProjectRules), true
-	}
-	if storeURL != "" {
-		if err := config.CheckStoreURL(storeURL); err != nil {
-			return err
-		}
-		m["store"], changed = map[string]any{"url": storeURL, "project": project}, true
 	}
 	if !changed {
 		return nil

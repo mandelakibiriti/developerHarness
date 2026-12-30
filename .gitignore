@@ -11,3 +11,6 @@ innovation-developer-agent-idev/
 .env
 .env.*
 !.env.example
+
+# each install's own settings: copy harness.example.json; store and planner addresses go in `harness remote`, not here
+harness.json

@@ -2223,27 +2223,91 @@ async function renderSettings() {
   renderConnected();
   pane.appendChild(await visionCard());
   pane.appendChild(await historyCard());
-  pane.appendChild(await plannerCard());
+  pane.appendChild(await remotesCard());
 }
 
-// plannerCard shows the link to a portal_planner. The address and project are in harness.json and the
-// token in the terminal (HARNESS_PLANNER_TOKEN), like the store's: this page never takes or shows it.
-async function plannerCard() {
+// remotesCard is Settings › Remotes: where this install sends backups (the store) and agent sessions
+// (a planner). Addresses and tokens are saved in a file in the user's config folder, never in
+// harness.json or the repo, so only this person knows them. Tokens go in and never come back out.
+async function remotesCard() {
   const card = el("div", "harness-input-form");
-  card.appendChild(el("div", "hif-form-title", "Planner"));
-  const status = el("p", "hint", "");
-  const send = Kit.button("save", "send", null, "Send sessions now");
-  let st = {};
-  const show = () => {
-    status.textContent = !st.linked ? "Not linked. Add planner.url and planner.project to harness.json, make a sync token in the planner's Settings and start the harness with HARNESS_PLANNER_TOKEN set to it. Only agent sessions are sent: no code, task text or conversations."
-      : !st.token ? "Linked to " + st.url + " as " + st.project + ", but HARNESS_PLANNER_TOKEN is not set in the terminal that started the harness."
-      : st.error ? "✗ " + st.error
-      : "Linked to " + st.url + " as " + st.project + (!st.at ? " · not sent yet" : st.sent ? " · sent " + st.sent + " at " + new Date(st.at).toLocaleString() : " · no agent sessions to send yet");
-    send.disabled = !st.linked || !st.token;
+  card.appendChild(el("div", "hif-form-title", "Remotes"));
+  card.appendChild(el("p", "hint", "Where this install sends its encrypted backups and its agent sessions. Addresses and tokens are kept on this computer only, never in harness.json, so a public repo does not show them. Only agent sessions go to a planner: no code, task text or conversations."));
+  const inRepo = el("div", "remote-warn");
+  const body = el("div", "remotes");
+  card.append(inRepo, body);
+  let d = {};
+  const load = async (opts, path) => {
+    try { d = await fetchJSON(path || "/api/remotes", opts); } catch (e) { Kit.toast("✗ " + e.message, true); }
+    render();
   };
-  const load = async (opts) => { try { st = await fetchJSON("/api/planner", opts); } catch (e) { st.error = e.message; } show(); };
-  send.onclick = async () => { send.disabled = true; status.textContent = "Sending…"; await load({ method: "POST" }); };
-  card.append(status, send);
+  const json = (method, data) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const kinds = [
+    { kind: "store", title: "Store", what: "Backups of chats and logs, encrypted here first, plus gates, verdicts and runs.", token: "Store token" },
+    { kind: "planner", title: "Planner", what: "Agent session totals: tokens, cost and checks. The token is a sync token (hsu_…) from the planner's Settings.", token: "Sync token" },
+  ];
+  const render = () => {
+    inRepo.replaceChildren();
+    if (d.inRepo) {
+      inRepo.appendChild(el("p", "hint warn", "harness.json in this project has a store or planner address. Anyone who can read the repo sees it. Move it here, then delete the store and planner blocks from harness.json."));
+      inRepo.appendChild(Kit.button("save", "remotes", () => load({ method: "POST" }, "/api/remotes/import"), "Move to this computer"));
+    }
+    body.replaceChildren();
+    for (const k of kinds) body.appendChild(remoteForm(k, d[k.kind]));
+    if (d.file) body.appendChild(el("p", "hint", "Kept in " + d.file + ". Exported HARNESS_* variables still win over it."));
+  };
+  const remoteForm = (k, r) => {
+    const box = el("fieldset", "remote");
+    box.appendChild(el("legend", "", k.title));
+    box.appendChild(el("p", "hint", k.what));
+    const status = el("p", "remote-status", "");
+    status.setAttribute("aria-live", "polite");
+    status.textContent = !r ? "Not set." : (r.source === "harness.json" ? "From harness.json (visible in the repo) · " : "On this computer · ")
+      + r.url + " as " + r.project + " · token " + (r.token ? "saved" : "missing") + (r.bypass ? " · bypass saved" : "");
+    const input = (label, type, val, ph) => {
+      const i = el("input", "hif-input");
+      i.type = type;
+      i.value = val || "";
+      if (ph) i.placeholder = ph;
+      i.autocomplete = type === "password" ? "new-password" : "off";
+      i.spellcheck = false;
+      return [i, field(label, i)];
+    };
+    const [url, fu] = input("Address", "url", r && r.url, "https://…");
+    const [proj, fp] = input("Project name there", "text", r && r.project, "e.g. my-laptop");
+    const [tok, ft] = input(k.token, "password", "", r && r.token ? "saved · leave blank to keep" : "paste it here");
+    const [byp, fb] = input("Vercel bypass secret (only if protected)", "password", "", r && r.bypass ? "saved · leave blank to keep" : "optional");
+    const save = Kit.button("save", k.kind, async () => {
+      await load(json("PUT", { kind: k.kind, url: url.value.trim(), project: proj.value.trim(), token: tok.value.trim(), bypass: byp.value.trim() }));
+      Kit.toast("Saved " + k.title.toLowerCase());
+    }, "Save");
+    const test = Kit.button("test", k.kind, async () => {
+      test.disabled = true;
+      status.textContent = "Testing…";
+      try { await fetchJSON("/api/remotes/test?kind=" + k.kind, { method: "POST" }); status.textContent = "✓ " + k.title + " answered and took the token."; }
+      catch (e) { status.textContent = "✗ " + e.message.trim(); }
+      test.disabled = false;
+    }, "Test");
+    test.disabled = !r || !r.token;
+    const row = el("div", "vision-row");
+    row.append(save, test);
+    if (r && r.source === "local") row.appendChild(Kit.button("remove", k.kind, () => load({ method: "DELETE" }, "/api/remotes?kind=" + k.kind), "Remove"));
+    if (k.kind === "planner") {
+      const send = Kit.button("save", "send", async () => {
+        send.disabled = true;
+        status.textContent = "Sending…";
+        try {
+          const st = await fetchJSON("/api/planner", { method: "POST" });
+          status.textContent = st.error ? "✗ " + st.error : st.sent ? "✓ Sent " + st.sent + " session(s)." : "No agent sessions to send yet.";
+        } catch (e) { status.textContent = "✗ " + e.message; }
+        send.disabled = false;
+      }, "Send sessions now");
+      send.disabled = !r || !r.token;
+      row.appendChild(send);
+    }
+    box.append(status, fu, fp, ft, fb, row);
+    return box;
+  };
   await load();
   return card;
 }
@@ -2268,7 +2332,7 @@ async function historyCard() {
     toggle.textContent = st.running ? "Turn off" : "Turn on";
     toggle.disabled = !st.postgres;
     backup.disabled = !st.store;
-    backup.title = st.store ? "" : "Set store.url and store.project in harness.json, and HARNESS_STORE_TOKEN";
+    backup.title = st.store ? "" : "Add a store with its token under Remotes below";
   };
   const load = async () => { try { st = await fetchJSON("/api/history"); } catch (e) { st = { error: e.message }; } show(); };
   toggle.onclick = async () => {

@@ -106,11 +106,26 @@ func HTTP(s *config.Store, wait time.Duration) (*http.Client, string, error) {
 	if s == nil {
 		return nil, "", errors.New("no store in harness.json: set store.url and store.project")
 	}
-	tok := os.Getenv(TokenEnv)
+	tok := StoreToken(s)
 	if tok == "" {
-		return nil, "", errors.New(TokenEnv + " is not set")
+		return nil, "", errors.New("no store token: add it in Settings › Remotes, or set " + TokenEnv)
 	}
-	return noRedirect(tok, os.Getenv(BypassEnv), BypassEnv, wait), strings.TrimRight(s.URL, "/"), nil
+	return noRedirect(tok, or(os.Getenv(BypassEnv), s.Bypass), BypassEnv, wait), strings.TrimRight(s.URL, "/"), nil
+}
+
+// StoreToken is the store token: HARNESS_STORE_TOKEN, else the local remotes file's.
+func StoreToken(s *config.Store) string {
+	if s == nil {
+		return os.Getenv(TokenEnv)
+	}
+	return or(os.Getenv(TokenEnv), s.Token)
+}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // noRedirect is a client that sends the token and never follows a redirect, so it never reaches another host.

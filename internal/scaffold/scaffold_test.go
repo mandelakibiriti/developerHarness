@@ -168,3 +168,29 @@ func TestUpgradingAnOlderProjectKeepsItsFiles(t *testing.T) {
 		t.Fatalf("%v %s", err, b)
 	}
 }
+
+// A new project never starts pointed at another install's store or planner, and gets no example file.
+func TestInitStartsWithNoRemotes(t *testing.T) {
+	t.Setenv("HARNESS_HOME", t.TempDir())
+	dir := t.TempDir()
+	if _, err := Init(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "harness.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg["store"]; ok {
+		t.Error("harness.json has a store")
+	}
+	if _, ok := cfg["planner"]; ok {
+		t.Error("harness.json has a planner")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "harness.example.json")); err == nil {
+		t.Error("the template was copied in as well")
+	}
+}

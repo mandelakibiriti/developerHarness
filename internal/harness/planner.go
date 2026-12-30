@@ -3,7 +3,6 @@ package harness
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 
 	"github.com/devex/harness/internal/storesync"
 )
@@ -23,7 +22,7 @@ func (rt *Runtime) handlePlanner(w http.ResponseWriter, r *http.Request) {
 	}
 	st := storesync.ReadPlannerState(rt.root)
 	out := map[string]any{"linked": rt.cfg.Planner != nil, "url": storesync.PlannerURL(rt.cfg.Planner),
-		"token": os.Getenv(storesync.PlannerTokenEnv) != "", "at": st.At, "error": st.Error, "sent": st.Sent}
+		"token": storesync.PlannerToken(rt.cfg.Planner) != "", "at": st.At, "error": st.Error, "sent": st.Sent}
 	if rt.cfg.Planner != nil {
 		out["project"] = rt.cfg.Planner.Project
 	}

@@ -124,7 +124,7 @@ func syncInBackground(cfg *config.Config, cfgPath string) {
 	if err != nil {
 		return
 	}
-	for cmd, on := range map[string]bool{"store": cfg.Store != nil, "planner": cfg.Planner != nil && os.Getenv(storesync.PlannerTokenEnv) != ""} {
+	for cmd, on := range map[string]bool{"store": cfg.Store != nil, "planner": cfg.Planner != nil && storesync.PlannerToken(cfg.Planner) != ""} {
 		if !on {
 			continue
 		}
@@ -163,12 +163,12 @@ func cmdPlanner(args []string) {
 
 func plannerStatus(root string, cfg *config.Config) string {
 	if cfg.Planner == nil {
-		return "planner: not linked (set planner.url and planner.project in harness.json, and " + storesync.PlannerTokenEnv + ")"
+		return "planner: not linked (add one in Settings › Remotes, or `harness remote set planner`)"
 	}
 	where := storesync.PlannerURL(cfg.Planner) + " as " + cfg.Planner.Project
 	st := storesync.ReadPlannerState(root)
 	switch {
-	case os.Getenv(storesync.PlannerTokenEnv) == "":
+	case storesync.PlannerToken(cfg.Planner) == "":
 		return "planner: " + where + ", but " + storesync.PlannerTokenEnv + " is not set"
 	case st.At == "":
 		return "planner: " + where + ", never synced"
