@@ -83,3 +83,14 @@ func TestSaveLocalRejectsBadRemotes(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingConfigSaysWhatToDo(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Load(filepath.Join(dir, "harness.json")); err == nil || !strings.Contains(err.Error(), "harness init") {
+		t.Fatalf("no file: %v", err)
+	}
+	os.WriteFile(filepath.Join(dir, "harness.example.json"), []byte("{}"), 0o644)
+	if _, err := Load(filepath.Join(dir, "harness.json")); err == nil || !strings.Contains(err.Error(), "cp harness.example.json harness.json") {
+		t.Fatalf("a clone of the harness: %v", err)
+	}
+}
