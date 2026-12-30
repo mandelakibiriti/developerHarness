@@ -40,6 +40,14 @@ func (rt *Runtime) handleGraphFolders(w http.ResponseWriter, r *http.Request) {
 			built[strings.TrimPrefix(filepath.ToSlash(rel), ".")] = s.Slug
 		}
 	}
+	// from ~, the @ search would walk ~/Library (app data, not work) for seconds
+	homeLib := ""
+	if h, err := os.UserHomeDir(); err == nil {
+		if r, err := filepath.EvalSymlinks(h); err == nil {
+			h = r // the working folder is resolved too
+		}
+		homeLib = filepath.Join(h, "Library")
+	}
 	skip := func(p string) bool { return skipGraphDir(p) }
 	reply := func(v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -51,7 +59,7 @@ func (rt *Runtime) handleGraphFolders(w http.ResponseWriter, r *http.Request) {
 			if err != nil || !d.IsDir() || p == root {
 				return nil
 			}
-			if skip(p) {
+			if skip(p) || p == homeLib {
 				return filepath.SkipDir
 			}
 			rel, _ := filepath.Rel(root, p)

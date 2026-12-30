@@ -119,3 +119,22 @@ func TestEveryFolderKeepsItsGraphWhateverTheWorkingFolder(t *testing.T) {
 		t.Errorf("context project: %+v", c)
 	}
 }
+
+// Home itself is a working folder ("cd ~" and the ~ crumb), and the @ search
+// from there leaves ~/Library out: it is app data and takes seconds to walk.
+func TestHomeIsAWorkingFolderAndItsSearchSkipsLibrary(t *testing.T) {
+	do, _ := craftRuntime(t)
+	home := os.Getenv("HOME")
+	os.MkdirAll(filepath.Join(home, "Library", "zzapp"), 0o755)
+	os.MkdirAll(filepath.Join(home, "code", "zzwork"), 0o755)
+	if rec := do("POST", "/api/workdir", `{"path":"~"}`); rec.Code != 200 {
+		t.Fatalf("cd ~: %d %s", rec.Code, rec.Body)
+	}
+	got := do("GET", "/api/graph/folders?q=@zz", "").Body.String()
+	if !strings.Contains(got, "code/zzwork") || strings.Contains(got, "zzapp") {
+		t.Errorf("search from ~: %s", got)
+	}
+	if l := do("GET", "/api/graph/folders?dir=", "").Body.String(); !strings.Contains(l, `"name":"Library"`) {
+		t.Errorf("~/Library should still be listed: %s", l)
+	}
+}
