@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // LocalPath is the local remotes file: HARNESS_LOCAL_CONFIG, else <user config dir>/harness/remotes.json.
@@ -33,6 +34,27 @@ type Remote struct {
 	Project string `json:"project"`
 	Token   string `json:"token,omitempty"`
 	Bypass  string `json:"bypass,omitempty"`
+	// Every is how often the store gets the sealed session summary and, when anything changed, a
+	// backup: a duration from 15m to 24h, or "off" for only when asked. Empty is DefaultEvery.
+	Every string `json:"every,omitempty"`
+}
+
+// DefaultEvery is how often sealed sessions and backups go to the store when nothing is set.
+const DefaultEvery = time.Hour
+
+// SendEvery reads a Remote's Every: 0 for off.
+func SendEvery(every string) (time.Duration, error) {
+	switch every {
+	case "":
+		return DefaultEvery, nil
+	case "off":
+		return 0, nil
+	}
+	d, err := time.ParseDuration(every)
+	if err != nil || d < 15*time.Minute || d > 24*time.Hour {
+		return 0, fmt.Errorf("send every must be off, or 15m to 24h")
+	}
+	return d, nil
 }
 
 // LocalProject is one project folder's remotes.
@@ -95,6 +117,9 @@ func SaveLocal(configPath string, p LocalProject) error {
 		}
 		if !validProject(r.Project) {
 			return fmt.Errorf("project must be 1 to 64 letters, digits, dots, dashes or underscores")
+		}
+		if _, err := SendEvery(r.Every); err != nil {
+			return err
 		}
 	}
 	f, err := readLocal()
@@ -169,7 +194,7 @@ func (c *Config) applyLocal(configPath string) error {
 		c.Planner.Source = "harness.json"
 	}
 	if r := lp.Store; r != nil {
-		c.Store = &Store{URL: r.URL, Project: r.Project, Token: r.Token, Bypass: r.Bypass, Source: "local"}
+		c.Store = &Store{URL: r.URL, Project: r.Project, Token: r.Token, Bypass: r.Bypass, Every: r.Every, Source: "local"}
 	}
 	if r := lp.Planner; r != nil {
 		c.Planner = &Planner{URL: r.URL, Project: r.Project, Token: r.Token, Bypass: r.Bypass, Source: "local"}

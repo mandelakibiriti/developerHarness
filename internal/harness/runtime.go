@@ -65,6 +65,7 @@ type Runtime struct {
 
 	budget     *budget.Tracker
 	budgetStop chan struct{}
+	schedStop  chan struct{} // the store schedule (schedule.go)
 	scopeDesc  string
 
 	root       string
@@ -146,6 +147,7 @@ func (rt *Runtime) Start() error {
 	if rt.historyOn() {
 		go rt.startHistory()
 	}
+	rt.startSchedule()
 	rt.llmAvail = map[string]availEntry{}
 	for _, t := range tools {
 		if t.Scope != nil {
@@ -544,6 +546,9 @@ func (rt *Runtime) Stop() {
 	rt.stopHistory()
 	if rt.budgetStop != nil {
 		close(rt.budgetStop)
+	}
+	if rt.schedStop != nil {
+		close(rt.schedStop)
 	}
 	rt.mu.Lock()
 	order := append([]string(nil), rt.order...)

@@ -201,6 +201,9 @@ func sync(ctx context.Context, root string, cfg *config.Config, st *State) error
 	if err := sendRuns(ctx, c, cfg, evs); err != nil {
 		return err
 	}
+	if SendsSealed() { // with a secret, sessions go only sealed (SendSealed), never in the clear
+		return nil
+	}
 	_, err = sendSessions(ctx, c, root, cfg.Store.Project, evs)
 	return err
 }
@@ -227,16 +230,34 @@ type localSession struct {
 // checks that ran in the project while it was open. The store keeps the
 // latest copy of each, so sending again is how a running session grows.
 func sendSessions(ctx context.Context, c storev1connect.StandardsServiceClient, root, project string, evs []events.Event) (int, error) {
+	xs, err := sessionList(root, evs)
+	if err != nil || len(xs) == 0 {
+		return 0, err
+	}
+	total := len(xs)
+	for len(xs) > 0 {
+		n := min(maxSessions, len(xs))
+		if _, err := c.RecordSessions(ctx, connect.NewRequest(&pb.RecordSessionsRequest{Project: project, Sessions: xs[:n]})); err != nil {
+			return 0, err
+		}
+		xs = xs[n:]
+	}
+	return total, nil
+}
+
+// sessionList is every agent session on this machine (the newest maxSessions), with the gate checks
+// that ran during each, from .harness/sessions.json.
+func sessionList(root string, evs []events.Event) ([]*pb.AgentSession, error) {
 	b, err := os.ReadFile(filepath.Join(root, ".harness", "sessions.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
+		return nil, nil
 	}
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	var local []localSession
 	if err := json.Unmarshal(b, &local); err != nil {
-		return 0, fmt.Errorf("read sessions: %w", err)
+		return nil, fmt.Errorf("read sessions: %w", err)
 	}
 	if len(local) > maxSessions {
 		local = local[len(local)-maxSessions:] // the newest
@@ -258,15 +279,7 @@ func sendSessions(ctx context.Context, c storev1connect.StandardsServiceClient, 
 		x.Evals, x.EvalsPassed = evalsBetween(evs, l.Started.UTC(), end)
 		xs = append(xs, x)
 	}
-	total := len(xs)
-	for len(xs) > 0 {
-		n := min(maxSessions, len(xs))
-		if _, err := c.RecordSessions(ctx, connect.NewRequest(&pb.RecordSessionsRequest{Project: project, Sessions: xs[:n]})); err != nil {
-			return 0, err
-		}
-		xs = xs[n:]
-	}
-	return total, nil
+	return xs, nil
 }
 
 // maxSessions is the most sessions one sync sends: the store's per-request cap.

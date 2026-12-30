@@ -87,7 +87,7 @@ func openDB(dsn string) (*db, error) {
 	if err != nil {
 		return nil, err
 	}
-	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean, "{BLOB}", blob).Replace(schema + ";" + sessionSchema + ";" + backupSchema)
+	ddl := strings.NewReplacer("{SEQ}", seq, "{BOOL}", boolean, "{BLOB}", blob).Replace(schema + ";" + sessionSchema + ";" + backupSchema + ";" + sealedSchema)
 	for _, st := range strings.Split(ddl, ";") { // pgx runs one statement per call
 		if strings.TrimSpace(st) == "" {
 			continue
@@ -316,6 +316,9 @@ func (d *db) deleteProject(ctx context.Context, project string) (*pb.DeleteProje
 		return nil, err
 	}
 	if out.Verdicts, err = count("verdicts"); err != nil {
+		return nil, err
+	}
+	if _, err = count("sealed"); err != nil {
 		return nil, err
 	}
 	if out.Runs, err = count("runs"); err != nil {

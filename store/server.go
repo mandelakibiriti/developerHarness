@@ -123,6 +123,12 @@ func NewAuth(dsn string, auth Auth) (*Server, error) {
 	mux.HandleFunc("PUT /api/backups/{project}", s.putBackup)
 	mux.HandleFunc("GET /api/backups/{project}", s.listBackups)
 	mux.HandleFunc("GET /api/backups/{project}/{id}", s.getBackup)
+	mux.HandleFunc("PUT /v1/sealed/{project}/sessions", s.putSealed)
+	mux.HandleFunc("GET /v1/sealed/{project}/sessions", s.getSealed)
+	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"v":1}`)
+	})
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
