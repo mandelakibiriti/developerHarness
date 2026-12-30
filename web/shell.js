@@ -1965,9 +1965,12 @@ async function renderSettings() {
     return;
   }
 
+  pane.classList.add("settings");
+  const cols = el("div", "settings-cols");
+  pane.appendChild(cols);
   const form = el("div", "harness-input-form");
-  form.appendChild(el("div", "hif-form-title", "Connect an LLM provider"));
-  form.appendChild(el("p", "hint", "Keys are stored locally in .harness/llm.json, one per provider."));
+  cardHead(form, "Connect an LLM provider", "Keys stay on this computer, one per provider.",
+    "Keys are stored in .harness/llm.json, one per provider. A custom connection is any OpenAI-compatible (…/chat/completions) or Anthropic-compatible (…/messages) endpoint.");
 
   function step(n, label) {
     const wrap = el("div", "step");
@@ -2004,7 +2007,7 @@ async function renderSettings() {
   custom.appendChild(field("Base URL", cBase));
   custom.appendChild(field("Protocol", cProto));
   custom.appendChild(field("Model (optional)", cModel));
-  custom.appendChild(el("p", "hint", "OpenAI-compatible calls …/chat/completions; Anthropic-compatible calls …/messages. Paste either the base or a full endpoint URL: it is trimmed to the base. https only, except localhost."));
+  custom.appendChild(el("p", "hint", "Paste the base or a full endpoint URL. https only, except localhost."));
   const connActions = el("div", "row");
   const removeBtn = Kit.decorate(el("button", "btn secondary", ""), "remove", undefined, "Remove connection");
   connActions.appendChild(removeBtn);
@@ -2037,7 +2040,7 @@ async function renderSettings() {
   s3.appendChild(modelRow);
   s3.hidden = true;
 
-  pane.appendChild(form);
+  cols.appendChild(form);
 
   // connected providers
   const conn = el("div", "harness-input-form");
@@ -2048,10 +2051,8 @@ async function renderSettings() {
   conn.appendChild(connHead);
   const connList = el("div", "");
   conn.appendChild(connList);
-  pane.appendChild(conn);
+  cols.appendChild(conn);
 
-  pane.appendChild(el("p", "pane-title", "Skill level"));
-  pane.appendChild(el("p", "hint", "Use the Skill selector in the top bar to change level at any time."));
 
   function isSaved(id) { return (state.llm.configured || []).includes(id); }
   const NEW = "__new";
@@ -2073,8 +2074,8 @@ async function renderSettings() {
   }
 
   function setStatus(text, cls) {
-    testOut.textContent = text;
-    testOut.className = "test-out " + (cls || "");
+    // "✓ Key works, but…" with cls err is a warning: the key is fine, something else is missing
+    say(testOut, text, cls === "err" ? (/^✓/.test(text) ? "warn" : "err") : cls === "ok" ? "ok" : undefined);
   }
 
   function resetSteps() {
@@ -2221,18 +2222,20 @@ async function renderSettings() {
   resetSteps();
   await loadAvailable();
   renderConnected();
-  pane.appendChild(await visionCard());
-  pane.appendChild(await historyCard());
-  pane.appendChild(await secretCard());
-  pane.appendChild(await remotesCard());
+  cols.appendChild(await visionCard());
+  cols.appendChild(await historyCard());
+  cols.appendChild(await secretCard());
+  const remotes = await remotesCard();
+  remotes.classList.add("settings-wide");
+  pane.appendChild(remotes);
 }
 
 // secretCard is Settings › Secret: one string, kept only on this computer, that signs this install
 // in to the store and encrypts its backups. Values are fetched with POST, only when asked for.
 async function secretCard() {
   const card = el("div", "harness-input-form");
-  card.appendChild(el("div", "hif-form-title", "Secret"));
-  card.appendChild(el("p", "hint", "One string that only you have. From it this computer makes the store's sign-in token and the key that encrypts your backups; the secret itself is never sent. Keep a copy in a password manager: on a new computer, import it to sign in and open your backups. Lose it and backups made with it cannot be read."));
+  cardHead(card, "Secret", "Signs you in to the store and encrypts what you send. Keep a copy.",
+    "One string that only you have. From it this computer makes the store's sign-in token and the key that encrypts your backups; the secret itself is never sent. Keep a copy in a password manager: on a new computer, import it to sign in and open your backups. Lose it and backups made with it cannot be read.");
   const status = el("p", "remote-status", "");
   status.setAttribute("aria-live", "polite");
   const reveal = el("div", "secret-reveal");
@@ -2257,11 +2260,12 @@ async function secretCard() {
     if (note) reveal.appendChild(el("p", "hint", note));
   };
   const value = async (what, label, note) => {
-    try { const r = await post({ action: "show", what }); show(label, r.value, note); } catch (e) { status.textContent = "✗ " + e.message.trim(); }
+    try { const r = await post({ action: "show", what }); show(label, r.value, note); } catch (e) { say(status, "✗ " + e.message.trim()); }
   };
   const render = () => {
-    status.textContent = !d.has ? "No secret on this computer yet." + (d.oldKey ? " Backups are made with the older backup.key until you add one; those still open after." : "")
-      : "Saved at " + d.file + (!d.store ? " · no store under Remotes yet" : d.storeFromSecret ? " · the store signs in with it" : " · the store uses a token saved under Remotes or exported; clear that to sign in with the secret") + (d.oldKey ? " · older backups still open with backup.key" : "");
+    say(status, !d.has ? "No secret on this computer yet." + (d.oldKey ? " Backups are made with the older backup.key until you add one; those still open after." : "")
+      : "Saved at " + d.file + (!d.store ? " · no store under Remotes yet" : d.storeFromSecret ? " · the store signs in with it" : " · the store uses a token saved under Remotes or exported; clear that to sign in with the secret") + (d.oldKey ? " · older backups still open with backup.key" : ""),
+      !d.has || (d.store && !d.storeFromSecret) ? "warn" : "info");
     actions.replaceChildren();
     if (!d.has) {
       actions.appendChild(Kit.button("save", "secret", async () => {
@@ -2271,7 +2275,7 @@ async function secretCard() {
           render();
           document.dispatchEvent(new Event("secret-changed"));
           show("Secret", r.value, "Copy it to your password manager now. It is also kept in " + r.file + ".");
-        } catch (e) { status.textContent = "✗ " + e.message.trim(); }
+        } catch (e) { say(status, "✗ " + e.message.trim()); }
       }, "Make a secret"));
     } else {
       actions.append(
@@ -2295,7 +2299,7 @@ async function secretCard() {
         Kit.toast("Secret saved");
         render();
         document.dispatchEvent(new Event("secret-changed"));
-      } catch (e) { status.textContent = "✗ " + e.message.trim(); }
+      } catch (e) { say(status, "✗ " + e.message.trim()); }
     }, "Import");
     const row = el("div", "vision-row");
     row.append(i, go);
@@ -2304,7 +2308,7 @@ async function secretCard() {
     if (d.has) box.appendChild(el("p", "hint warn", "Backups made with the current secret will not open after this, unless you import it back."));
     imp.appendChild(box);
   };
-  const reload = async () => { try { d = await fetchJSON("/api/secret"); } catch (e) { status.textContent = "✗ " + e.message; } render(); };
+  const reload = async () => { try { d = await fetchJSON("/api/secret"); } catch (e) { say(status, "✗ " + e.message); } render(); };
   document.addEventListener("remotes-changed", () => card.isConnected && reload());
   await reload();
   return card;
@@ -2315,8 +2319,8 @@ async function secretCard() {
 // harness.json or the repo, so only this person knows them. Tokens go in and never come back out.
 async function remotesCard() {
   const card = el("div", "harness-input-form");
-  card.appendChild(el("div", "hif-form-title", "Remotes"));
-  card.appendChild(el("p", "hint", "Where this install sends its encrypted backups and its agent sessions. Addresses and tokens are kept on this computer only, never in harness.json, so a public repo does not show them. Only agent sessions go to a planner: no code, task text or conversations."));
+  cardHead(card, "Remotes", "Where backups and agent sessions go. Kept on this computer only.",
+    "Where this install sends its encrypted backups and its agent sessions. Addresses and tokens are kept on this computer only, never in harness.json, so a public repo does not show them. Only agent sessions go to a planner: no code, task text or conversations.");
   const inRepo = el("div", "remote-warn");
   const body = el("div", "remotes");
   card.append(inRepo, body);
@@ -2330,17 +2334,19 @@ async function remotesCard() {
   const json = (method, data) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
   const kinds = [
     { kind: "store", title: "Store", what: "Backups of chats and logs, encrypted here first, plus gates, verdicts and runs.", token: "Store token" },
-    { kind: "planner", title: "Planner", what: "Agent session totals: tokens, cost and checks. The token is a sync token (hsu_…) from the planner's Settings.", token: "Sync token" },
+    { kind: "planner", title: "Planner", what: "Agent session totals: tokens, cost and checks.", token: "Sync token (hsu_… from the planner's Settings)" },
   ];
   const render = () => {
     inRepo.replaceChildren();
     if (d.inRepo) {
-      inRepo.appendChild(el("p", "hint warn", "harness.json in this project has a store or planner address. Anyone who can read the repo sees it. Move it here, then delete the store and planner blocks from harness.json."));
+      const w = el("p", "");
+      say(w, "harness.json in this project has a store or planner address, which anyone who reads the repo sees. Move it here, then delete those blocks from harness.json.", "warn");
+      inRepo.appendChild(w);
       inRepo.appendChild(Kit.button("save", "remotes", () => load({ method: "POST" }, "/api/remotes/import"), "Move to this computer"));
     }
     body.replaceChildren();
     for (const k of kinds) body.appendChild(remoteForm(k, d[k.kind]));
-    if (d.file) body.appendChild(el("p", "hint", "Kept in " + d.file + ". Exported HARNESS_* variables still win over it."));
+    if (d.file) body.appendChild(el("p", "hint remotes-file", "Kept in " + d.file + ". Exported HARNESS_* variables still win over it."));
   };
   const remoteForm = (k, r) => {
     const box = el("fieldset", "remote");
@@ -2348,8 +2354,9 @@ async function remotesCard() {
     box.appendChild(el("p", "hint", k.what));
     const status = el("p", "remote-status", "");
     status.setAttribute("aria-live", "polite");
-    status.textContent = !r ? "Not set." : (r.source === "harness.json" ? "From harness.json (visible in the repo) · " : r.source === "exported" ? "Exported in this terminal (HARNESS_STORE_URL; Save would keep it) · " : "On this computer · ")
-      + r.url + " as " + r.project + " · token " + (!r.token ? "missing" : r.tokenFrom === "secret" ? "from your secret" + (r.secretFile ? " (" + r.secretFile + ")" : "") : r.tokenFrom === "exported" ? "exported in the terminal" : "saved") + (r.bypass ? " · bypass saved" : "");
+    say(status, !r ? "Not set." : (r.source === "harness.json" ? "From harness.json (visible in the repo) · " : r.source === "exported" ? "Exported in this terminal (HARNESS_STORE_URL; Save would keep it) · " : "On this computer · ")
+      + r.url + " as " + r.project + " · token " + (!r.token ? "missing" : r.tokenFrom === "secret" ? "from your secret" + (r.secretFile ? " (" + r.secretFile + ")" : "") : r.tokenFrom === "exported" ? "exported in the terminal" : "saved") + (r.bypass ? " · bypass saved" : ""),
+      !r ? "" : r.source === "harness.json" || !r.token ? "warn" : "info");
     const input = (label, type, val, ph) => {
       const i = el("input", "hif-input");
       i.type = type;
@@ -2369,9 +2376,9 @@ async function remotesCard() {
     }, "Save");
     const test = Kit.button("test", k.kind, async () => {
       test.disabled = true;
-      status.textContent = "Testing…";
-      try { await fetchJSON("/api/remotes/test?kind=" + k.kind, { method: "POST" }); status.textContent = "✓ " + k.title + " answered and took the token."; }
-      catch (e) { status.textContent = "✗ " + e.message.trim(); }
+      say(status, "Testing…");
+      try { await fetchJSON("/api/remotes/test?kind=" + k.kind, { method: "POST" }); say(status, "✓ " + k.title + " answered and took the token."); }
+      catch (e) { say(status, "✗ " + e.message.trim()); }
       test.disabled = false;
     }, "Test");
     test.disabled = !r || !r.token;
@@ -2383,8 +2390,11 @@ async function remotesCard() {
       sched = el("div", "remote-sched");
       const sl = r.sealed || {};
       const when = (t) => t ? new Date(t).toLocaleString() : "never";
-      const line = el("p", "hint", !sl.on ? "Sessions go to the store in the clear until you make a secret (above); then only sealed."
-        : "Sealed sessions: " + (sl.error ? "✗ " + sl.error : sl.seq ? "sent " + when(sl.at) + " · " + sl.sessions + " session(s)" : "not sent yet") + " · backup " + when(sl.backupAt) + ". The store keeps them and cannot read them.");
+      const line = el("p", "hint", "");
+      say(line, !sl.on ? "Sessions go to the store in the clear until you make a secret."
+        : sl.error ? "Last send failed: " + sl.error
+        : "Sealed: " + (sl.seq ? "sent " + when(sl.at) + " · " + sl.sessions + " session(s)" : "not sent yet") + " · backup " + when(sl.backupAt),
+        !sl.on ? "warn" : sl.error ? "err" : "info");
       line.setAttribute("aria-live", "polite");
       const every = el("select", "hif-select");
       for (const [v, t] of [["off", "Only when asked"], ["15m", "Every 15 minutes"], ["", "Every hour"], ["6h", "Every 6 hours"], ["24h", "Every 24 hours"]]) {
@@ -2398,21 +2408,21 @@ async function remotesCard() {
       };
       const sendNow = Kit.button("send", "store", async () => {
         sendNow.disabled = true;
-        line.textContent = "Sending…";
+        say(line, "Sending…");
         try {
           const o = await fetchJSON("/api/remotes/send", { method: "POST" });
           const e = [...new Set([o.sessionsError, o.backupError, o.plannerError].filter(Boolean))]; // the same cause fails both
-          line.textContent = e.length ? "✗ " + e.join(" · ") : "✓ Sent " + o.sessions + " session(s) sealed" + (o.backup && o.backup.skipped ? "; backup unchanged" : "; backed up") + (o.planner !== undefined ? "; planner too" : "");
-        } catch (e) { line.textContent = "✗ " + e.message.trim(); }
+          say(line, e.length ? "✗ " + e.join(" · ") : "✓ Sent " + o.sessions + " session(s) sealed" + (o.backup && o.backup.skipped ? "; backup unchanged" : "; backed up") + (o.planner !== undefined ? "; planner too" : ""));
+        } catch (e) { say(line, "✗ " + e.message.trim()); }
         sendNow.disabled = false;
       }, "Send now");
       const readBack = Kit.button("history", "store", async () => {
-        line.textContent = "Reading…";
+        say(line, "Reading…");
         try {
           const o = await fetchJSON("/api/remotes/sessions");
           const t = o.summary.totals;
-          line.textContent = "✓ Opened here: " + t.sessions + " session(s), " + (t.tokensIn + t.tokensOut).toLocaleString() + " tokens, $" + t.costUsd.toFixed(2) + ", checks " + t.evalsPassed + "/" + t.evals + " · made " + when(o.summary.made);
-        } catch (e) { line.textContent = "✗ " + e.message.trim(); }
+          say(line, "✓ Opened here: " + t.sessions + " session(s), " + (t.tokensIn + t.tokensOut).toLocaleString() + " tokens, $" + t.costUsd.toFixed(2) + ", checks " + t.evalsPassed + "/" + t.evals + " · made " + when(o.summary.made));
+        } catch (e) { say(line, "✗ " + e.message.trim()); }
       }, "Read back");
       sendNow.disabled = readBack.disabled = !sl.on || !r.token;
       const row = el("div", "vision-row");
@@ -2423,17 +2433,19 @@ async function remotesCard() {
     if (k.kind === "planner") {
       const send = Kit.button("save", "send", async () => {
         send.disabled = true;
-        status.textContent = "Sending…";
+        say(status, "Sending…");
         try {
           const st = await fetchJSON("/api/planner", { method: "POST" });
-          status.textContent = st.error ? "✗ " + st.error : st.sent ? "✓ Sent " + st.sent + " session(s)" + (st.sealed ? " sealed: the sessions key in the planner opens them." : ".") : "No agent sessions to send yet.";
-        } catch (e) { status.textContent = "✗ " + e.message; }
+          say(status, st.error ? "✗ " + st.error : st.sent ? "✓ Sent " + st.sent + " session(s)" + (st.sealed ? " sealed: the sessions key in the planner opens them." : ".") : "No agent sessions to send yet.");
+        } catch (e) { say(status, "✗ " + e.message); }
         send.disabled = false;
       }, "Send sessions now");
       send.disabled = !r || !r.token;
       row.appendChild(send);
     }
-    box.append(status, fu, fp, ft, fb, row);
+    const fields = el("div", "remote-fields");
+    fields.append(fu, fp, ft, fb);
+    box.append(status, fields, row);
     if (sched) box.appendChild(sched);
     return box;
   };
@@ -2445,8 +2457,8 @@ async function remotesCard() {
 // .harness/pg) and backs chats and logs up, encrypted, to the store.
 async function historyCard() {
   const card = el("div", "harness-input-form");
-  card.appendChild(el("div", "hif-form-title", "History and backups"));
-  card.appendChild(el("p", "hint", "Every chat and log is kept in .harness. Turn the database on to search them and continue earlier chats from any chat panel; it runs a private Postgres in .harness/pg that answers only on this machine. Backups are compressed and encrypted here before they go to the store, with a key made from your secret (below) that never leaves this computer."));
+  cardHead(card, "History and backups", "Search earlier chats here; back them up, encrypted, to the store.",
+    "Every chat and log is kept in .harness. Turn the database on to search them and continue earlier chats from any chat panel; it runs a private Postgres in .harness/pg that answers only on this machine. Backups are compressed and encrypted here before they go to the store, with a key made from your secret that never leaves this computer.");
   const status = el("p", "hint", "");
   status.setAttribute("aria-live", "polite");
   const toggle = el("button", "btn", "");
@@ -2455,9 +2467,10 @@ async function historyCard() {
   const restoreList = el("ul", "chat-earlier-list");
   let st = {};
   const show = () => {
-    status.textContent = !st.postgres ? "No Postgres found: install it (brew install postgresql) to turn the database on. Search still works from the files."
+    say(status, !st.postgres ? "No Postgres found: install it (brew install postgresql) to turn the database on. Search still works from the files."
       : st.running ? "On · " + st.chats + " chats, " + st.events + " events · " + st.dir
-      : st.error ? "✗ " + st.error : "Off · uses " + st.postgres;
+      : st.error ? "✗ " + st.error : "Off · uses " + st.postgres,
+      !st.postgres ? "info" : st.running ? "ok" : st.error ? "err" : "");
     toggle.textContent = st.running ? "Turn off" : "Turn on";
     toggle.disabled = !st.postgres;
     backup.disabled = !st.store;
@@ -2466,31 +2479,31 @@ async function historyCard() {
   const load = async () => { try { st = await fetchJSON("/api/history"); } catch (e) { st = { error: e.message }; } show(); };
   toggle.onclick = async () => {
     toggle.disabled = true;
-    status.textContent = st.running ? "Stopping…" : "Starting the database…";
+    say(status, st.running ? "Stopping…" : "Starting the database…");
     try { st = await fetchJSON("/api/history", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !st.running }) }); } catch (e) { st.error = e.message; }
     show();
   };
   backup.onclick = async () => {
     backup.disabled = true;
-    status.textContent = "Sealing and sending…";
+    say(status, "Sealing and sending…");
     try {
       const d = await fetchJSON("/api/history/backup", { method: "POST" });
       Kit.toast("Backed up " + d.chats + " chats and " + d.events + " events (" + Math.ceil(d.bytes / 1024) + " KB, encrypted)");
       await load();
-      status.textContent += " · key: " + st.key;
+      say(status, status.textContent + " · key: " + st.key);
       await listBackups();
-    } catch (e) { status.textContent = "✗ " + e.message; backup.disabled = false; }
+    } catch (e) { say(status, "✗ " + e.message); backup.disabled = false; }
   };
   async function listBackups() {
     if (!st.store) return;
     let list = [];
-    try { list = await fetchJSON("/api/history/backups"); } catch (e) { restoreList.replaceChildren(el("li", "hint", "✗ " + e.message)); return; }
+    try { list = await fetchJSON("/api/history/backups"); } catch (e) { const li = el("li", ""); say(li, "✗ " + e.message); restoreList.replaceChildren(li); return; }
     restoreList.replaceChildren(...(list.length ? list.slice(0, 8).map((b) => {
       const li = el("li", "vision-row");
       li.appendChild(el("span", "hint", new Date(b.at).toLocaleString() + " · " + Math.ceil(b.size / 1024) + " KB"));
       li.appendChild(Kit.button("reset", "this backup", async () => {
         try { const d = await fetchJSON("/api/history/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: b.id }) }); Kit.toast("Restored: " + d.chats_added + " chats added, " + d.events + " events"); await load(); }
-        catch (e) { status.textContent = "✗ " + e.message; }
+        catch (e) { say(status, "✗ " + e.message); }
       }, "Restore"));
       return li;
     }) : [el("li", "hint", "No backups in the store yet.")]));
@@ -2507,10 +2520,10 @@ async function historyCard() {
 // image check). Off until a model is chosen; it uses that provider's key.
 async function visionCard() {
   const card = el("div", "harness-input-form");
-  card.appendChild(el("div", "hif-form-title", "Check figures with a model that can see"));
+  cardHead(card, "Check figures with a model that can see", "A vision model looks at each explainer figure and flags what is wrong.",
+    "After an explainer compiles, each figure is photographed in a headless browser and shown to this model with its caption: what is missing, hidden, cut off or wrong goes back to the writer for one repair round. It costs one call per figure (at most 4). Leave the model empty to turn it off.");
   let v = { provider: "", model: "", browser: "" };
   try { v = await fetchJSON("/api/llm/vision"); } catch (e) { /* shown as off */ }
-  card.appendChild(el("p", "hint", "After an explainer compiles, each figure is photographed in a headless browser and shown to this model with its caption: what is missing, hidden, cut off or wrong goes back to the writer for one repair round. It costs one call per figure (at most 4). Leave the model empty to turn it off."));
   const ok = (state.available || []).filter((p) => p.ok);
   const prov = el("select", "hif-select");
   prov.setAttribute("aria-label", "Vision provider");
@@ -2535,7 +2548,8 @@ async function visionCard() {
   const status = el("p", "hint", "");
   status.setAttribute("aria-live", "polite");
   const show = (d) => {
-    status.textContent = !d.model ? "Off." : "On: " + d.model + (d.browser ? " · pictures with " + d.browser : " · no Chrome, Edge or Chromium found, so figures are not checked");
+    say(status, !d.model ? "Off." : "On: " + d.model + (d.browser ? " · pictures with " + d.browser : " · no Chrome, Edge or Chromium found, so figures are not checked"),
+      !d.model ? "" : d.browser ? "ok" : "warn");
   };
   show(v);
   const save = Kit.button("save", "vision model", async () => {
@@ -2543,14 +2557,59 @@ async function visionCard() {
       const d = await fetchJSON("/api/llm/vision", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: prov.value, model: model.value.trim() }) });
       show(d);
       Kit.toast(d.model ? "Figures are checked by " + d.model : "Image check off");
-    } catch (e) { status.textContent = "✗ " + e.message; }
+    } catch (e) { say(status, "✗ " + e.message); }
   }, "Save");
   const row = el("div", "vision-row");
   if (ok.length) row.appendChild(prov);
   row.append(model, list, save);
-  if (!ok.length && !v.model) { card.appendChild(el("p", "hint", "Add a working key above first; then choose the model here.")); return card; }
+  if (!ok.length && !v.model) { const n = el("p", "hint"); say(n, "Add a working provider key first, then choose the model here.", "info"); card.appendChild(n); return card; }
   card.append(row, status);
   return card;
+}
+
+// cardHead puts a settings card's title, a one-line summary and, behind an info button at the
+// card's top-right edge, the longer explainer.
+function cardHead(card, title, summary, detail) {
+  const head = el("div", "card-head");
+  head.appendChild(el("div", "hif-form-title", title));
+  if (detail) head.appendChild(infoTip(title, detail));
+  card.appendChild(head);
+  if (summary) card.appendChild(el("p", "card-sum", summary));
+}
+
+let tipSeq = 0;
+// infoTip is an info button whose tooltip shows on hover, on keyboard focus and, for touch, on tap.
+function infoTip(subject, text) {
+  const wrap = el("span", "info-tip");
+  const b = el("button", "info-btn", "");
+  b.type = "button";
+  b.setAttribute("aria-label", "About " + subject);
+  b.setAttribute("aria-expanded", "false");
+  b.appendChild(Kit.icon("info"));
+  const tip = el("span", "tip", text);
+  tip.id = "tip-" + (++tipSeq);
+  tip.setAttribute("role", "tooltip");
+  b.setAttribute("aria-describedby", tip.id);
+  const set = (open) => { wrap.classList.toggle("open", open); b.setAttribute("aria-expanded", String(open)); };
+  b.onclick = () => set(!wrap.classList.contains("open"));
+  b.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+  b.addEventListener("blur", () => set(false));
+  wrap.append(b, tip);
+  return wrap;
+}
+
+// say writes a status line. A leading ✓ or ✗, as the callers write them, becomes a coloured icon:
+// success, error; a line ending in … is work in progress. kind may also be "warn" or "info".
+function say(node, text, kind) {
+  text = String(text == null ? "" : text);
+  if (!kind) kind = /^✓/.test(text) ? "ok" : /^✗/.test(text) ? "err" : /…$/.test(text) ? "busy" : "";
+  text = text.replace(/^[✓✗]\s*/, "");
+  node.classList.add("status");
+  for (const k of ["ok", "err", "warn", "info", "busy"]) node.classList.toggle("status-" + k, k === kind);
+  node.replaceChildren();
+  if (!text) return;
+  if (kind && kind !== "busy") node.appendChild(Kit.icon(kind));
+  node.appendChild(el("span", "", text));
 }
 
 let fieldSeq = 0;
@@ -2587,6 +2646,21 @@ function initSidebarCollapse() {
     set(localStorage.getItem(cls) === "1");
     toggle.onclick = () => set(!ws.classList.contains(cls));
   }
+  // On a narrow screen the right panel is a drawer: its button opens and closes it, as do Escape
+  // and a click outside it. Nothing is remembered, so it starts closed.
+  const narrow = matchMedia("(max-width: 768px)");
+  const inspector = document.getElementById("inspector-toggle");
+  const side = document.getElementById("sidebar");
+  const drawer = (open) => { ws.classList.toggle("sidebar-open", open); inspector.setAttribute("aria-expanded", String(open)); };
+  const wide = inspector.onclick;
+  inspector.onclick = (e) => { if (narrow.matches) drawer(!ws.classList.contains("sidebar-open")); else wide(e); };
+  narrow.addEventListener("change", () => { drawer(false); inspector.setAttribute("aria-expanded", String(!ws.classList.contains("sidebar-collapsed"))); });
+  if (narrow.matches) drawer(false);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ws.classList.contains("sidebar-open")) { drawer(false); inspector.focus(); } });
+  document.addEventListener("click", (e) => {
+    if (ws.classList.contains("sidebar-open") && e.target.closest(".term-menu-item")) { setTimeout(() => drawer(false)); return; } // the terminal opens over the page
+    if (ws.classList.contains("sidebar-open") && !side.contains(e.target) && !inspector.contains(e.target) && !e.target.closest(".term-menu, .term-dock, dialog")) drawer(false);
+  });
   document.querySelectorAll(".side-section").forEach((d) => {
     const key = "sidebar-" + d.dataset.key;
     if (localStorage.getItem(key) === "closed") d.open = false;
