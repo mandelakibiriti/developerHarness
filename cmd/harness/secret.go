@@ -37,6 +37,13 @@ func cmdSecret(args []string) {
 		v, err := harness.SecretValue(what)
 		fatal(err)
 		fmt.Println(v)
+		// on stderr, so a pipe gets only the value: which secret it came from, as a running
+		// harness started from another terminal may use another one
+		from := "from " + localdb.SecretPath()
+		if os.Getenv("HARNESS_SECRET_FILE") != "" {
+			from += " (HARNESS_SECRET_FILE in this terminal)"
+		}
+		fmt.Fprintln(os.Stderr, from+"; the harness's Settings › Secret shows the one it uses")
 	case "status":
 		s, err := localdb.ReadSecret()
 		fatal(err)

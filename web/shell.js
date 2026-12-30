@@ -2264,8 +2264,8 @@ async function secretCard() {
   };
   const render = () => {
     say(status, !d.has ? "No secret on this computer yet." + (d.oldKey ? " Backups are made with the older backup.key until you add one; those still open after." : "")
-      : "Saved at " + d.file + (!d.store ? " · no store under Remotes yet" : d.storeFromSecret ? " · the store signs in with it" : " · the store uses a token saved under Remotes or exported; clear that to sign in with the secret") + (d.oldKey ? " · older backups still open with backup.key" : ""),
-      !d.has || (d.store && !d.storeFromSecret) ? "warn" : "info");
+      : "Saved at " + d.file + (d.fileFromEnv ? " · chosen by HARNESS_SECRET_FILE, exported in the terminal that started the harness" : "") + (!d.store ? " · no store under Remotes yet" : d.storeFromSecret ? " · the store signs in with it" : " · the store uses a token saved under Remotes or exported; clear that to sign in with the secret") + (d.oldKey ? " · older backups still open with backup.key" : ""),
+      !d.has || d.fileFromEnv || (d.store && !d.storeFromSecret) ? "warn" : "info");
     actions.replaceChildren();
     if (!d.has) {
       actions.appendChild(Kit.button("save", "secret", async () => {

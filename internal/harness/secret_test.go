@@ -35,8 +35,8 @@ func TestSecretAPI(t *testing.T) {
 	if code, _ := call("POST", `{"action":"new"}`); code != 400 {
 		t.Fatal("a second secret would strand backups")
 	}
-	if _, out := call("GET", ""); out["value"] != nil || out["has"] != true {
-		t.Fatalf("GET never carries a value: %v", out)
+	if _, out := call("GET", ""); out["value"] != nil || out["has"] != true || out["fileFromEnv"] != true {
+		t.Fatalf("GET never carries a value, and says HARNESS_SECRET_FILE chose the file: %v", out)
 	}
 	b, _ := localdb.ParseSecret(sec)
 	if _, out := call("POST", `{"action":"show","what":"store-hash"}`); out["value"] != localdb.StoreTokenHash(b) {
