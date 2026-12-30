@@ -2400,7 +2400,7 @@ async function remotesCard() {
         line.textContent = "Sending…";
         try {
           const o = await fetchJSON("/api/remotes/send", { method: "POST" });
-          const e = [o.sessionsError, o.backupError].filter(Boolean);
+          const e = [...new Set([o.sessionsError, o.backupError].filter(Boolean))]; // the same cause fails both
           line.textContent = e.length ? "✗ " + e.join(" · ") : "✓ Sent " + o.sessions + " session(s) sealed" + (o.backup && o.backup.skipped ? "; backup unchanged" : "; backed up");
         } catch (e) { line.textContent = "✗ " + e.message.trim(); }
         sendNow.disabled = false;

@@ -148,9 +148,9 @@ func StoreTokenSource(s *config.Store) string {
 func checkStoreToken(tok, from string) error {
 	switch {
 	case strings.HasPrefix(tok, "hsu_"):
-		return errors.New("the store token from " + from + " is a planner sync token (hsu_…), which the store does not accept: remove it, and the token is made from your secret")
+		return errors.New("the store token (from " + from + ") is a planner sync token (hsu_…), which the store does not accept: remove it, and the token is made from your secret")
 	case strings.HasPrefix(tok, "hs1_"):
-		return errors.New("the store token from " + from + " is your secret itself, which is never sent: remove it, and the token is made from your secret")
+		return errors.New("the store token (from " + from + ") is your secret itself, which is never sent: remove it, and the token is made from the secret file")
 	}
 	return nil
 }
