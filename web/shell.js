@@ -1519,15 +1519,15 @@ function folderPicker(input, onPick, opts = {}) {
       let rows;
       if (nav) {
         here = d.root;
-        const up = here.split("/"); // ["~", "Documents", …]; ~ itself is not a working folder
+        const up = here.split("/"); // ["~", "Documents", …]
         up.forEach((x, i) => {
           const b = el("button", "folder-seg", x);
           b.type = "button";
-          b.disabled = i === 0 || i === up.length - 1;
+          b.disabled = i === up.length - 1;
           b.onclick = () => go(up.slice(0, i + 1).join("/"));
           crumb.append(...(i ? [el("span", "hint", "/"), b] : [b]));
         });
-        rows = up.length > 2 ? [option("↑ Up to " + up[up.length - 2] + "/", "", () => go(up.slice(0, -1).join("/")))] : [];
+        rows = up.length > 1 ? [option("↑ Up to " + up[up.length - 2] + "/", "", () => go(up.slice(0, -1).join("/")))] : [];
       } else {
         crumb.append(seg(rootName, ""));
         parts.forEach((x, i) => crumb.append(el("span", "hint", "/"), seg(x, parts.slice(0, i + 1).join("/"))));
@@ -2685,7 +2685,7 @@ function showWorkdir(d) {
   crumbs.replaceChildren(...parts.flatMap((name, i) => {
     const b = el("button", "crumb", name);
     b.type = "button";
-    if (i === 0 || i === parts.length - 1) b.disabled = true; // ~ itself is not allowed; the last one is where you are
+    if (i === parts.length - 1) b.disabled = true; // the last one is where you are
     b.onclick = () => setWorkdir(parts.slice(0, i + 1).join("/")).catch((e) => (msg.textContent = e.message));
     return i ? [el("span", "crumb-sep", "/"), b] : [b];
   }));
