@@ -77,6 +77,8 @@ func TestSaveLocalRejectsBadRemotes(t *testing.T) {
 		{URL: "http://store.example", Project: "x"}, // the token would go in the clear
 		{URL: "https://store.example", Project: ""},
 		{URL: "https://store.example", Project: "a/b"},
+		{URL: "https://store.example", Project: "x", Token: "hsu_planner"}, // a planner token
+		{URL: "https://store.example", Project: "x", Token: "hs1_" + "ab"}, // the secret
 	} {
 		if err := SaveLocal(p, LocalProject{Store: &r}); err == nil {
 			t.Errorf("accepted %+v", r)

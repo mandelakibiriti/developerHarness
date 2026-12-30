@@ -183,6 +183,9 @@ func sendSealed(ctx context.Context, root string, cfg *config.Config, st *Sealed
 	if res.StatusCode == http.StatusNotFound {
 		return errors.New("this store is older and has no /v1/sealed: redeploy it from master")
 	}
+	if res.StatusCode == http.StatusUnauthorized {
+		return errors.New("the store answered 401: it does not accept the token from " + StoreTokenSource(cfg.Store))
+	}
 	if res.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 300))
 		return fmt.Errorf("the store answered %s: %s", res.Status, bytes.TrimSpace(msg))

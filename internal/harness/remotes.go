@@ -191,6 +191,9 @@ func (rt *Runtime) testRemote(ctx context.Context, kind string) error {
 		case http.StatusNotFound: // past the token check, so the token works
 			return errors.New("the token works, but this store is older and cannot keep sealed sessions: redeploy it from master")
 		}
+		if res.StatusCode == http.StatusUnauthorized {
+			return fmt.Errorf("the store answered 401: it does not accept the token from %s. With a secret, its HARNESS_STORE_TOKEN_SHA256 must be `harness secret show store-hash`, and the deployment redeployed after setting it", storesync.StoreTokenSource(rt.cfg.Store))
+		}
 		return fmt.Errorf("the store answered %s", res.Status)
 	case "planner":
 		hc, base, err := storesync.PlannerHTTP(rt.cfg.Planner, 20*time.Second)
