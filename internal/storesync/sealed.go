@@ -150,48 +150,58 @@ func SendSealed(ctx context.Context, root string, cfg *config.Config) (SealedSta
 }
 
 func sendSealed(ctx context.Context, root string, cfg *config.Config, st *SealedState) error {
-	key, err := sessionsKey()
-	if err != nil {
-		return err
-	}
 	hc, base, err := HTTP(cfg.Store, timeout)
 	if err != nil {
 		return err
 	}
-	now := time.Now()
-	sm, err := BuildSummary(root, cfg.Store.Project, now)
+	seq, n, err := sealAndPut(ctx, hc, base, root, cfg.Store.Project, "store", st.Seq, func() string { return StoreTokenSource(cfg.Store) })
 	if err != nil {
 		return err
+	}
+	st.Seq, st.Sessions = seq, n
+	return nil
+}
+
+// sealAndPut seals this project's summary and PUTs it to a receiver of Remote API v1 (the store or
+// a planner), returning the seq it went with and how many sessions it holds. who names the
+// receiver in errors; from says where its token came from.
+func sealAndPut(ctx context.Context, hc *http.Client, base, root, project, who string, last uint64, from func() string) (uint64, int, error) {
+	key, err := sessionsKey()
+	if err != nil {
+		return 0, 0, err
+	}
+	now := time.Now()
+	sm, err := BuildSummary(root, project, now)
+	if err != nil {
+		return 0, 0, err
 	}
 	plain, err := json.Marshal(sm)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	// milliseconds since 1970: newer on every send, and across machines sharing a project
-	seq := max(uint64(now.UnixMilli()), st.Seq+1)
-	b, err := localdb.SealBlob(key, sessionsMagic, cfg.Store.Project, seq, plain)
+	seq := max(uint64(now.UnixMilli()), last+1)
+	b, err := localdb.SealBlob(key, sessionsMagic, project, seq, plain)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, base+"/v1/sealed/"+cfg.Store.Project+"/sessions", bytes.NewReader(b))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, base+"/v1/sealed/"+project+"/sessions", bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/octet-stream")
 	res, err := hc.Do(req)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode == http.StatusNotFound {
-		return errors.New("this store is older and has no /v1/sealed: redeploy it from master")
+	switch res.StatusCode {
+	case http.StatusOK:
+		return seq, sm.Totals.Sessions, nil
+	case http.StatusNotFound:
+		return 0, 0, errors.New("this " + who + " is older and has no /v1/sealed: redeploy it")
+	case http.StatusUnauthorized:
+		return 0, 0, errors.New("the " + who + " answered 401: it does not accept the token from " + from())
 	}
-	if res.StatusCode == http.StatusUnauthorized {
-		return errors.New("the store answered 401: it does not accept the token from " + StoreTokenSource(cfg.Store))
-	}
-	if res.StatusCode != http.StatusOK {
-		msg, _ := io.ReadAll(io.LimitReader(res.Body, 300))
-		return fmt.Errorf("the store answered %s: %s", res.Status, bytes.TrimSpace(msg))
-	}
-	st.Seq, st.Sessions = seq, sm.Totals.Sessions
-	return nil
+	msg, _ := io.ReadAll(io.LimitReader(res.Body, 300))
+	return 0, 0, fmt.Errorf("the %s answered %s: %s", who, res.Status, bytes.TrimSpace(msg))
 }
 
 // ReadSealed fetches the store's summary and opens it here. A summary older than one already read is

@@ -158,7 +158,11 @@ func cmdPlanner(args []string) {
 		fmt.Println("no agent sessions on this machine yet, so nothing was sent (and the planner was not contacted)")
 		return
 	}
-	fmt.Printf("sent %d agent session(s) to %s as %s\n", st.Sent, storesync.PlannerURL(cfg.Planner), cfg.Planner.Project)
+	how := ""
+	if st.Sealed {
+		how = " sealed (the planner opens them with `harness secret show sessions-key`)"
+	}
+	fmt.Printf("sent %d agent session(s)%s to %s as %s\n", st.Sent, how, storesync.PlannerURL(cfg.Planner), cfg.Planner.Project)
 }
 
 func plannerStatus(root string, cfg *config.Config) string {

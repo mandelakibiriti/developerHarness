@@ -63,6 +63,10 @@ type PlannerState struct {
 	At    string `json:"at"`
 	Error string `json:"error,omitempty"`
 	Sent  int    `json:"sent"` // sessions sent: 0 means there was nothing to send, and no request was made
+	// With a secret the planner gets one sealed summary instead (Remote API v1), which only the
+	// sessions key in the planner's vault opens. Seq is the last one it accepted.
+	Sealed bool   `json:"sealed,omitempty"`
+	Seq    uint64 `json:"seq,omitempty"`
 }
 
 func plannerStatePath(root string) string { return filepath.Join(root, ".harness", "planner.json") }
@@ -78,9 +82,9 @@ func ReadPlannerState(root string) PlannerState {
 
 // SyncPlanner sends every agent session's latest totals to the planner and records the outcome.
 func SyncPlanner(ctx context.Context, root string, cfg *config.Config) (PlannerState, error) {
-	st := PlannerState{At: time.Now().UTC().Format(time.RFC3339)}
-	n, err := syncPlanner(ctx, root, cfg)
-	st.Sent = n
+	last := ReadPlannerState(root)
+	st := PlannerState{At: time.Now().UTC().Format(time.RFC3339), Seq: last.Seq}
+	err := syncPlanner(ctx, root, cfg, &st)
 	if err != nil {
 		st.Error = err.Error()
 	}
@@ -91,14 +95,23 @@ func SyncPlanner(ctx context.Context, root string, cfg *config.Config) (PlannerS
 	return st, errors.Join(err, os.WriteFile(plannerStatePath(root), b, 0o600))
 }
 
-func syncPlanner(ctx context.Context, root string, cfg *config.Config) (int, error) {
+func syncPlanner(ctx context.Context, root string, cfg *config.Config, st *PlannerState) error {
 	hc, base, err := PlannerHTTP(cfg.Planner, timeout)
 	if err != nil {
-		return 0, err
+		return err
+	}
+	if SendsSealed() {
+		st.Sealed = true
+		seq, n, err := sealAndPut(ctx, hc, base, root, cfg.Planner.Project, "planner", st.Seq, func() string { return "the planner sync token (hsu_…)" })
+		if err == nil {
+			st.Seq, st.Sent = seq, n
+		}
+		return err
 	}
 	evs, err := events.ReadAll(filepath.Join(root, ".harness", "events.jsonl"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return 0, err
+		return err
 	}
-	return sendSessions(ctx, storev1connect.NewStandardsServiceClient(hc, base), root, cfg.Planner.Project, evs)
+	st.Sent, err = sendSessions(ctx, storev1connect.NewStandardsServiceClient(hc, base), root, cfg.Planner.Project, evs)
+	return err
 }
