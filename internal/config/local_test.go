@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -51,7 +52,7 @@ func TestLocalRemotesOverlayHarnessJSON(t *testing.T) {
 		t.Fatal("another project folder does not get these remotes")
 	}
 	fi, err := os.Stat(LocalPath())
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	if err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("the local file is only the user's: %v %v", fi.Mode(), err)
 	}
 	// found from a relative path too
