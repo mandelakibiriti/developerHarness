@@ -344,3 +344,12 @@ func TestAProtectedPreviewSaysWhatToDo(t *testing.T) {
 		t.Fatalf("with the bypass: %v (header %q)", err, gotBypass)
 	}
 }
+
+func TestRedirectHintSaysWhetherTheSecretWasSent(t *testing.T) {
+	if h := redirectHint(false, "X"); !strings.Contains(h, "is not set in this process") || !strings.Contains(h, "restart") {
+		t.Errorf("unset: %s", h)
+	}
+	if h := redirectHint(true, "X"); !strings.Contains(h, "refused the secret in X") || strings.Contains(h, "not set") {
+		t.Errorf("sent: %s", h)
+	}
+}
