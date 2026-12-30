@@ -16,7 +16,7 @@ import (
 // and the skill index, and that the version is stable.
 func TestCompileRepo(t *testing.T) {
 	root, _ := filepath.Abs("../..")
-	cfg, err := config.Load(filepath.Join(root, "harness.json"))
+	cfg, err := config.Load(filepath.Join(root, "harness.example.json")) // harness.json is each install's own and untracked
 	if err != nil {
 		t.Fatal(err)
 	}
