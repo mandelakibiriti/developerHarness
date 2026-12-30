@@ -246,7 +246,7 @@ The binaries build and the test suite runs in CI on Windows, but the full harnes
 | Symptom | Fix |
 |---|---|
 | `command not found: harness` | put `$(go env GOPATH)/bin` on PATH, or use `go run ./…/cmd/harness` |
-| `read harness.json: no such file` | run `harness init` here, or `cd` to a project that has one |
+| `no harness.json here` | in a project: run `harness init`, or `cd` to one that has it. In a clone of this repo: `cp harness.example.json harness.json` (it is each install's own, so not in git) |
 | `listen …: is another harness already running?` | `harness down` in that project, or change `listen` |
 | Model menu says *No working key* | Settings → test the key again |
 | Trail failed to start | read `.harness/logs/trail.log`; check `agent-trail` is on PATH |

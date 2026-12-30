@@ -4,6 +4,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -196,6 +197,13 @@ func Expand(s, toolsDir string) string {
 // Load reads, expands and validates a harness.json file.
 func Load(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		hint := "run `harness init` here, or cd to a project that has one"
+		if _, e := os.Stat(filepath.Join(filepath.Dir(path), "harness.example.json")); e == nil {
+			hint = "harness.json is each install's own and is not in git: cp harness.example.json harness.json"
+		}
+		return nil, fmt.Errorf("no %s here: %s", path, hint)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
