@@ -88,6 +88,9 @@ func SecretValue(what string) (string, error) {
 		return localdb.StoreTokenHash(sec), nil
 	case "backup-key":
 		return hex.EncodeToString(localdb.BackupKey(sec)), nil
+	case "sessions-key":
+		// for a planner's vault: it opens the sealed summaries, and nothing else
+		return "hsk1_" + hex.EncodeToString(localdb.SessionsKey(sec)), nil
 	}
-	return "", errors.New("what must be secret, store-token, store-hash or backup-key")
+	return "", errors.New("what must be secret, store-token, store-hash, backup-key or sessions-key")
 }

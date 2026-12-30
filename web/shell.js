@@ -2278,6 +2278,7 @@ async function secretCard() {
         Kit.button("history", "secret", () => value("secret", "Secret", "For your password manager, or to import on another computer."), "Show secret"),
         Kit.button("copy", "store hash", () => value("store-hash", "Store token hash", "On the store, set HARNESS_STORE_TOKEN_SHA256 to this. Then the store keeps no token it could sign in with."), "Store hash"),
         Kit.button("copy", "backup key", () => value("backup-key", "Backup key", "Paste this into the store's Backups page to open a backup in the browser. It decrypts there; the key never reaches the store."), "Backup key"),
+        Kit.button("copy", "sessions key", () => value("sessions-key", "Sessions key", "Paste this into the planner under Settings › Harness sessions key. It opens the sealed session summaries there, in your browser, and nothing else."), "Sessions key"),
       );
     }
     imp.replaceChildren();
@@ -2400,8 +2401,8 @@ async function remotesCard() {
         line.textContent = "Sending…";
         try {
           const o = await fetchJSON("/api/remotes/send", { method: "POST" });
-          const e = [...new Set([o.sessionsError, o.backupError].filter(Boolean))]; // the same cause fails both
-          line.textContent = e.length ? "✗ " + e.join(" · ") : "✓ Sent " + o.sessions + " session(s) sealed" + (o.backup && o.backup.skipped ? "; backup unchanged" : "; backed up");
+          const e = [...new Set([o.sessionsError, o.backupError, o.plannerError].filter(Boolean))]; // the same cause fails both
+          line.textContent = e.length ? "✗ " + e.join(" · ") : "✓ Sent " + o.sessions + " session(s) sealed" + (o.backup && o.backup.skipped ? "; backup unchanged" : "; backed up") + (o.planner !== undefined ? "; planner too" : "");
         } catch (e) { line.textContent = "✗ " + e.message.trim(); }
         sendNow.disabled = false;
       }, "Send now");
@@ -2425,7 +2426,7 @@ async function remotesCard() {
         status.textContent = "Sending…";
         try {
           const st = await fetchJSON("/api/planner", { method: "POST" });
-          status.textContent = st.error ? "✗ " + st.error : st.sent ? "✓ Sent " + st.sent + " session(s)." : "No agent sessions to send yet.";
+          status.textContent = st.error ? "✗ " + st.error : st.sent ? "✓ Sent " + st.sent + " session(s)" + (st.sealed ? " sealed: the sessions key in the planner opens them." : ".") : "No agent sessions to send yet.";
         } catch (e) { status.textContent = "✗ " + e.message; }
         send.disabled = false;
       }, "Send sessions now");

@@ -1,7 +1,10 @@
 package storesync
 
 import (
+	"bytes"
 	"context"
+	"github.com/devex/harness/internal/localdb"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -155,5 +158,41 @@ func TestPlannerURLIsTheOriginEvenIfThePageAddressWasPasted(t *testing.T) {
 	t.Setenv(PlannerURLEnv, "https://env.example/planner/")
 	if got := PlannerURL(&config.Planner{URL: "https://file.example"}); got != "https://env.example" {
 		t.Errorf("env: %q", got)
+	}
+}
+
+// With a secret the planner gets one sealed summary, at /v1, with the account token, and never
+// the sessions themselves; only the sessions key opens it.
+func TestSyncPlannerSendsSealedWithASecret(t *testing.T) {
+	root, cfg, f, srv := plannerSetup(t)
+	t.Setenv("HARNESS_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
+	if _, err := localdb.NewSecret(); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	var auth string
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /v1/sealed/laptop/sessions", func(w http.ResponseWriter, r *http.Request) {
+		got, _ = io.ReadAll(r.Body)
+		auth = r.Header.Get("Authorization")
+		w.Write([]byte(`{"seq":1}`))
+	})
+	srv.Config.Handler = mux
+	st, err := SyncPlanner(context.Background(), root, cfg)
+	if err != nil || !st.Sealed || st.Sent != 1 || st.Seq == 0 || f.sessions.Load() != 0 || auth != "Bearer hsu_test-token" {
+		t.Fatalf("sync: %+v %v plain %d auth %q", st, err, f.sessions.Load(), auth)
+	}
+	if bytes.Contains(got, []byte("private task")) || bytes.Contains(got, []byte(`"m"`)) {
+		t.Fatal("something readable reached the planner")
+	}
+	sec, _ := localdb.ReadSecret()
+	seq, plain, err := localdb.OpenBlob(localdb.SessionsKey(sec), "HSS1", "laptop", got)
+	if err != nil || seq != st.Seq || !bytes.Contains(plain, []byte(`"id":"s1"`)) {
+		t.Fatalf("open: %d %v", seq, err)
+	}
+	// the next send goes with a newer seq
+	st2, err := SyncPlanner(context.Background(), root, cfg)
+	if err != nil || st2.Seq <= st.Seq {
+		t.Fatalf("second: %+v %v", st2, err)
 	}
 }

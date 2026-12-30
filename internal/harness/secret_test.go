@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"net/http/httptest"
 	"path/filepath"
@@ -40,6 +41,9 @@ func TestSecretAPI(t *testing.T) {
 	b, _ := localdb.ParseSecret(sec)
 	if _, out := call("POST", `{"action":"show","what":"store-hash"}`); out["value"] != localdb.StoreTokenHash(b) {
 		t.Fatalf("store hash: %v", out)
+	}
+	if _, out := call("POST", `{"action":"show","what":"sessions-key"}`); out["value"] != "hsk1_"+hex.EncodeToString(localdb.SessionsKey(b)) {
+		t.Fatalf("sessions key: %v", out)
 	}
 	if code, _ := call("POST", `{"action":"show","what":"nope"}`); code != 400 {
 		t.Fatal("unknown value")

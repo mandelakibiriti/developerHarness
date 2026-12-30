@@ -42,12 +42,13 @@ Decrypted, it is:
 {"project":"…","made":"RFC 3339",
  "totals":{"sessions":0,"tokensIn":0,"tokensOut":0,"costUsd":0,"evals":0,"evalsPassed":0},
  "days":[{"day":"2026-12-30","sessions":0,"tokens":0,"costUsd":0}],
- "sessions":[{"id":"…","agent":"…","via":"…","model":"…","startedAt":"…","endedAt":"…",
-              "tokensIn":0,"tokensOut":0,"cacheRead":0,"cacheWrite":0,"costUsd":0,
-              "tokensReported":true,"evals":0,"evalsPassed":0}]}
+ "sessions":[{"id":"…","agent":"…","via":"…","model":"…","started_at":"…","ended_at":"…",
+              "tokens_in":0,"tokens_out":0,"cache_read":0,"cache_write":0,"cost_usd":0,
+              "tokens_reported":true,"evals":0,"evals_passed":0}]}
 ```
 
-There is no code, task text, prompt or conversation in it. `days` covers the last 30 days and
+Session fields are snake_case, and a field that is zero or empty is left out. There is no code,
+task text, prompt or conversation in it. `days` covers the last 30 days and
 `sessions` the newest 200.
 
 ## A sealed backup
@@ -56,8 +57,15 @@ There is no code, task text, prompt or conversation in it. `days` covers the las
 `"HBK1" + project` and the key from label `harness/backup/v1`. Backups made before the secret used
 the 32-byte `backup.key` instead.
 
+## Who opens it
+
+The harness (Read back), or a browser that holds the sessions key: `harness secret show
+sessions-key` prints `hsk1_` and the key in hex. It opens summaries and nothing else: not backups,
+and it cannot sign in anywhere. portal_planner keeps it in its encrypted vault and receives these
+same routes with an account's `hsu_` sync token.
+
 ## When the harness sends
 
 Every hour by default (Settings › Remotes: 15 minutes to 24 hours, or only when asked), and on
-*Send now*: the summary, then a backup if any chat or log changed since the last one. Without a
-secret nothing is sent on a schedule.
+*Send now*: to the store, the summary, then a backup if any chat or log changed since the last one;
+to a planner, if one is set, the summary. Without a secret nothing is sent on a schedule.
