@@ -174,5 +174,10 @@ func (c *Config) applyLocal(configPath string) error {
 	if r := lp.Planner; r != nil {
 		c.Planner = &Planner{URL: r.URL, Project: r.Project, Token: r.Token, Bypass: r.Bypass, Source: "local"}
 	}
+	// HARNESS_STORE_URL points this terminal's harness at another deployment of the same store (a
+	// preview), keeping the project name; like HARNESS_PLANNER_URL for the planner.
+	if u := os.Getenv("HARNESS_STORE_URL"); u != "" && c.Store != nil {
+		c.Store.URL, c.Store.Source = u, "exported"
+	}
 	return nil
 }
