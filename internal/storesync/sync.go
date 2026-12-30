@@ -108,6 +108,9 @@ func HTTP(s *config.Store, wait time.Duration) (*http.Client, string, error) {
 		return nil, "", errors.New("no store in harness.json: set store.url and store.project")
 	}
 	tok := StoreToken(s)
+	if err := checkStoreToken(tok, StoreTokenSource(s)); err != nil {
+		return nil, "", err
+	}
 	if tok == "" {
 		return nil, "", errors.New("no store token: import your secret (Settings › Secret, or `harness secret import`), add a token under Settings › Remotes, or set " + TokenEnv)
 	}
@@ -127,6 +130,29 @@ func StoreToken(s *config.Store) string {
 		}
 	}
 	return t
+}
+
+// StoreTokenSource says where StoreToken came from, for errors: never the token itself.
+func StoreTokenSource(s *config.Store) string {
+	switch {
+	case os.Getenv(TokenEnv) != "":
+		return TokenEnv + ", exported in the terminal that started the harness"
+	case s != nil && s.Token != "":
+		return "the store token saved under Settings › Remotes"
+	}
+	return "your secret (" + localdb.SecretPath() + ")"
+}
+
+// checkStoreToken refuses the two tokens that are easy to paste in by mistake: a planner sync token,
+// which the store never accepts, and the secret itself, which must never leave this machine.
+func checkStoreToken(tok, from string) error {
+	switch {
+	case strings.HasPrefix(tok, "hsu_"):
+		return errors.New("the store token from " + from + " is a planner sync token (hsu_…), which the store does not accept: remove it, and the token is made from your secret")
+	case strings.HasPrefix(tok, "hs1_"):
+		return errors.New("the store token from " + from + " is your secret itself, which is never sent: remove it, and the token is made from your secret")
+	}
+	return nil
 }
 
 func or(a, b string) string {

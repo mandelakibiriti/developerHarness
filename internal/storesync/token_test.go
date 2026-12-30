@@ -2,7 +2,9 @@ package storesync
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/devex/harness/internal/config"
 	"github.com/devex/harness/internal/localdb"
@@ -38,5 +40,21 @@ func TestStoreTokenFromTheSecret(t *testing.T) {
 	b, _ := localdb.ParseSecret(sec)
 	if StoreToken(&config.Store{}) != localdb.StoreToken(b) || StoreToken(&config.Store{Token: "saved"}) != "saved" {
 		t.Fatal("the secret's token is the last fallback")
+	}
+}
+
+// A planner token or the secret itself is refused as the store token, wherever it comes from, and
+// the error says where without showing it.
+func TestStoreRefusesTheWrongTokens(t *testing.T) {
+	t.Setenv("HARNESS_SECRET_FILE", filepath.Join(t.TempDir(), "none"))
+	t.Setenv(TokenEnv, "hsu_planner_token_planner_token_planner_tok")
+	_, _, err := HTTP(&config.Store{URL: "https://s.example", Project: "p"}, time.Second)
+	if err == nil || !strings.Contains(err.Error(), "planner sync token") || !strings.Contains(err.Error(), TokenEnv) || strings.Contains(err.Error(), "hsu_planner") {
+		t.Fatalf("exported planner token: %v", err)
+	}
+	t.Setenv(TokenEnv, "")
+	_, _, err = HTTP(&config.Store{URL: "https://s.example", Project: "p", Token: "hs1_" + strings.Repeat("ab", 32)}, time.Second)
+	if err == nil || !strings.Contains(err.Error(), "your secret itself") || !strings.Contains(err.Error(), "saved under") {
+		t.Fatalf("saved secret: %v", err)
 	}
 }

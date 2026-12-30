@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -121,6 +122,12 @@ func SaveLocal(configPath string, p LocalProject) error {
 		if _, err := SendEvery(r.Every); err != nil {
 			return err
 		}
+	}
+	if r := p.Store; r != nil && (strings.HasPrefix(r.Token, "hsu_") || strings.HasPrefix(r.Token, "hs1_")) {
+		return fmt.Errorf("that is a planner sync token or your secret, not a store token: leave the store token blank and it is made from your secret")
+	}
+	if r := p.Planner; r != nil && strings.HasPrefix(r.Token, "hs1_") {
+		return fmt.Errorf("that is your secret, not a planner sync token (hsu_…): never paste the secret into a token field")
 	}
 	f, err := readLocal()
 	if err != nil {
