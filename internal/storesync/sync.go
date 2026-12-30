@@ -75,11 +75,21 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 		resp.Body.Close()
 		hint := ""
 		if loc := resp.Header.Get("Location"); strings.Contains(loc, "vercel.com/sso") || strings.Contains(loc, "vercel.com/login") {
-			hint = ": this Vercel deployment is behind Deployment Protection; set " + b.bypassEnv + " to its Protection Bypass for Automation secret, or turn protection off for it"
+			hint = redirectHint(b.bypass != "", b.bypassEnv)
 		}
 		return nil, fmt.Errorf("the store redirected (%d), and the token is never sent on%s", resp.StatusCode, hint)
 	}
 	return resp, err
+}
+
+// redirectHint explains a Vercel sign-in redirect. A secret that was sent and refused is a different
+// problem from one that never reached this process, which is the usual case: the harness reads its
+// environment once, when it starts.
+func redirectHint(sent bool, env string) string {
+	if sent {
+		return ": this Vercel deployment is behind Deployment Protection and refused the secret in " + env + " (wrong, regenerated, or from another project; copy it again from the project's Deployment Protection settings, and restart the harness after changing it)"
+	}
+	return ": this Vercel deployment is behind Deployment Protection; " + env + " is not set in this process. Export it in the terminal that starts the harness (`harness up`) and restart it, or turn protection off for the deployment"
 }
 
 func client(s *config.Store) (storev1connect.StandardsServiceClient, error) {
