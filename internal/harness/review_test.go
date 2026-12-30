@@ -21,7 +21,13 @@ func TestMain(m *testing.M) {
 	if m := os.Getenv("FAKE_CLAUDE"); m != "" {
 		os.Exit(fakeClaudeMain(m, os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	// never the user's own secret or remotes: a test that expects "no token" must not find theirs
+	tmp, _ := os.MkdirTemp("", "harness-test-")
+	os.Setenv("HARNESS_SECRET_FILE", tmp+"/secret")
+	os.Setenv("HARNESS_LOCAL_CONFIG", tmp+"/remotes.json")
+	code := m.Run()
+	os.RemoveAll(tmp)
+	os.Exit(code)
 }
 
 // fakePlannotatorMain checks the flags the real CLI requires together

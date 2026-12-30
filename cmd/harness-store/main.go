@@ -49,7 +49,7 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	s, err := store.New(dsn, os.Getenv("HARNESS_STORE_TOKEN"))
+	s, err := store.NewAuth(dsn, store.AuthFromEnv())
 	if err != nil {
 		log.Fatal("harness-store: ", err, " (set HARNESS_STORE_TOKEN, e.g. to `openssl rand -hex 24`)")
 	}

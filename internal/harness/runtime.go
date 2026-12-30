@@ -418,6 +418,7 @@ func (rt *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/jobs", rt.handleJobs)
 	mux.HandleFunc("/api/history", rt.handleHistory)
 	mux.HandleFunc("/api/planner", rt.handlePlanner)
+	mux.HandleFunc("/api/secret", rt.handleSecret)
 	mux.HandleFunc("/api/remotes", rt.handleRemotes)
 	mux.HandleFunc("/api/remotes/", rt.handleRemotes)
 	mux.HandleFunc("/api/history/chats", rt.handleHistoryChats)

@@ -74,6 +74,8 @@ func main() {
 		cmdPlanner(os.Args[2:])
 	case "remote":
 		cmdRemote(os.Args[2:])
+	case "secret":
+		cmdSecret(os.Args[2:])
 	case "gate":
 		cmdGate(os.Args[2:])
 	case "qe":
@@ -127,6 +129,8 @@ Usage:
   harness planner  sync | status   (send agent sessions to a linked portal_planner)
   harness remote   list | set store|planner --url U --project P [--token -] [--bypass -] | remove store|planner | import
                    where backups and sessions go, kept in your user config folder, never in harness.json
+  harness secret   new | import [--replace] (stdin) | show [secret|store-token|store-hash|backup-key] | status
+                   one string, only on this machine: signs in to the store and encrypts backups
   harness store    delete --project NAME | allow --project NAME   (a person, at a terminal)
   harness gate     --name <name> --result pass|fail|unknown [--output path] [--hint-rung N]   record a claim
   harness qe       run | list   (run the project's Go tests and record them for the Quality tab / list proposed tests)

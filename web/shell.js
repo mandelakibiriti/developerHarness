@@ -2223,7 +2223,90 @@ async function renderSettings() {
   renderConnected();
   pane.appendChild(await visionCard());
   pane.appendChild(await historyCard());
+  pane.appendChild(await secretCard());
   pane.appendChild(await remotesCard());
+}
+
+// secretCard is Settings › Secret: one string, kept only on this computer, that signs this install
+// in to the store and encrypts its backups. Values are fetched with POST, only when asked for.
+async function secretCard() {
+  const card = el("div", "harness-input-form");
+  card.appendChild(el("div", "hif-form-title", "Secret"));
+  card.appendChild(el("p", "hint", "One string that only you have. From it this computer makes the store's sign-in token and the key that encrypts your backups; the secret itself is never sent. Keep a copy in a password manager: on a new computer, import it to sign in and open your backups. Lose it and backups made with it cannot be read."));
+  const status = el("p", "remote-status", "");
+  status.setAttribute("aria-live", "polite");
+  const reveal = el("div", "secret-reveal");
+  const actions = el("div", "vision-row");
+  const imp = el("div", "secret-import");
+  card.append(status, reveal, actions, imp);
+  let d = {};
+  const post = (data) => fetchJSON("/api/secret", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const show = (label, value, note) => {
+    reveal.replaceChildren();
+    const i = el("input", "hif-input mono");
+    i.readOnly = true;
+    i.value = value;
+    i.spellcheck = false;
+    const copy = Kit.button("copy", label, async () => {
+      try { await navigator.clipboard.writeText(value); Kit.toast("Copied " + label.toLowerCase()); } catch (e) { i.select(); }
+    }, "Copy");
+    const hide = Kit.button("stop", label, () => reveal.replaceChildren(), "Hide");
+    const row = el("div", "vision-row");
+    row.append(i, copy, hide);
+    reveal.append(labelFor(label, i), row);
+    if (note) reveal.appendChild(el("p", "hint", note));
+  };
+  const value = async (what, label, note) => {
+    try { const r = await post({ action: "show", what }); show(label, r.value, note); } catch (e) { status.textContent = "✗ " + e.message.trim(); }
+  };
+  const render = () => {
+    status.textContent = !d.has ? "No secret on this computer yet." + (d.oldKey ? " Backups are made with the older backup.key until you add one; those still open after." : "")
+      : "Saved at " + d.file + (!d.store ? " · no store under Remotes yet" : d.storeFromSecret ? " · the store signs in with it" : " · the store uses a token saved under Remotes or exported; clear that to sign in with the secret") + (d.oldKey ? " · older backups still open with backup.key" : "");
+    actions.replaceChildren();
+    if (!d.has) {
+      actions.appendChild(Kit.button("save", "secret", async () => {
+        try {
+          const r = await post({ action: "new" });
+          d = r;
+          render();
+          document.dispatchEvent(new Event("secret-changed"));
+          show("Secret", r.value, "Copy it to your password manager now. It is also kept in " + r.file + ".");
+        } catch (e) { status.textContent = "✗ " + e.message.trim(); }
+      }, "Make a secret"));
+    } else {
+      actions.append(
+        Kit.button("history", "secret", () => value("secret", "Secret", "For your password manager, or to import on another computer."), "Show secret"),
+        Kit.button("copy", "store hash", () => value("store-hash", "Store token hash", "On the store, set HARNESS_STORE_TOKEN_SHA256 to this. Then the store keeps no token it could sign in with."), "Store hash"),
+        Kit.button("copy", "backup key", () => value("backup-key", "Backup key", "Paste this into the store's Backups page to open a backup in the browser. It decrypts there; the key never reaches the store."), "Backup key"),
+      );
+    }
+    imp.replaceChildren();
+    const box = el("details", "secret-import-box");
+    box.appendChild(el("summary", "", d.has ? "Use a different secret" : "Import a secret from another computer"));
+    const i = el("input", "hif-input");
+    i.type = "password";
+    i.autocomplete = "off";
+    i.placeholder = "hs1_…";
+    const go = Kit.button("save", "secret", async () => {
+      try {
+        d = await post({ action: "import", secret: i.value.trim(), replace: d.has });
+        i.value = "";
+        Kit.toast("Secret saved");
+        render();
+        document.dispatchEvent(new Event("secret-changed"));
+      } catch (e) { status.textContent = "✗ " + e.message.trim(); }
+    }, "Import");
+    const row = el("div", "vision-row");
+    row.append(i, go);
+    box.appendChild(labelFor("Secret", i));
+    box.appendChild(row);
+    if (d.has) box.appendChild(el("p", "hint warn", "Backups made with the current secret will not open after this, unless you import it back."));
+    imp.appendChild(box);
+  };
+  const reload = async () => { try { d = await fetchJSON("/api/secret"); } catch (e) { status.textContent = "✗ " + e.message; } render(); };
+  document.addEventListener("remotes-changed", () => card.isConnected && reload());
+  await reload();
+  return card;
 }
 
 // remotesCard is Settings › Remotes: where this install sends backups (the store) and agent sessions
@@ -2240,7 +2323,9 @@ async function remotesCard() {
   const load = async (opts, path) => {
     try { d = await fetchJSON(path || "/api/remotes", opts); } catch (e) { Kit.toast("✗ " + e.message, true); }
     render();
+    if (opts) document.dispatchEvent(new Event("remotes-changed"));
   };
+  document.addEventListener("secret-changed", () => card.isConnected && load());
   const json = (method, data) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
   const kinds = [
     { kind: "store", title: "Store", what: "Backups of chats and logs, encrypted here first, plus gates, verdicts and runs.", token: "Store token" },
@@ -2263,7 +2348,7 @@ async function remotesCard() {
     const status = el("p", "remote-status", "");
     status.setAttribute("aria-live", "polite");
     status.textContent = !r ? "Not set." : (r.source === "harness.json" ? "From harness.json (visible in the repo) · " : "On this computer · ")
-      + r.url + " as " + r.project + " · token " + (r.token ? "saved" : "missing") + (r.bypass ? " · bypass saved" : "");
+      + r.url + " as " + r.project + " · token " + (!r.token ? "missing" : r.tokenFrom === "secret" ? "from your secret" : r.tokenFrom === "exported" ? "exported in the terminal" : "saved") + (r.bypass ? " · bypass saved" : "");
     const input = (label, type, val, ph) => {
       const i = el("input", "hif-input");
       i.type = type;
@@ -2275,7 +2360,7 @@ async function remotesCard() {
     };
     const [url, fu] = input("Address", "url", r && r.url, "https://…");
     const [proj, fp] = input("Project name there", "text", r && r.project, "e.g. my-laptop");
-    const [tok, ft] = input(k.token, "password", "", r && r.token ? "saved · leave blank to keep" : "paste it here");
+    const [tok, ft] = input(k.token, "password", "", r && r.tokenFrom === "secret" ? "from your secret · leave blank" : r && r.token ? "saved · leave blank to keep" : "paste it here");
     const [byp, fb] = input("Vercel bypass secret (only if protected)", "password", "", r && r.bypass ? "saved · leave blank to keep" : "optional");
     const save = Kit.button("save", k.kind, async () => {
       await load(json("PUT", { kind: k.kind, url: url.value.trim(), project: proj.value.trim(), token: tok.value.trim(), bypass: byp.value.trim() }));
@@ -2317,7 +2402,7 @@ async function remotesCard() {
 async function historyCard() {
   const card = el("div", "harness-input-form");
   card.appendChild(el("div", "hif-form-title", "History and backups"));
-  card.appendChild(el("p", "hint", "Every chat and log is kept in .harness. Turn the database on to search them and continue earlier chats from any chat panel; it runs a private Postgres in .harness/pg that answers only on this machine. Backups are compressed and encrypted here before they go to the store, with a key that never leaves this computer: keep a copy of it, without it a backup cannot be read."));
+  card.appendChild(el("p", "hint", "Every chat and log is kept in .harness. Turn the database on to search them and continue earlier chats from any chat panel; it runs a private Postgres in .harness/pg that answers only on this machine. Backups are compressed and encrypted here before they go to the store, with a key made from your secret (below) that never leaves this computer."));
   const status = el("p", "hint", "");
   status.setAttribute("aria-live", "polite");
   const toggle = el("button", "btn", "");
@@ -2425,6 +2510,13 @@ async function visionCard() {
 }
 
 let fieldSeq = 0;
+// labelFor is a <label> for input, which stays where it is (field() moves it into its own box)
+function labelFor(label, input) {
+  if (!input.id) input.id = "fld-" + (++fieldSeq);
+  const l = el("label", "", label);
+  l.htmlFor = input.id;
+  return l;
+}
 function field(label, input) {
   const f = el("div", "field");
   const l = el("label", "", label);
