@@ -94,3 +94,17 @@ func TestMissingConfigSaysWhatToDo(t *testing.T) {
 		t.Fatalf("a clone of the harness: %v", err)
 	}
 }
+
+func TestStoreURLFromTheEnvironment(t *testing.T) {
+	t.Setenv("HARNESS_LOCAL_CONFIG", filepath.Join(t.TempDir(), "remotes.json"))
+	p := writeLocalCfg(t, t.TempDir(), `,"store":{"url":"https://prod.example","project":"mine"}`)
+	t.Setenv("HARNESS_STORE_URL", "https://preview.example")
+	c, err := Load(p)
+	if err != nil || c.Store.URL != "https://preview.example" || c.Store.Project != "mine" {
+		t.Fatalf("%+v %v", c.Store, err)
+	}
+	t.Setenv("HARNESS_STORE_URL", "http://preview.example")
+	if _, err := Load(p); err == nil {
+		t.Fatal("plain http to another host is refused")
+	}
+}

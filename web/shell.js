@@ -2347,7 +2347,7 @@ async function remotesCard() {
     box.appendChild(el("p", "hint", k.what));
     const status = el("p", "remote-status", "");
     status.setAttribute("aria-live", "polite");
-    status.textContent = !r ? "Not set." : (r.source === "harness.json" ? "From harness.json (visible in the repo) · " : "On this computer · ")
+    status.textContent = !r ? "Not set." : (r.source === "harness.json" ? "From harness.json (visible in the repo) · " : r.source === "exported" ? "Exported in this terminal (HARNESS_STORE_URL; Save would keep it) · " : "On this computer · ")
       + r.url + " as " + r.project + " · token " + (!r.token ? "missing" : r.tokenFrom === "secret" ? "from your secret" : r.tokenFrom === "exported" ? "exported in the terminal" : "saved") + (r.bypass ? " · bypass saved" : "");
     const input = (label, type, val, ph) => {
       const i = el("input", "hif-input");
