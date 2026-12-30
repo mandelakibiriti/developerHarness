@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/devex/harness/internal/config"
+	"github.com/devex/harness/internal/localdb"
 	"github.com/devex/harness/internal/storesync"
 	pb "github.com/devex/harness/store/storev1"
 	"github.com/devex/harness/store/storev1/storev1connect"
@@ -130,6 +131,7 @@ func (rt *Runtime) writeRemotes(w http.ResponseWriter) {
 			v["tokenFrom"] = "saved"
 		case v["token"] == true:
 			v["tokenFrom"] = "secret"
+			v["secretFile"] = homeRel(localdb.SecretPath()) // which secret: a preview one or the main one
 		}
 		v["every"] = s.Every
 		st := storesync.ReadSealedState(rt.root)

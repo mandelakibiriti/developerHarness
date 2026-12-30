@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/devex/harness/internal/config"
+	"github.com/devex/harness/internal/localdb"
 )
 
 func TestSendDue(t *testing.T) {
@@ -71,5 +72,29 @@ func TestBookkeepingIsNotAChange(t *testing.T) {
 		if bookkeeping([]byte(line)) != want {
 			t.Errorf("%s", line)
 		}
+	}
+}
+
+// The store view says which secret the token comes from, so a preview secret and the main one are told apart.
+func TestRemotesNameTheSecretFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HARNESS_LOCAL_CONFIG", filepath.Join(dir, "remotes.json"))
+	t.Setenv("HARNESS_SECRET_FILE", filepath.Join(dir, "secret-preview"))
+	t.Setenv("HARNESS_STORE_TOKEN", "")
+	if _, err := localdb.NewSecret(); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	p := filepath.Join(root, "harness.json")
+	os.WriteFile(p, []byte(`{"$schema":"harness@1","tools":[]}`), 0o644)
+	cfg, _ := config.Load(p)
+	rt := &Runtime{cfg: cfg}
+	rt.SetProject(root, p)
+	w := httptest.NewRecorder()
+	rt.handleRemotes(w, httptest.NewRequest("PUT", "/api/remotes", strings.NewReader(`{"kind":"store","url":"https://s.example","project":"p"}`)))
+	w = httptest.NewRecorder()
+	rt.handleRemotes(w, httptest.NewRequest("GET", "/api/remotes", nil))
+	if !strings.Contains(w.Body.String(), `"tokenFrom":"secret"`) || !strings.Contains(w.Body.String(), "secret-preview") {
+		t.Fatalf("view: %s", w.Body)
 	}
 }
