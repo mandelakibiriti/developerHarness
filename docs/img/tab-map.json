@@ -1,0 +1,49 @@
+{
+  "type": "tree",
+  "title": "The tabs",
+  "eyebrow": "",
+  "dir": "LR",
+  "motion": "none",
+  "watermark": false,
+  "root": {
+    "label": "Harness",
+    "sub": "left rail",
+    "focal": true,
+    "children": [
+      {
+        "label": "Monitor",
+        "children": [
+          {"label":"Overview","sub":"tools, sessions"},
+          {"label":"Telemetry","sub":"tokens, cost"},
+          {"label":"Trail","sub":"session replay"}
+        ]
+      },
+      {
+        "label": "Research & learning",
+        "children": [
+          {"label":"Research","sub":"sourced notes"},
+          {"label":"Learn","sub":"explainers"},
+          {"label":"Library","sub":"every document"}
+        ]
+      },
+      {
+        "label": "Build",
+        "children": [
+          {"label":"Architect","sub":"spec in docs/"},
+          {"label":"Map","sub":"blueprint"},
+          {"label":"Explorer","sub":"code and run"},
+          {"label":"Graph","sub":"ask the code"}
+        ]
+      },
+      {
+        "label": "Assurance",
+        "children": [
+          {"label":"Evals","sub":"is it improving"},
+          {"label":"Quality","sub":"tests"},
+          {"label":"Cybersecurity","sub":"guard, pentest"}
+        ]
+      },
+      {"label":"Settings","sub":"keys, secret, remotes","kind":"security"}
+    ]
+  }
+}

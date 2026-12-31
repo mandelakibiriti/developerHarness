@@ -1,0 +1,15 @@
+{"type":"architecture","title":"Where each token goes","subtitle":"One secret on your computer makes the values the store and planner need","eyebrow":"","motion":"none","watermark":false,"size":"wide",
+"groups":[{"id":"pc","label":"Your computer"},{"id":"srv","label":"Your servers","style":"dashed"}],
+"nodes":[
+ {"id":"secret","label":"Secret","sub":"hs1_… never leaves","focal":true,"kind":"security","row":1,"col":0,"group":"pc","icon":"key"},
+ {"id":"remotes","label":"Remotes file","sub":"remotes.json","kind":"store","row":3,"col":0,"group":"pc"},
+ {"id":"token","label":"Store token","sub":"made from secret","row":0,"col":1,"group":"pc"},
+ {"id":"hash","label":"Store hash","sub":"64 hex","row":1,"col":1,"group":"pc"},
+ {"id":"skey","label":"Sessions key","sub":"hsk1_…","row":2,"col":1,"group":"pc"},
+ {"id":"sync","label":"Sync token","sub":"hsu_… from planner","row":3,"col":1,"group":"pc"},
+ {"id":"bypass","label":"Bypass secret","sub":"from Vercel","kind":"optional","row":4,"col":1,"group":"pc"},
+ {"id":"store","label":"Store","sub":"Vercel project","kind":"external","row":0,"col":2,"group":"srv","icon":"database"},
+ {"id":"planner","label":"Planner","sub":"optional","kind":"external","row":2,"col":2,"group":"srv","icon":"calendar"}],
+"edges":[["secret","token","makes"],["secret","hash","makes"],["secret","skey","makes"],
+ ["token","store","signs in","primary"],["hash","store","env var"],["skey","planner","paste in"],
+ ["planner","sync","create"],["sync","remotes","Planner field"],["bypass","remotes","Bypass field"]]}
