@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -274,16 +275,15 @@ func sendSessions(ctx context.Context, c storev1connect.StandardsServiceClient, 
 // sessionList is every agent session on this machine (the newest maxSessions), with the gate checks
 // that ran during each, from .harness/sessions.json.
 func sessionList(root string, evs []events.Event) ([]*pb.AgentSession, error) {
+	var local []localSession
 	b, err := os.ReadFile(filepath.Join(root, ".harness", "sessions.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	var local []localSession
-	if err := json.Unmarshal(b, &local); err != nil {
-		return nil, fmt.Errorf("read sessions: %w", err)
+	if err == nil {
+		if err := json.Unmarshal(b, &local); err != nil {
+			return nil, fmt.Errorf("read sessions: %w", err)
+		}
 	}
 	if len(local) > maxSessions {
 		local = local[len(local)-maxSessions:] // the newest
@@ -305,8 +305,36 @@ func sessionList(root string, evs []events.Event) ([]*pb.AgentSession, error) {
 		x.Evals, x.EvalsPassed = evalsBetween(evs, l.Started.UTC(), end)
 		xs = append(xs, x)
 	}
+	// sessions.json lists only the sessions still on the Sessions list; Trail also shows those
+	// forgotten since, and the harness's own model runs. Send what Trail counts.
+	if TrailSessions != nil {
+		have := map[string]bool{}
+		for _, x := range xs {
+			have[x.Id] = true
+		}
+		for _, x := range TrailSessions(evs) {
+			if have[x.Id] || x.StartedAt == "" {
+				continue
+			}
+			from, _ := time.Parse(time.RFC3339, x.StartedAt)
+			end := now
+			if t, err := time.Parse(time.RFC3339, x.EndedAt); err == nil {
+				end = t
+			}
+			x.Evals, x.EvalsPassed = evalsBetween(evs, from.UTC(), end.UTC())
+			xs = append(xs, x)
+		}
+	}
+	if len(xs) > maxSessions {
+		sort.Slice(xs, func(i, j int) bool { return xs[i].StartedAt < xs[j].StartedAt })
+		xs = xs[len(xs)-maxSessions:] // the newest
+	}
 	return xs, nil
 }
+
+// TrailSessions, set by the harness, lists the sessions its Trail shows (agent sessions and the
+// harness's own model runs) from the event log, with their tokens and cost.
+var TrailSessions func(evs []events.Event) []*pb.AgentSession
 
 // maxSessions is the most sessions one sync sends: the store's per-request cap.
 const maxSessions = 500
