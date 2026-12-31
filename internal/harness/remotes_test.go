@@ -56,6 +56,15 @@ func TestRemotesAPI(t *testing.T) {
 	if rt.cfg.Store.Token != "s3cret" || rt.cfg.Store.Project != "renamed" {
 		t.Fatalf("blank token kept: %+v", rt.cfg.Store)
 	}
+	// empty address and project keep the saved ones (the form starts empty)
+	call("PUT", "/api/remotes", `{"kind":"store","url":"","project":"","every":"6h"}`)
+	if s := rt.cfg.Store; s.URL != "https://private.example" || s.Project != "renamed" || s.Token != "s3cret" || s.Every != "6h" {
+		t.Fatalf("empty fields keep the saved ones: %+v", s)
+	}
+	// with nothing saved, an address is needed
+	if code, out := call("PUT", "/api/remotes", `{"kind":"planner","project":"p","token":"hsu_x"}`); code != http.StatusBadRequest || !strings.Contains(out, "add the address") {
+		t.Fatalf("a new remote needs an address: %d %s", code, out)
+	}
 	if b, _ := os.ReadFile(cfgPath); string(b) != body {
 		t.Fatal("harness.json was changed")
 	}
