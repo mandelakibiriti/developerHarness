@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/devex/harness/internal/events"
+	"github.com/devex/harness/internal/storesync"
+	pb "github.com/devex/harness/store/storev1"
 )
 
 // --- /api/trail: every agent session, and each one event by event ---
@@ -358,3 +360,31 @@ func (rt *Runtime) handleTrail(w http.ResponseWriter, r *http.Request) {
 }
 
 func numf(v any) float64 { f, _ := v.(float64); return f }
+
+// The store and planner summaries count what Trail shows: every agent session in the event log,
+// forgotten ones too, and each harness run that asked a model (a run with no model call is left
+// out: it spent nothing).
+func init() {
+	storesync.TrailSessions = func(evs []events.Event) []*pb.AgentSession {
+		var out []*pb.AgentSession
+		for _, s := range buildTrail(evs, func(string) bool { return false }) {
+			if s.Kind == "harness" && s.Requests == 0 {
+				continue
+			}
+			agent, via := s.Agent, "agent"
+			if s.Kind == "harness" {
+				agent, via = "harness", "harness"
+			}
+			if agent == "" {
+				agent = "agent" // an older session-start without its agent
+			}
+			model := ""
+			if len(s.Models) > 0 {
+				model = s.Models[0]
+			}
+			out = append(out, &pb.AgentSession{Id: s.ID, Agent: agent, Via: via, Model: model, StartedAt: s.Started, EndedAt: s.Ended,
+				TokensIn: int64(s.In), TokensOut: int64(s.Out), CostUsd: s.CostUSD, TokensReported: s.In+s.Out > 0})
+		}
+		return out
+	}
+}
