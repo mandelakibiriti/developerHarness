@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/devex/harness/internal/config"
+	"github.com/devex/harness/internal/storesync"
 )
 
 // cmdRemote is `harness remote list|set|remove|import`: where this install sends backups and agent
@@ -68,6 +69,7 @@ func cmdRemote(args []string) {
 		in := bufio.NewReader(os.Stdin)
 		if *token == "-" {
 			r.Token = readLine(in)
+			fatal(storesync.CheckSavedToken(kind, r.Token))
 		}
 		if *bypass == "-" {
 			r.Bypass = readLine(in)

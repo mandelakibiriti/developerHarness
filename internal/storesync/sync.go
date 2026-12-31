@@ -485,3 +485,24 @@ func Allow(ctx context.Context, cfg *config.Config, project string) error {
 	_, err = c.AllowProject(ctx, connect.NewRequest(&pb.AllowProjectRequest{Project: project}))
 	return err
 }
+
+// CheckSavedToken refuses, before it is saved, a token pasted into the wrong place: the secret, the
+// sessions key or the store hash (each meant for somewhere else) in either remote, and a planner
+// sync token in the store. Nothing it compares is ever printed.
+func CheckSavedToken(kind, tok string) error {
+	name := map[string]string{"store": "store token", "planner": "planner sync token"}[kind]
+	switch {
+	case tok == "":
+		return nil
+	case strings.HasPrefix(tok, "hs1_"):
+		return errors.New("that is your secret itself, which never leaves this computer: leave the " + name + " blank" + map[string]string{"store": " and the store signs in with the secret", "planner": " and paste the hsu_… token from the planner's Settings"}[kind])
+	case strings.HasPrefix(tok, "hsk1_"):
+		return errors.New("that is the sessions key: it goes in the planner's Settings › Harness sessions key, not here")
+	case kind == "store" && strings.HasPrefix(tok, "hsu_"):
+		return errors.New("that is a planner sync token (hsu_…), which the store does not accept: leave the store token blank and the store signs in with your secret")
+	}
+	if sec, err := localdb.ReadSecret(); err == nil && sec != nil && tok == localdb.StoreTokenHash(sec) {
+		return errors.New("that is the store hash: it goes on the store's server as HARNESS_STORE_TOKEN_SHA256, never in the harness. " + map[string]string{"store": "Leave the store token blank and the store signs in with your secret", "planner": "Paste the hsu_… token from the planner's Settings"}[kind])
+	}
+	return nil
+}

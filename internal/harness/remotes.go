@@ -87,6 +87,9 @@ func (rt *Runtime) handleRemotes(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
+			if err := storesync.CheckSavedToken(in.Kind, in.Token); err != nil {
+				return err
+			}
 			r := config.Remote{URL: in.URL, Project: in.Project, Token: in.Token, Bypass: in.Bypass}
 			if old := *slot; old != nil {
 				r.Token, r.Bypass, r.Every = keep(in.Token, old.Token), keep(in.Bypass, old.Bypass), old.Every
