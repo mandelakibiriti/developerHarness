@@ -1,0 +1,2 @@
+# The root .gitignore drops every docs/ folder (Architect output). These are the site's docs pages.
+!docs/

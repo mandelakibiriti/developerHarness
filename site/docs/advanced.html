@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advanced: DevEx Harness docs</title>
+<meta name="description" content="Gates, the guard, evals, hosting a store, Windows.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="DevEx Harness home" translate="no">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><g class="mark-line" stroke-width="2" stroke-linecap="round" fill="none"><path d="M16 6v5M16 21v5M6 16h5M21 16h5"/><circle cx="16" cy="16" r="4.5"/></g><circle class="mark-dot" cx="16" cy="16" r="1.6"/></svg>
+      DevEx <span>Harness</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a class="hide-sm" href="../#how">How it works</a>
+      <a class="hide-sm" href="../#install">Install</a>
+      <a href="./" aria-current="page">Docs</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch theme" hidden>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="wrap docs">
+<nav class="docs-nav" aria-label="Documentation">
+<p class="nav-title">Documentation</p>
+<ol>
+<li><a href="./">Getting started</a></li>
+<li><a href="tabs.html">The tabs</a></li>
+<li><a href="remotes.html">Connect a store and planner</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="advanced.html" aria-current="page">Advanced</a></li>
+</ol>
+<div class="out"><a href="https://github.com/mandelakibiriti/developerHarness">GitHub repository <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a><a href="https://github.com/mandelakibiriti/developerHarness/tree/master/guides">All guides <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div>
+</nav>
+<main id="main" class="prose">
+<details class="docs-menu">
+<summary>Docs menu: Advanced</summary>
+<nav class="docs-nav" aria-label="Documentation, menu">
+<p class="nav-title">Documentation</p>
+<ol>
+<li><a href="./">Getting started</a></li>
+<li><a href="tabs.html">The tabs</a></li>
+<li><a href="remotes.html">Connect a store and planner</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="advanced.html" aria-current="page">Advanced</a></li>
+</ol>
+<div class="out"><a href="https://github.com/mandelakibiriti/developerHarness">GitHub repository <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a><a href="https://github.com/mandelakibiriti/developerHarness/tree/master/guides">All guides <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div>
+</nav>
+</details>
+<h1>Advanced</h1>
+<p class="lead">Gates, the guard, evals, hosting your own store, and Windows.</p>
+<p>These topics live in the guides on GitHub. Each section below says what the topic covers and links to it.</p>
+
+<h2 id="hub"><a class="anchor" href="#hub">The hub and its tools</a></h2>
+<p>The Overview tab and the Hub page list the agent tools on this computer, your harness projects, and recommended tools not installed yet. Installs are pinned to reviewed versions, and the harness checks for updates once a week. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#hub-every-tool-on-this-machine">Read about the hub</a>.</p>
+
+<h2 id="sessions"><a class="anchor" href="#sessions">Agent sessions</a></h2>
+<p>How New session picks an agent and model, how keys stay off the command line, and how Claude Code reports tokens and cost. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#agent-sessions-in-the-top-bar">Read about agent sessions</a>.</p>
+
+<h2 id="gates"><a class="anchor" href="#gates">Scope, rules and gates</a></h2>
+<p>A gate is a markdown file with a command that must pass. Agents can propose gates, but only you approve them, and verdicts are remembered until an input changes. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#project-standards-scope-rules-and-gates">Read about gates</a>.</p>
+
+<h2 id="quality"><a class="anchor" href="#quality">Quality</a></h2>
+<p>The model proposes one test per outcome from <code>docs/</code> before the code exists. Then <code>harness qe run</code> runs the Go tests with coverage and shows where each proposal stands. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#quality-tests-before-and-while-you-build">Read about Quality</a>.</p>
+
+<h2 id="guard"><a class="anchor" href="#guard">The guard</a></h2>
+<p>A hook that checks every agent tool call. It refuses tampering with tests, reads of secrets, and dangerous commands such as force pushes and the human-only approvals. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#the-guard">Read about the guard</a>.</p>
+
+<h2 id="evals"><a class="anchor" href="#evals">Evals</a></h2>
+<p>How the harness tests changes to its own rules, tracks and skills against held-out tasks before adopting them. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#improving-the-harness-with-evals">Read about evals</a> and <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/evals/README.md">how eval tasks are written</a>.</p>
+
+<h2 id="store"><a class="anchor" href="#store">Hosting a store</a></h2>
+<p>Run the store with Docker, <code>go run</code>, or on Vercel with Neon Postgres. The section covers preview databases, Deployment Protection, moving to another database, and the one-secret setup. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#the-standards-store">Read about the store</a>.</p>
+
+<h2 id="windows"><a class="anchor" href="#windows">Windows</a></h2>
+<p>The binaries build and the test suite runs in CI on Windows, but the full harness has not been used on a Windows machine. <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#windows">Read the known differences</a>.</p>
+
+<h2 id="more"><a class="anchor" href="#more">More guides</a></h2>
+<ul>
+<li><a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/learning-workflow.md">Learning workflow</a>: the Research and Learn tabs, step by step.</li>
+<li><a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/skills-review.md">Skills review</a>: the explainer skills and their pinned versions.</li>
+<li><a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/remote-api.md">Remote API</a>: what a store or planner must answer.</li>
+<li><a href="https://github.com/mandelakibiriti/developerHarness/blob/master/README.md">README</a>: the same getting-started steps, on GitHub.</li>
+</ul>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="troubleshooting.html" rel="prev"><span>Previous</span><b>Troubleshooting</b></a></nav>
+</main>
+</div>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p>DevEx Harness is open source under the MIT license.</p>
+    <nav aria-label="Footer">
+      <a href="../">Home</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness">Source on GitHub</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness/issues">Report an issue</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
