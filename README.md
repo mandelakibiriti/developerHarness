@@ -177,4 +177,5 @@ The harness listens only on your computer. Explorer's **Run** executes code as y
 - [guides/skills-review.md](guides/skills-review.md): the explainer skills and their pinned versions.
 - [guides/remote-api.md](guides/remote-api.md): what a store or planner must answer.
 - [evals/README.md](evals/README.md): how eval tasks are written and run.
-- [DESIGN.md](DESIGN.md): design notes and the original plan.
+- [ARCHITECTURE.md](ARCHITECTURE.md): architecture notes and the original plan.
+- [DESIGN.md](DESIGN.md): the hub UI design system (colors, type, components, layout, copy rules).

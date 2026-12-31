@@ -1,0 +1,545 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T11:31:59+00:00",
+  "title": "Design System: DevEx Harness hub",
+  "extensions": {
+    "colorMeta": {
+      "night-bg": {
+        "role": "neutral",
+        "displayName": "Night",
+        "canonical": "hsl(240 10% 3.9%)",
+        "tonalRamp": [
+          "hsl(240 5% 15%)",
+          "hsl(240 6.4% 25%)",
+          "hsl(240 7.9% 35%)",
+          "hsl(240 9.3% 45%)",
+          "hsl(240 8.6% 60%)",
+          "hsl(240 6.9% 72%)",
+          "hsl(240 5% 85%)",
+          "hsl(240 3.6% 95%)"
+        ]
+      },
+      "night-card": {
+        "role": "neutral",
+        "displayName": "Night Card",
+        "canonical": "hsl(240 10% 5.5%)",
+        "tonalRamp": [
+          "hsl(240 5% 15%)",
+          "hsl(240 6.4% 25%)",
+          "hsl(240 7.9% 35%)",
+          "hsl(240 9.3% 45%)",
+          "hsl(240 8.6% 60%)",
+          "hsl(240 6.9% 72%)",
+          "hsl(240 5% 85%)",
+          "hsl(240 3.6% 95%)"
+        ]
+      },
+      "night-soft": {
+        "role": "neutral",
+        "displayName": "Soft Zinc",
+        "canonical": "hsl(240 3.7% 15.9%)",
+        "tonalRamp": [
+          "hsl(240 1.9% 15%)",
+          "hsl(240 2.4% 25%)",
+          "hsl(240 2.9% 35%)",
+          "hsl(240 3.4% 45%)",
+          "hsl(240 3.2% 60%)",
+          "hsl(240 2.5% 72%)",
+          "hsl(240 1.9% 85%)",
+          "hsl(240 1.3% 95%)"
+        ]
+      },
+      "night-fg": {
+        "role": "neutral",
+        "displayName": "Night Text",
+        "canonical": "hsl(0 0% 98%)",
+        "tonalRamp": [
+          "hsl(0 0% 15%)",
+          "hsl(0 0% 25%)",
+          "hsl(0 0% 35%)",
+          "hsl(0 0% 45%)",
+          "hsl(0 0% 60%)",
+          "hsl(0 0% 72%)",
+          "hsl(0 0% 85%)",
+          "hsl(0 0% 95%)"
+        ]
+      },
+      "night-muted": {
+        "role": "neutral",
+        "displayName": "Muted Zinc",
+        "canonical": "hsl(240 5% 64.9%)",
+        "tonalRamp": [
+          "hsl(240 2.5% 15%)",
+          "hsl(240 3.2% 25%)",
+          "hsl(240 3.9% 35%)",
+          "hsl(240 4.6% 45%)",
+          "hsl(240 4.3% 60%)",
+          "hsl(240 3.4% 72%)",
+          "hsl(240 2.5% 85%)",
+          "hsl(240 1.8% 95%)"
+        ]
+      },
+      "night-ring": {
+        "role": "neutral",
+        "displayName": "Night Ring",
+        "canonical": "hsl(240 4.9% 83.9%)",
+        "tonalRamp": [
+          "hsl(240 2.5% 15%)",
+          "hsl(240 3.1% 25%)",
+          "hsl(240 3.9% 35%)",
+          "hsl(240 4.6% 45%)",
+          "hsl(240 4.2% 60%)",
+          "hsl(240 3.4% 72%)",
+          "hsl(240 2.5% 85%)",
+          "hsl(240 1.8% 95%)"
+        ]
+      },
+      "night-accent": {
+        "role": "primary",
+        "displayName": "Signal Blue (dark)",
+        "canonical": "hsl(217.2 91.2% 59.8%)",
+        "tonalRamp": [
+          "hsl(217.2 45.6% 15%)",
+          "hsl(217.2 58.6% 25%)",
+          "hsl(217.2 71.7% 35%)",
+          "hsl(217.2 84.7% 45%)",
+          "hsl(217.2 78.2% 60%)",
+          "hsl(217.2 62.5% 72%)",
+          "hsl(217.2 45.6% 85%)",
+          "hsl(217.2 32.6% 95%)"
+        ]
+      },
+      "night-ok": {
+        "role": "status",
+        "displayName": "ok (dark)",
+        "canonical": "hsl(142 71% 45%)",
+        "tonalRamp": [
+          "hsl(142 35.5% 15%)",
+          "hsl(142 45.6% 25%)",
+          "hsl(142 55.8% 35%)",
+          "hsl(142 65.9% 45%)",
+          "hsl(142 60.9% 60%)",
+          "hsl(142 48.7% 72%)",
+          "hsl(142 35.5% 85%)",
+          "hsl(142 25.4% 95%)"
+        ]
+      },
+      "night-warn": {
+        "role": "status",
+        "displayName": "warn (dark)",
+        "canonical": "hsl(38 92% 50%)",
+        "tonalRamp": [
+          "hsl(38 46% 15%)",
+          "hsl(38 59.1% 25%)",
+          "hsl(38 72.3% 35%)",
+          "hsl(38 85.4% 45%)",
+          "hsl(38 78.9% 60%)",
+          "hsl(38 63.1% 72%)",
+          "hsl(38 46% 85%)",
+          "hsl(38 32.9% 95%)"
+        ]
+      },
+      "night-err": {
+        "role": "status",
+        "displayName": "err (dark)",
+        "canonical": "hsl(0 72% 51%)",
+        "tonalRamp": [
+          "hsl(0 36% 15%)",
+          "hsl(0 46.3% 25%)",
+          "hsl(0 56.6% 35%)",
+          "hsl(0 66.9% 45%)",
+          "hsl(0 61.7% 60%)",
+          "hsl(0 49.4% 72%)",
+          "hsl(0 36% 85%)",
+          "hsl(0 25.7% 95%)"
+        ]
+      },
+      "day-bg": {
+        "role": "neutral",
+        "displayName": "Day",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "hsl(0 0% 15%)",
+          "hsl(0 0% 25%)",
+          "hsl(0 0% 35%)",
+          "hsl(0 0% 45%)",
+          "hsl(0 0% 60%)",
+          "hsl(0 0% 72%)",
+          "hsl(0 0% 85%)",
+          "hsl(0 0% 95%)"
+        ]
+      },
+      "day-soft": {
+        "role": "neutral",
+        "displayName": "Day Soft",
+        "canonical": "hsl(240 4.8% 95.9%)",
+        "tonalRamp": [
+          "hsl(240 2.4% 15%)",
+          "hsl(240 3.1% 25%)",
+          "hsl(240 3.8% 35%)",
+          "hsl(240 4.5% 45%)",
+          "hsl(240 4.1% 60%)",
+          "hsl(240 3.3% 72%)",
+          "hsl(240 2.4% 85%)",
+          "hsl(240 1.7% 95%)"
+        ]
+      },
+      "day-line": {
+        "role": "neutral",
+        "displayName": "Day Line",
+        "canonical": "hsl(240 5.9% 90%)",
+        "tonalRamp": [
+          "hsl(240 3% 15%)",
+          "hsl(240 3.8% 25%)",
+          "hsl(240 4.6% 35%)",
+          "hsl(240 5.5% 45%)",
+          "hsl(240 5.1% 60%)",
+          "hsl(240 4% 72%)",
+          "hsl(240 3% 85%)",
+          "hsl(240 2.1% 95%)"
+        ]
+      },
+      "day-fg": {
+        "role": "neutral",
+        "displayName": "Day Text",
+        "canonical": "hsl(240 10% 3.9%)",
+        "tonalRamp": [
+          "hsl(240 5% 15%)",
+          "hsl(240 6.4% 25%)",
+          "hsl(240 7.9% 35%)",
+          "hsl(240 9.3% 45%)",
+          "hsl(240 8.6% 60%)",
+          "hsl(240 6.9% 72%)",
+          "hsl(240 5% 85%)",
+          "hsl(240 3.6% 95%)"
+        ]
+      },
+      "day-ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "hsl(240 5.9% 10%)",
+        "tonalRamp": [
+          "hsl(240 3% 15%)",
+          "hsl(240 3.8% 25%)",
+          "hsl(240 4.6% 35%)",
+          "hsl(240 5.5% 45%)",
+          "hsl(240 5.1% 60%)",
+          "hsl(240 4% 72%)",
+          "hsl(240 3% 85%)",
+          "hsl(240 2.1% 95%)"
+        ]
+      },
+      "day-muted": {
+        "role": "neutral",
+        "displayName": "Day Muted",
+        "canonical": "hsl(240 3.8% 46.1%)",
+        "tonalRamp": [
+          "hsl(240 1.9% 15%)",
+          "hsl(240 2.4% 25%)",
+          "hsl(240 3% 35%)",
+          "hsl(240 3.5% 45%)",
+          "hsl(240 3.3% 60%)",
+          "hsl(240 2.6% 72%)",
+          "hsl(240 1.9% 85%)",
+          "hsl(240 1.4% 95%)"
+        ]
+      },
+      "day-accent": {
+        "role": "primary",
+        "displayName": "Signal Blue (light)",
+        "canonical": "hsl(221.2 83.2% 53.3%)",
+        "tonalRamp": [
+          "hsl(221.2 41.6% 15%)",
+          "hsl(221.2 53.5% 25%)",
+          "hsl(221.2 65.4% 35%)",
+          "hsl(221.2 77.3% 45%)",
+          "hsl(221.2 71.3% 60%)",
+          "hsl(221.2 57.1% 72%)",
+          "hsl(221.2 41.6% 85%)",
+          "hsl(221.2 29.7% 95%)"
+        ]
+      },
+      "day-ok": {
+        "role": "status",
+        "displayName": "ok (light)",
+        "canonical": "hsl(142 72% 29%)",
+        "tonalRamp": [
+          "hsl(142 36% 15%)",
+          "hsl(142 46.3% 25%)",
+          "hsl(142 56.6% 35%)",
+          "hsl(142 66.9% 45%)",
+          "hsl(142 61.7% 60%)",
+          "hsl(142 49.4% 72%)",
+          "hsl(142 36% 85%)",
+          "hsl(142 25.7% 95%)"
+        ]
+      },
+      "day-warn": {
+        "role": "status",
+        "displayName": "warn (light)",
+        "canonical": "hsl(32 95% 40%)",
+        "tonalRamp": [
+          "hsl(32 47.5% 15%)",
+          "hsl(32 61.1% 25%)",
+          "hsl(32 74.6% 35%)",
+          "hsl(32 88.2% 45%)",
+          "hsl(32 81.4% 60%)",
+          "hsl(32 65.1% 72%)",
+          "hsl(32 47.5% 85%)",
+          "hsl(32 33.9% 95%)"
+        ]
+      },
+      "day-err": {
+        "role": "status",
+        "displayName": "err (light)",
+        "canonical": "hsl(0 72% 45%)",
+        "tonalRamp": [
+          "hsl(0 36% 15%)",
+          "hsl(0 46.3% 25%)",
+          "hsl(0 56.6% 35%)",
+          "hsl(0 66.9% 45%)",
+          "hsl(0 61.7% 60%)",
+          "hsl(0 49.4% 72%)",
+          "hsl(0 36% 85%)",
+          "hsl(0 25.7% 95%)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "Overview headline only."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "Stat card values."
+      },
+      "card-title": {
+        "displayName": "Card Title",
+        "purpose": "Settings card titles (.hif-form-title)."
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Overview and Kit card titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Body text, 14px/1.5."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons, tabs, inputs, menus."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Hints, field labels, status messages, tooltips."
+      },
+      "eyebrow": {
+        "displayName": "Eyebrow",
+        "purpose": "Rail groups, pane titles, Kit group titles (uppercase)."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "File tree, token counts, paths, prompts, terminal."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm-dark",
+        "value": "0 1px 2px 0 rgb(0 0 0 / .3)",
+        "purpose": "--shadow-sm in dark: cards, inputs, segmented tabs."
+      },
+      {
+        "name": "shadow-sm-light",
+        "value": "0 1px 2px 0 rgb(0 0 0 / .05)",
+        "purpose": "--shadow-sm in light."
+      },
+      {
+        "name": "tooltip",
+        "value": "0 10px 28px rgb(0 0 0 / .18)",
+        "purpose": "Info tooltip (z 30)."
+      },
+      {
+        "name": "menu",
+        "value": "0 12px 32px rgba(0,0,0,.35)",
+        "purpose": "Terminal menu (z 40)."
+      },
+      {
+        "name": "dock",
+        "value": "0 -8px 24px rgba(0,0,0,.25)",
+        "purpose": "Terminal dock (z 50)."
+      },
+      {
+        "name": "drawer",
+        "value": "-12px 0 32px rgb(0 0 0 / .25)",
+        "purpose": "Explorer drawer at 768px and below (z 60)."
+      },
+      {
+        "name": "toast",
+        "value": "0 4px 16px rgba(0,0,0,.3)",
+        "purpose": "Toast (z 1000)."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px var(--background), 0 0 0 4px var(--ring)",
+        "purpose": "Shared focus ring on native controls."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": ".15s",
+        "purpose": "Colour, opacity, box-shadow and border transitions."
+      },
+      {
+        "name": "toast",
+        "value": "opacity .15s, transform .15s (translateY 8px)",
+        "purpose": "Toast in and out; 2s success, 4s error."
+      },
+      {
+        "name": "reduced",
+        "value": "transition: none",
+        "purpose": "prefers-reduced-motion turns transitions and loops off."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "560px"
+      },
+      {
+        "name": "small",
+        "value": "640px"
+      },
+      {
+        "name": "drawer",
+        "value": "768px"
+      },
+      {
+        "name": "stack",
+        "value": "900px"
+      },
+      {
+        "name": "library-3col",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action in a card or row.",
+      "html": "<button class=\"ds-btn\">Save<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;font-family:Geist,Inter,ui-sans-serif,system-ui,sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:opacity .15s,background-color .15s;background:var(--primary,#fafafa);color:var(--primary-fg,#18181b);border:1px solid transparent}.ds-btn:hover{opacity:.9}.ds-btn:focus-visible{box-shadow:0 0 0 2px var(--background,#09090b),0 0 0 4px var(--ring,#d4d4d8);outline:none}.ds-btn:active{opacity:.8}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Kit.button default: every other action, label then icon.",
+      "html": "<button class=\"ds-btn-secondary\" aria-label=\"Test store\">Test<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;font-family:Geist,Inter,ui-sans-serif,system-ui,sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:opacity .15s,background-color .15s;background:transparent;color:var(--fg,#fafafa);border:1px solid var(--input,#27272a)}.ds-btn-secondary:hover{background:var(--secondary,#27272a)}.ds-btn-secondary:focus-visible{box-shadow:0 0 0 2px var(--background,#09090b),0 0 0 4px var(--ring,#d4d4d8);outline:none}.ds-btn-secondary:active{opacity:.85}"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above, 36px control, shared focus ring.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-label\" for=\"ds-url\">Store address</label><input class=\"ds-input\" id=\"ds-url\" placeholder=\"https://store.example.com…\"></div>",
+      "css": ".ds-field{display:grid;gap:4px;font-family:Geist,Inter,ui-sans-serif,system-ui,sans-serif}.ds-label{font-size:13px;font-weight:500;color:var(--fg,#fafafa)}.ds-input{height:36px;padding:0 12px;border:1px solid var(--input,#27272a);border-radius:6px;background:transparent;color:var(--fg,#fafafa);font:inherit;font-size:13px;box-shadow:var(--shadow-sm,0 1px 2px 0 rgb(0 0 0/.3));transition:box-shadow .15s,border-color .15s}.ds-input::placeholder{color:var(--muted,#a1a1aa)}.ds-input:hover{border-color:var(--muted,#a1a1aa)}.ds-input:focus-visible{box-shadow:0 0 0 2px var(--background,#09090b),0 0 0 4px var(--ring,#d4d4d8);outline:none}"
+    },
+    {
+      "name": "Settings Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "harness-input-form with cardHead: title, info tip, one-line summary.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-head\"><div class=\"ds-card-title\">Model</div><button class=\"ds-info\" aria-label=\"About Model\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4M12 8h.01\"/></svg></button></div><p class=\"ds-card-sum\">Pick the provider and model agents use.</p></section>",
+      "css": ".ds-card{display:grid;gap:6px;max-width:520px;padding:20px;border:1px solid var(--border,#27272a);border-radius:12px;background:var(--card,#0d0d0f);box-shadow:var(--shadow-sm,0 1px 2px 0 rgb(0 0 0/.3));color:var(--fg,#fafafa);font-family:Geist,Inter,ui-sans-serif,system-ui,sans-serif}.ds-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.ds-card-title{font-size:16px;font-weight:600}.ds-card-sum{margin:2px 0 8px;font-size:13px;line-height:1.45;color:var(--muted,#a1a1aa)}.ds-info{display:inline-grid;place-items:center;width:32px;height:32px;margin:-4px -6px 0 0;border:0;border-radius:6px;background:none;color:var(--muted,#a1a1aa);cursor:help}.ds-info:hover{color:var(--accent,#3b82f6);background:var(--secondary,#27272a)}.ds-info:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:1px}.ds-info:active{color:var(--accent,#3b82f6)}"
+    },
+    {
+      "name": "Status Line (warn)",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "say() with kind warn: icon carries the colour on a tinted box.",
+      "html": "<p class=\"ds-status ds-status-warn\" aria-live=\"polite\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4M12 17h.01\"/></svg><span>The store answered, but it is an older version: redeploy it from master, then test again.</span></p>",
+      "css": ".ds-status{display:flex;align-items:flex-start;gap:6px;margin:0;padding:8px 10px;border-radius:8px;color:var(--fg,#fafafa);font-family:Geist,Inter,ui-sans-serif,system-ui,sans-serif;font-size:13px}.ds-status svg{flex:none;margin-top:1px}.ds-status-warn{background:color-mix(in srgb,var(--warn,#f59f0a) 10%,transparent);border:1px solid color-mix(in srgb,var(--warn,#f59f0a) 35%,transparent)}.ds-status-warn svg{color:var(--warn,#f59f0a)}"
+    },
+    {
+      "name": "Rail Tab",
+      "kind": "nav",
+      "refersTo": "rail-tab",
+      "description": "Left rail tab; active has an accent tint and inset bar.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Harness\"><button class=\"ds-tab\" aria-current=\"page\">Overview</button><button class=\"ds-tab\">Explorer</button></nav>",
+      "css": ".ds-rail{display:grid;gap:2px;width:200px;padding:10px 8px;background:var(--panel,#0d0d0f);font-family:Geist,Inter,ui-sans-serif,system-ui,sans-serif}.ds-tab{display:flex;align-items:center;min-height:32px;padding:6px 10px;border:0;border-radius:6px;background:transparent;color:var(--muted,#a1a1aa);font:inherit;font-size:13px;font-weight:500;text-align:left;cursor:pointer}.ds-tab:hover{background:var(--secondary,#27272a);color:var(--fg,#fafafa)}.ds-tab:focus-visible{box-shadow:0 0 0 2px var(--background,#09090b),0 0 0 4px var(--ring,#d4d4d8);outline:none}.ds-tab:active{opacity:.85}.ds-tab[aria-current]{background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent);color:var(--fg,#fafafa);box-shadow:inset 2px 0 0 var(--accent,#3b82f6)}"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Outline pill for profile, project and counts.",
+      "html": "<span class=\"ds-badge\">dev</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid var(--border,#27272a);border-radius:9999px;color:var(--fg,#fafafa);font-family:Geist,Inter,ui-sans-serif,system-ui,sans-serif;font-size:12px;font-weight:600}"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "Kit.toast: one inverted pill bottom right, polite live region.",
+      "html": "<div class=\"ds-toast\" role=\"status\" aria-live=\"polite\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg><span>Command copied</span></div>",
+      "css": ".ds-toast{display:inline-flex;align-items:center;gap:8px;max-width:420px;padding:8px 14px;border-radius:999px;background:var(--fg,#f2f2f2);color:var(--bg,#111);box-shadow:0 4px 16px rgba(0,0,0,.3);font:13px/1.4 system-ui,sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Workbench",
+    "overview": "The hub is where a developer watches an agent work, for hours at a time, next to an IDE. It borrows the shadcn/ui zinc palette and keeps it almost colourless: near-black (or white) surfaces, hairline borders, one blue accent for \"you are here\", and four status hues that appear only when something needs reading. Density is high (13px controls, 32px rows), and chrome stays out of the way so the work (chat, code, logs, the trail) is what you see.\n\nBoth themes are first class. The choice comes from `localStorage.theme`, then `prefers-color-scheme`, and is set on `<html data-theme>` before first paint, so there is no flash. Embedded tools get the theme too: the shell posts it to their frames.",
+    "keyCharacteristics": [
+      "Zinc neutrals, one accent, status colours only for status.",
+      "Hairline 1px borders and tonal layering; shadows are barely there on cards and real only on things that float.",
+      "13px controls, 14px body, Geist and Geist Mono.",
+      "Two sidebars around a fluid main area; the right one becomes a drawer on phones.",
+      "Short copy: one line up front, detail behind an ⓘ."
+    ],
+    "rules": [
+      {
+        "name": "The Icon Carries It Rule",
+        "body": "A status is never colour alone: `say()` puts an icon (check, info, warning, stop) in front of the text and colours only the icon; the text stays `--fg`. Dots and badges pair with a word.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Accent Rule",
+        "body": "Blue means \"selected or current\". Do not use it for decoration or as a second brand colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Float Earns Shadow Rule",
+        "body": "If it does not sit over other content, it gets `--shadow-sm` or nothing.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use the semantic tokens (`--fg`, `--muted`, `--border`, `--accent`, `--ok`, `--warn`, `--err`) so both themes work; check new colours in light and dark.",
+      "Do build buttons with `Kit.button()` and labels from `Kit.ACTIONS`, icon after the text, `aria-label` with the subject when labels repeat.",
+      "Do give every card a `cardHead()`: title, one-line summary, the rest behind ⓘ.",
+      "Do report results with `say()`: ✓ for done, ✗ for failed, \"…\" for in progress, inside an `aria-live=\"polite\"` node.",
+      "Do write errors that say what happened and how to fix it (\"Could not reach the store: check the address, and that it is deployed and running.\"), as `plainError()` does.",
+      "Do keep the shared focus ring on anything you can tab to; `aria-label` on icon-only buttons; `aria-expanded` on toggles.",
+      "Do keep 32px controls on desktop and 44px on coarse pointers (as `.k-*` does).",
+      "Do use tabular numbers for counts, clocks and costs."
+    ],
+    "donts": [
+      "Don't use colour as the only signal; pair it with an icon or a word.",
+      "Don't use the accent for decoration or fill large areas with it.",
+      "Don't add shadows to things that do not float; cards get `--shadow-sm` at most.",
+      "Don't put long explanations in a card body; move them behind ⓘ.",
+      "Don't remove an outline without the ring replacing it.",
+      "Don't write \"...\" (use \"…\") or vague errors (\"Invalid input\", \"Something went wrong\")."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "efcf388cf57ed66992724599be0cbc7a55a21be5a7ee47bc184edbace2c4f4fa"
+  }
+}

@@ -1,309 +1,322 @@
-# DevEx harness: design and plan
+---
+name: DevEx Harness hub
+description: The local web hub (port 4400) that runs and watches the harness tools; a dense, quiet zinc workbench in dark and light.
+colors:
+  night-bg: "hsl(240 10% 3.9%)"
+  night-card: "hsl(240 10% 5.5%)"
+  night-soft: "hsl(240 3.7% 15.9%)"
+  night-fg: "hsl(0 0% 98%)"
+  night-muted: "hsl(240 5% 64.9%)"
+  night-ring: "hsl(240 4.9% 83.9%)"
+  night-accent: "hsl(217.2 91.2% 59.8%)"
+  night-ok: "hsl(142 71% 45%)"
+  night-warn: "hsl(38 92% 50%)"
+  night-err: "hsl(0 72% 51%)"
+  day-bg: "hsl(0 0% 100%)"
+  day-soft: "hsl(240 4.8% 95.9%)"
+  day-line: "hsl(240 5.9% 90%)"
+  day-fg: "hsl(240 10% 3.9%)"
+  day-ink: "hsl(240 5.9% 10%)"
+  day-muted: "hsl(240 3.8% 46.1%)"
+  day-accent: "hsl(221.2 83.2% 53.3%)"
+  day-ok: "hsl(142 72% 29%)"
+  day-warn: "hsl(32 95% 40%)"
+  day-err: "hsl(0 72% 45%)"
+typography:
+  hero:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "clamp(20px, 2.4vw, 28px)"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+  metric:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "22px"
+    fontWeight: 700
+    letterSpacing: "-0.02em"
+    fontFeature: "tnum"
+  card-title:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 600
+  section-title:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 600
+    lineHeight: 1.35
+  body:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.5
+  control:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 500
+  small:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.4
+  eyebrow:
+    fontFamily: "Geist, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "11px"
+    fontWeight: 600
+    letterSpacing: "0.06em"
+  mono:
+    fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "12.5px"
+    fontWeight: 400
+    lineHeight: 1.5
+rounded:
+  xs: "4px"
+  sm: "6px"
+  md: "8px"
+  lg: "12px"
+  pill: "999px"
+spacing:
+  "2xs": "2px"
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "20px"
+  "2xl": "24px"
+components:
+  button-primary:
+    backgroundColor: "{colors.night-fg}"
+    textColor: "{colors.day-ink}"
+    typography: "{typography.control}"
+    rounded: "{rounded.sm}"
+    padding: "0 12px"
+    height: "32px"
+  button-secondary:
+    textColor: "{colors.night-fg}"
+    typography: "{typography.control}"
+    rounded: "{rounded.sm}"
+    padding: "0 12px"
+    height: "32px"
+  button-secondary-hover:
+    backgroundColor: "{colors.night-soft}"
+  button-icon:
+    rounded: "{rounded.sm}"
+    size: "32px"
+  input:
+    textColor: "{colors.night-fg}"
+    typography: "{typography.control}"
+    rounded: "{rounded.sm}"
+    padding: "0 12px"
+    height: "36px"
+  card:
+    backgroundColor: "{colors.night-card}"
+    rounded: "{rounded.lg}"
+    padding: "20px"
+  rail-tab:
+    textColor: "{colors.night-muted}"
+    typography: "{typography.control}"
+    rounded: "{rounded.sm}"
+    padding: "6px 10px"
+    height: "32px"
+  rail-tab-hover:
+    backgroundColor: "{colors.night-soft}"
+    textColor: "{colors.night-fg}"
+  badge:
+    typography: "{typography.small}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  toast:
+    backgroundColor: "{colors.night-fg}"
+    textColor: "{colors.night-bg}"
+    rounded: "{rounded.pill}"
+    padding: "8px 14px"
+---
 
-The original design notes, moved out of the README. Where they differ from the [README](README.md), the README describes what is built.
+# Design System: DevEx Harness hub
 
-## 1. Principles
+This file is the visual system of the hub UI, written from the shipped code: `web/shell.css`, `internal/uikit/kit.css`, `internal/uikit/icons.js`, `web/shell.js` and `web/remotesetup.js`. Architecture and the original plan live in [ARCHITECTURE.md](ARCHITECTURE.md). When this file and the CSS disagree, the CSS wins and this file is stale.
 
-1. **Orchestrate, don't absorb.** Each tool keeps its own UI, data and upgrade path. The harness owns exactly three things:
-   - starting and stopping the tools
-   - one web shell
-   - one shared event log
-2. **Install upstream, pinned. Never fork.** Tools are installed from their releases at pinned versions and run unmodified. This keeps upgrades cheap, and it keeps AGPL obligations (LearnHarness, ARTEX) from attaching to this repo.
-3. **Integrate only through public surfaces:** CLIs, files the tools document, and HTTP APIs. Never through internals.
-4. **Loopback only.** Every tool binds to `127.0.0.1`. Nothing is exposed to the network.
-5. **One agent, many observers.** Claude Code (in the IDE or terminal) is the agent that does the work. The other tools teach it, review it, map it, watch it, price it, or attack what it built.
-6. **Ponytail by default.** The least code that works cleanly, everywhere: in the harness itself, and in what it teaches ([principles.md](.claude/skills/go-tutor/principles.md)).
+## Overview
 
-## 2. The six tools (checked 2026-11-24)
+**Creative North Star: "The Quiet Workbench"**
 
-| Tab | Tool | Stack · license | How it runs | Address | Role in the harness |
-|---|---|---|---|---|---|
-| Learn | [LearnHarness](https://github.com/amosblomqvist/learnharness) | TS/Next.js + Electron · AGPL-3.0 | Desktop app. The source server runs with `npm run dev` | `:3000` (dev) | The teacher. It probes what you know, plans the minimal dependency tree, teaches one step at a time and checks each step, sets practice problems, and keeps a knowledge graph of propositions |
-| Map | [Floorplan](https://github.com/haydenschmitty/floorplan) | Node 18+, zero dependencies · MIT | An agent skill writes `floorplan/`, and `serve.mjs` serves it | Random. Read from `floorplan/.cache/server.log` | The compass: a plain-English map. A blueprint (`plan.json`) for new projects, a from-code map for existing ones |
-| Review | [Plannotator](https://github.com/backnotprop/plannotator) | TS binary · Apache-2.0 | One blocking session per review, plus one persistent Inbox | Random per session. Read from `plannotator sessions --json` | The gate. You annotate and approve plans, specs, diagrams and diffs. The Inbox holds decisions you answer later |
-| Trail | [Agent Trail](https://github.com/camtrik/agent-trail) | TS/Next.js, Node 22+ · MIT | `npm i -g @camtrik/agent-trail` | `:3030` | **Debugging:** session replay, tool-call input and output, subagent trees, injected context. Session search API |
-| Spend | [TokenTelemetry](https://github.com/VasiHemanth/tokentelemetry) | Python · MIT | `./start.sh` | `:13000` | **Spend:** per-project budgets and alerts, plan limits, per-model cost. The single source of truth for cost |
-| Secure | [ARTEX](https://github.com/BaaRai/ARTEX) | Go + embedded Next.js + PostgreSQL · AGPL-3.0 | `docker compose up -d` | `:8787` | The auditor. It breaks a goal into intents, workers run real tools, and findings carry the captured HTTP evidence that proves them. It has scope rules, approval gates and budgets |
+The hub is where a developer watches an agent work, for hours at a time, next to an IDE. It borrows the shadcn/ui zinc palette and keeps it almost colourless: near-black (or white) surfaces, hairline borders, one blue accent for "you are here", and four status hues that appear only when something needs reading. Density is high (13px controls, 32px rows), and chrome stays out of the way so the work (chat, code, logs, the trail) is what you see.
 
-**Agent Trail and TokenTelemetry overlap.** Both index `~/.claude/projects` and both show tokens, cost and traces. The roles are split on purpose:
-- Agent Trail answers *"what did the agent do, and why?"*
-- TokenTelemetry answers *"what did it cost, and is it within budget?"*
+Both themes are first class. The choice comes from `localStorage.theme`, then `prefers-color-scheme`, and is set on `<html data-theme>` before first paint, so there is no flash. Embedded tools get the theme too: the shell posts it to their frames.
 
-The shell links each tab to its tool's distinctive views. Where the two disagree, TokenTelemetry is the cost of record.
+**Key Characteristics:**
+- Zinc neutrals, one accent, status colours only for status.
+- Hairline 1px borders and tonal layering; shadows are barely there on cards and real only on things that float.
+- 13px controls, 14px body, Geist and Geist Mono.
+- Two sidebars around a fluid main area; the right one becomes a drawer on phones.
+- Short copy: one line up front, detail behind an ⓘ.
 
-## 3. Component diagram
-![alt text](imgs/image.png)
-```
-                      Browser: http://harness.localhost:4400
- ┌────────────────────────────────────────────────────────────────────────────────┐
- │ Shell (web/): [Learn] [Map] [Review] [Trail] [Spend] [Secure]   status · level  │
- │   each tab = <iframe src="http://<tab>.localhost:4400">  + "open in window"     │
- │   timeline panel ← SSE /events                                                  │
- └──────────────┬─────────────────────────────────────────────────────────────────┘
-                │ one port, routed by subdomain (Host header)
- ┌──────────────▼─────────────────── cmd/harness (Go, stdlib) ────────────────────┐
- │ supervisor   start/stop/health/restart per harness.json, reverse dependency stop│
- │ proxy        httputil.ReverseProxy per subdomain, loopback-only header policy   │
- │ discovery    random ports: floorplan/.cache/server.log, plannotator sessions    │
- │ events       tail .harness/events.jsonl → SSE; append from hooks and gates      │
- │ doctor       runtimes, PATH, versions, ports free                               │
- └──┬────────┬──────────┬──────────────┬─────────────┬──────────────┬─────────────┘
-    │        │          │              │             │              │
- LearnHarness Floorplan  Plannotator    Agent Trail   TokenTelemetry ARTEX (Docker)
-  :3000      serve.mjs   Inbox+sessions :3030         :13000         :8787 + Postgres
-    │        │  ▲         │  ▲            ▲             ▲              │ scope = loopback
-    │        │  │writes   │  │gate JSON   │reads        │reads         │ attacks
-    ▼        ▼  │         ▼  │            │             │              ▼
- ┌────────────────────────────────────────────────────────────────────────────────┐
- │ Local codebase (this repo)   floorplan/*.json  rules/*.md                       │
- │ Claude Code (IDE / terminal) ── hooks ──► .harness/events.jsonl                 │
- │ ~/.claude/projects/**/*.jsonl  (session logs, read-only to Trail and Spend)     │
- │ Todo/app under test on :8080  ◄──────────────────────────────── ARTEX           │
- └────────────────────────────────────────────────────────────────────────────────┘
-```
+## Colors
 
-**There are three integration paths, and nothing else:**
+Two themes on the same token names in `web/shell.css` (`:root` is dark, `:root[data-theme="light"]` is light). Components use the semantic tokens (`--bg`, `--panel`, `--card`, `--fg`, `--muted`, `--border`, `--input`, `--secondary`, `--ring`, `--primary`, `--primary-fg`, `--accent`, `--ok`, `--warn`, `--err`), never raw values. `kit.css` re-maps them to `--k-*` with the dark values as fallbacks, so Kit pieces look right on a bare page.
 
-| Path | Example |
-|---|---|
-| Files the tools document | `floorplan/plan.json`, `recent-work.json`, annotations; Plannotator `--result-file` |
-| The tools' own HTTP APIs and CLIs | Agent Trail `GET /api/v1/sessions/search`; `plannotator sessions --json`; ARTEX `/api/tasks` |
-| The harness event log | `.harness/events.jsonl`, one JSON line per event, keyed by `session_id` + `git_sha` + `step` |
+### Neutral
 
-## 4. Repository layout
-
-```
-harness.json                  # tools, pinned versions, ports, profiles, level, budgets
-cmd/harness/main.go           # `harness up|down|status|doctor|level`
-internal/
-  supervisor/                 # exec.CommandContext, health checks with backoff, dependency order
-  proxy/                      # subdomain → upstream, header policy, websocket passthrough
-  discovery/                  # read random ports from each tool's own state
-  events/                     # append-only JSONL + SSE fan-out
-  doctor/                     # preflight checks
-web/                          # static shell: index.html, shell.js, shell.css (no framework)
-rules/                        # ponytail-based rule packs (see §8)
-  go.md typescript.md python.md rust.md web.md native.md api-design.md architecture.md
-tracks/
-  beginner.json intermediate.json advanced.json   # tabs shown, agent mode, gates required
-.claude/skills/
-  go-tutor/                   # exists: six-stage tutor loop and principles.md
-  harness-cycle/              # the end-to-end cycle in §6, language-generic
-  rule-gate/                  # annotate a plan or diff against rules/*.md with rule ids
-floorplan/  docs/             # exist
-.harness/                     # runtime, git-ignored: pids, logs/, events.jsonl, ports.json
-```
-
-**What makes it iterable:**
-- New tools are a `harness.json` entry, not code.
-- New languages and frameworks are a rule pack, not code.
-- New levels are a `tracks/*.json` file.
-
-The Go code changes only when a new *kind* of integration is needed.
-
-## 5. Orchestration across runtimes (Node, Python, Go, Docker)
-
-The launcher is about 400–600 lines of stdlib Go.
-
-- **Start.**
-  - Read `harness.json`, filter tools by the selected profile, then sort them by `depends_on`. A cycle is an error.
-  - For each tool, run `exec.CommandContext(ctx, cmd...)` with its `cwd` and `env`. stdout and stderr go to `.harness/logs/<id>.log`.
-  - Each tool runs in its own process group, so a stop signal reaches its children (`npm` → `next`).
-- **Health.**
-  - Poll the tool's `health` URL with exponential backoff up to `timeout`. A tool that isn't ready marks the tab red; the other tools carry on.
-- **Session-shaped tools** (Floorplan, Plannotator).
-  - The harness does **not** own their lifetime. They're started by the agent when it needs them (a map update, a review).
-  - `discovery` re-reads their addresses (`floorplan/.cache/server.log` holds `Floorplan: http://127.0.0.1:<port>`, and `plannotator sessions --json` gives a `url` per session) and re-points the proxy route.
-  - The Review tab shows the Inbox, plus a list of live review sessions.
-- **Stop.** On SIGINT/SIGTERM:
-  - cancel the root context
-  - send SIGTERM to each process group in reverse start order
-  - wait up to a grace period, then SIGKILL
-  - run `docker compose stop` for ARTEX
-- **Doctor.**
-  - Checks: Node ≥ 22, Python ≥ 3.10, Docker running (`security` profile only), `claude` and `plannotator` on PATH, pinned versions installed, ports free.
-  - Each failure gets a one-line fix.
-- **Profiles** keep the footprint matched to the level:
-
-  | Profile | Tools | Runtimes needed |
-  |---|---|---|
-  | `core` | Floorplan, Plannotator, LearnHarness | Node, plannotator binary |
-  | `observe` | core + Agent Trail + TokenTelemetry | + Node 22, Python |
-  | `security` | observe + ARTEX | + Docker |
-
-## 6. Configuration snippets
-
-### `harness.json`
-
-```json
-{
-  "$schema": "harness@1",
-  "level": "beginner",
-  "profile": "core",
-  "listen": "127.0.0.1:4400",
-  "project": { "root": ".", "app_ports": [8080] },
-  "tools": [
-    {
-      "id": "learn", "tab": "Learn", "profile": "core",
-      "version": "0.7.0",
-      "command": ["open", "-a", "LearnHarness"],
-      "health": "http://127.0.0.1:3000/",
-      "note": "desktop app; web mode via its source server is NEEDS VERIFICATION"
-    },
-    {
-      "id": "map", "tab": "Map", "profile": "core",
-      "managed": false,
-      "port_from": { "file": "floorplan/.cache/server.log", "regex": "Floorplan: (http://\\S+)" }
-    },
-    {
-      "id": "review", "tab": "Review", "profile": "core",
-      "command": ["plannotator", "inbox", "--background"],
-      "port_from": { "command": ["plannotator", "inbox", "status", "--json"], "json_path": "url" },
-      "sessions_from": ["plannotator", "sessions", "--json"]
-    },
-    {
-      "id": "trail", "tab": "Trail", "profile": "observe",
-      "version": "@camtrik/agent-trail@<pin>",
-      "command": ["agent-trail"],
-      "env": { "CLAUDE_PROJECTS_DIR": "${HOME}/.claude/projects" },
-      "health": "http://127.0.0.1:3030/"
-    },
-    {
-      "id": "spend", "tab": "Spend", "profile": "observe",
-      "cwd": "${HARNESS_TOOLS}/tokentelemetry",
-      "command": ["./start.sh"],
-      "env": { "TT_ANONYMOUS_STATS": "0" },
-      "health": "http://127.0.0.1:13000/",
-      "note": "the telemetry-off key name is NEEDS VERIFICATION; it is on by default upstream"
-    },
-    {
-      "id": "secure", "tab": "Secure", "profile": "security",
-      "cwd": "${HARNESS_TOOLS}/ARTEX",
-      "command": ["docker", "compose", "up"],
-      "stop": ["docker", "compose", "stop"],
-      "health": "http://127.0.0.1:8787/",
-      "depends_on": ["docker"],
-      "scope": { "allow": ["127.0.0.1", "localhost"], "ports": "${project.app_ports}", "deny": ["*"] }
-    }
-  ],
-  "budgets": { "per_feature_usd": 2.0, "alert_at": [0.8, 1.0] },
-  "rules": ["rules/go.md", "rules/web.md", "rules/api-design.md", "rules/architecture.md"]
-}
-```
-
-`port_from` for the Inbox: whether `plannotator inbox status --json` prints the URL is **NEEDS VERIFICATION**. If it doesn't, the fallback is to parse the address that `plannotator inbox --open` prints. ARTEX `scope` is the harness's *intent*. How it maps onto ARTEX's own scope and deny rules (set in its UI or through `/api/tasks`) is **NEEDS VERIFICATION**, and the harness refuses to start an ARTEX task until the mapping is confirmed.
-
-### Claude Code hooks → event log (`.claude/settings.json`)
-
-```json
-{
-  "hooks": {
-    "PostToolUse": [
-      { "matcher": "Edit|Write|Bash",
-        "hooks": [{ "type": "command",
-          "command": "jq -c --arg sha \"$(git rev-parse --short HEAD 2>/dev/null)\" '{t:(now|todate), ev:.hook_event_name, session:.session_id, tool:.tool_name, sha:$sha}' >> .harness/events.jsonl" }] }
-    ],
-    "Stop": [
-      { "hooks": [{ "type": "command",
-          "command": "jq -c '{t:(now|todate), ev:\"stop\", session:.session_id}' >> .harness/events.jsonl" }] }
-    ]
-  }
-}
-```
-
-Plan review needs no extra hook: Plannotator's own ExitPlanMode hook (installed with Plannotator) opens every agent plan for review.
-
-
-The `harness-cycle` skill drives this, and each step appends an event. The shell's timeline shows them in order.
-
-| # | Tab | You do | The agent does | Artifact / event |
-|---|---|---|---|---|
-| 0 | Shell | `harness up`, then type the goal "Build a Todo app (web + API)" | — | `goal` event |
-| 1 | **Learn** | Answer the probe questions and think out loud | LearnHarness brackets what you know and plans the minimal path (Mermaid DAG) | Lesson plan; knowledge graph updated |
-| 2 | **Map** | Read the map and ask questions on it | Writes a PRD, then a Floorplan **blueprint** (`plan.json`): files, endpoints, which screen calls what, who may use each endpoint. For an existing repo, a from-code map comes first | `floorplan/plan.json`; design review lists open questions |
-| 3 | **Review** | Annotate and approve | Plan mode, then Plannotator opens the plan; `rule-gate` pre-annotates violations with rule ids (`API-3: unversioned public route`) | `decision: approved / annotated` (`--result-file`) |
-| 4 | **Trail** | Watch the agent live and replay anything surprising | Builds one card at a time. Beginners use the go-tutor loop (you write the code); intermediate and above, the agent writes and you review | Tool calls and subagent tree; Floorplan Recent work turns cards green |
-| 5 | **Review** | Review the diff | `plannotator review --gate` plus the language gate (`go vet && go test -race`, `tsc --noEmit && vitest`, …) | `gate` event (PASS/FAIL + output path) |
-| 6 | **Spend** | Check the cost per feature against budget | — | Budget alert at 80% / 100%; `cost` event |
-| 7 | **Secure** | Approve each intrusive step | An ARTEX task, "audit the Todo API on :8080", scoped to loopback, with approval gates on. Findings carry the request and response | Findings become Plannotator Inbox items, then fix tasks |
-| 8 | **Learn** | Practice session | LearnHarness poses varied problems from what was taught, plus each rule you broke in steps 3–7 | Practice outcome |
-
-The loop repeats per feature. A feature counts as done when its card is built on the map, its last `gate` event is PASS, it's within budget, and it has no open High findings.
-
-## 7. Teaching and enforcing best practices
-
-### Rule packs (`rules/*.md`)
-
-Every rule pack extends [principles.md](.claude/skills/go-tutor/principles.md) and uses the same shape:
-
-```
-### API-3  Public routes are versioned
-Rule:     /v1/... for every route a client outside this repo calls.
-Prevents: breaking mobile clients you can't force-update.
-Detect:   Floorplan endpoint list; rule-gate on plans; route lint in CI.
-Teach:    LearnHarness goal "why native clients pin API versions".
-```
-
-| Pack | Covers (examples) |
-|---|---|
-| `go.md` | ctx first, `%w` wrapping, consumer-side interfaces, goroutine ownership, `-race` |
-| `typescript.md` | `strict`, no `any` at boundaries, schema validation (zod or similar) at I/O edges |
-| `python.md` | type hints + mypy at boundaries, no mutable defaults, `ruff` |
-| `rust.md` | `Result` over panics, ownership at API edges, `clippy -D warnings` |
-| `web.md` | Server state vs client state (no server data copied into a client store), URL as state, accessibility, CWV budgets |
-| `native.md` | Offline-first data, versioned APIs, platform idioms (SwiftUI, Compose, Flutter, React Native), secure storage for tokens |
-| `api-design.md` | REST resources and status codes, or GraphQL schema-first; pagination; idempotency keys on writes; error envelope |
-| `architecture.md` | **Modular monolith first.** Split into a service only at a proven seam (independent scaling, team or deploy cadence). Dependencies point inward. Contracts are versioned |
-
-### Where each rule is enforced
-
-| Point | Tool | Mechanism | Strength |
+| Token | Dark | Light | Job |
 |---|---|---|---|
-| Plan | Plannotator + `rule-gate` | The agent's plan opens in Plannotator with rule-id annotations. You approve, or annotate to send it back | **Advisory.** No tool "rejects" a plan by itself; you decide, with machine pre-annotation |
-| Structure | Floorplan | Blueprint design review (open endpoints, unconnected pieces, undecided auth) and Health check on code | Advisory, visible on the map |
-| Diff | Plannotator review + language gate | `--gate --json --require-approval` gives an exit code; lint and tests must pass | **Blocking** for the cycle: no green card without PASS |
-| Idiom | LearnHarness | Every rule broken in a cycle becomes a session goal or practice problem | Teaching |
-| Security | ARTEX | Findings with evidence; High findings block "done" | Blocking for "done" |
-| Cost | TokenTelemetry | Budgets are observational upstream; the harness turns a 100% alert into a cycle warning | Advisory |
+| `--bg` / `--background` | Night (`hsl(240 10% 3.9%)`, #09090b) | Day (`hsl(0 0% 100%)`) | Page; input fills in older forms |
+| `--panel` / `--card` | Night card (`hsl(240 10% 5.5%)`, #0d0d0f) | white | Top bar, rail, sidebar, cards |
+| `--secondary` | Soft zinc (`hsl(240 3.7% 15.9%)`, #27272a) | `hsl(240 4.8% 95.9%)` | Hover fills, assistant bubbles, step numbers |
+| `--border` | same as soft zinc | Day line (`hsl(240 5.9% 90%)`) | Every hairline |
+| `--input` | same as soft zinc | Day line | Control borders, secondary button border |
+| `--fg` | `hsl(0 0% 98%)` | `hsl(240 10% 3.9%)` | Text |
+| `--muted` | Muted zinc (`hsl(240 5% 64.9%)`, 7.8:1 on bg) | `hsl(240 3.8% 46.1%)` (4.8:1) | Labels, hints, summaries, inactive tabs |
+| `--ring` | `hsl(240 4.9% 83.9%)` | `hsl(240 5.9% 10%)` | Focus ring, hover border on cards |
+| `--primary` / `--primary-fg` | white on ink | ink on white | Primary button, user chat bubble, counters |
 
-## 8. Adapting to skill level
+### Primary accent
 
-The level lives in `harness.json`. It's **promoted on evidence, not time:** a run of PASS `gate` events with no hint-ladder rung above 2 (beginner → intermediate), and no High ARTEX findings across two features (intermediate → advanced).
+- **Signal Blue** (`--accent`; dark `hsl(217.2 91.2% 59.8%)` #3b82f6, light `hsl(221.2 83.2% 53.3%)` #2563eb): links, the active rail tab (14% tint plus a 2px inset bar), the current setup step, the ⓘ button when open, `info` status icons, kit focus outlines. Never a large fill.
 
-| | Beginner | Intermediate | Advanced |
-|---|---|---|---|
-| Profile | `core` | `observe` | `security` |
-| Primary tabs | **Map** (plain-English audience), **Learn** step-by-step | **Review** (AI architecture), **Spend** | **Trail** (subagent debugging), **Secure** |
-| Hidden tabs | Trail, Spend, Secure | Secure | none |
-| Who writes code | **You.** Tutor mode with the full hint ladder | The agent writes; you review every plan and diff | The agent, autonomously, with gates |
-| Ruleset | Ponytail first: the least code that works; one concept per step; explains *why* for every rule | Full rule packs; focus on boundaries and architecture | Full packs plus security and performance; you write new rules |
-| Gates required | Language gate + map update | + plan approval + budget per feature | + ARTEX audit + replay review of any failed delegation |
-| Floorplan audience | `everyone` | `developers` | `developers` |
-| Typical exercise | Build one card: model → repository → controller → handler | Reject an over-engineered AI plan; cut a feature's token cost by 30% using Spend and Trail | Debug a subagent that lost context (Trail injected-context view); pentest your own API |
+### Status
 
+- **ok** (dark `hsl(142 71% 45%)`, light `hsl(142 72% 29%)`): done, running, connected.
+- **warn** (dark `hsl(38 92% 50%)`, light `hsl(32 95% 40%)`): needs attention, not broken; also a starting tool's dot.
+- **err** (dark `hsl(0 72% 51%)`, light `hsl(0 72% 45%)`): failed, over budget, invalid field.
 
-1. **One web view across six origins.**
-   - Tools can send `X-Frame-Options` or a CSP `frame-ancestors` that blocks iframes. Next.js apps use absolute `/_next/` paths that break under path-prefix proxying. Cookies are origin-scoped.
-   - **Approach:** proxy by subdomain (`trail.localhost:4400`), so each app keeps its root path. Strip frame-blocking headers **only** for loopback upstreams. Keep an "open in window" fallback on every tab.
-   - **NEEDS VERIFICATION:** each tool's actual headers; Safari's `*.localhost` resolution (Chrome and Firefox resolve it to loopback); websocket and SSE passthrough for live views.
-2. **Some tools are sessions, not servers.**
-   - Plannotator reviews block until a decision, on random ports. Floorplan is redrawn by an agent skill. The harness has to *discover* them, not own them.
-   - Racing a tool's own lifecycle (killing a review mid-decision) loses the decision. So the harness never stops what it didn't start.
-3. **LearnHarness is a desktop app.**
-   - Its web server path exists for development, but whether it's supported is **NEEDS VERIFICATION**.
-   - Its Claude Code provider runs in an empty temporary directory with Claude Code's own tools turned off. So it can't read your repo through Claude Code, only through its own read-only file tools, under its file-access policy (**NEEDS VERIFICATION** that those can reach this repo).
-   - Plan B: keep it as a separate window that the Learn tab launches, and connect it later with a LearnHarness plugin (§11, P4).
-4. **Four runtimes plus Docker.** Node 18/22, Python, Go and Docker raise the cost of entry and drift over time. Profiles, pinned versions and `doctor` reduce this; nothing removes it. A beginner needs only `core`.
-5. **Duplicate indexing.** Agent Trail and TokenTelemetry both parse the same `~/.claude/projects` logs. That costs twice the CPU and disk, and their cost estimates can disagree. Their roles are split and TokenTelemetry is the cost of record. Revisit if one adds the other's features.
-6. **No shared identity.** Each tool has its own IDs. Correlation runs through `.harness/events.jsonl`, keyed by Claude Code `session_id` + `git_sha` + harness `step`. Joining *into* a tool's UI (deep-linking the Trail session for a `gate` event) depends on each tool's URL scheme (**NEEDS VERIFICATION** for Agent Trail and TokenTelemetry).
-7. **Running an offensive tool locally.**
-   - ARTEX runs real attack tools. Scope must be locked to loopback and the app's own ports, approval gates stay on, and it's never pointed at a third party. The `security` profile is opt-in and prints the scope before every task.
-   - AGPL: run ARTEX unmodified and don't vendor it.
-   - Its `mcphttp/` folder suggests an MCP endpoint that could let the agent request audits (**NEEDS VERIFICATION**). Even if it exists, don't let the coding agent start attacks without your approval.
-8. **Privacy.**
-   - TokenTelemetry's anonymous usage stats are **on by default** upstream, and the harness must turn them off.
-   - LearnHarness and ARTEX send context to the model providers you configure.
-   - "Local" means local storage, not offline processing. Say so in the shell.
-9. **Upstream churn.** Six fast-moving repos (several had commits this week). Integrate through documented CLIs, files and APIs only. Pin versions. Run `doctor` against the pins. Keep a contract test per integration (e.g. "`plannotator sessions --json` returns objects with `url`").
-10. **Cognitive load.** Six tabs is a cockpit, and a beginner needs a single window. Hide tabs per level, and make the timeline the default view ("what just happened"), not the tabs.
-11. **Enforcement is soft.** Most gates are human-approved annotations, not hard checks. That's deliberate (judgment stays with you), but you can rubber-stamp. Mitigation: blocking gates only where a machine can decide (tests, lint, ARTEX High findings), and `gate` events that record who approved what.
+Tints are always `color-mix(in srgb, <status> N%, transparent)`: about 9 to 10% for box fills, 35 to 45% for their borders, 14% for the active tab, 18 to 25% for dot halos.
+
+**The Icon Carries It Rule.** A status is never colour alone: `say()` puts an icon (check, info, warning, stop) in front of the text and colours only the icon; the text stays `--fg`. Dots and badges pair with a word.
+
+**The One Accent Rule.** Blue means "selected or current". Do not use it for decoration or as a second brand colour.
+
+## Typography
+
+**Sans:** Geist, falling back to Inter, `ui-sans-serif`, `system-ui`. **Mono:** Geist Mono, falling back to `ui-monospace`, SFMono-Regular, Menlo. Body is set on `body` at 14px/1.5 with antialiasing; controls drop to 13px.
+
+### Hierarchy
+
+- **Hero** (700, `clamp(20px, 2.4vw, 28px)`, 1.2, -0.02em, max 30ch, `text-wrap: balance`): the Overview headline only.
+- **Metric** (700, 22px, tabular numbers): stat cards.
+- **Card title** (600, 16px): settings cards (`.hif-form-title`). Setup step titles use 15px/600.
+- **Section title** (600, 14px): Overview cards, Kit card titles, `.ide-head` at 13px/600.
+- **Body** (400, 14px/1.5; prose capped at 70ch).
+- **Control** (500, 13px): buttons, tabs, inputs, menus.
+- **Small** (400, 12 to 12.5px): hints, field labels, status messages, tooltips.
+- **Eyebrow** (600, 11px, 0.06em, uppercase, muted): rail group names, pane titles, Kit group titles. The sidebar heading is an 11px Geist Mono eyebrow at 0.1em.
+- **Mono** (12 to 12.5px): file tree, token counts, paths, prompts, terminal (xterm uses Geist Mono).
+
+Numbers that change or line up (counts, clocks, costs, step numbers) use `font-variant-numeric: tabular-nums`.
+
+## Layout
+
+The page is a 56px top bar over a `.workspace` flex row: left **rail** (200px, `--panel`, border right), **main** (fluid, 16px padding, scrolls), right **sidebar** (Explorer, 280px, min 220px, 14px padding, sections are remembered `<details>`). Both sidebars fold from top-bar icon buttons (`aria-expanded`, state kept in `localStorage`). The terminal dock is fixed to the bottom and pads the workspace by its height.
+
+Spacing steps in use: 2, 4, 6, 8, 10, 12, 16, 20, 24px. Gaps inside rows are 6 to 8px, between cards 12 to 16px, card padding 16 to 20px.
+
+| Width | What changes |
+|---|---|
+| 390 (phone) | Everything in the 768 row, plus: Kit pipeline and stepper go one column (≤560), the setup stepper hides step names and keeps 28px marks (container ≤620), terminal tabs cap at 160px, tables become stacked rows (≤640). |
+| ≤768 | Top bar stacks. The rail becomes a wrapping row of tabs across the top (group names hidden). The Explorer becomes a drawer: fixed right, `min(320px, 88vw)`, z 60, opened by its top-bar button, closed by the button, Escape (focus returns to the button) or a click outside; it always starts closed. Main padding 12px. |
+| ≤900 | Overview flow and app grids drop to two or one column; Explorer IDE grid stacks. |
+| 1280 | Library split is three columns (list 280, reader, provenance 260) from 1280 up, two below. |
+| 1440 | No rule of its own. Settings caps at 1320px and flows cards into 360px columns (`columns: 360px`), so the count follows the space left between the two sidebars. |
+
+Containers, not the viewport, size the remote cards and the setup wizard (`container-type: inline-size`): fields go two to a row at 460 to 560px of card width, never three.
+
+## Elevation & Depth
+
+Mostly flat. Depth comes from tone (`--card` on `--bg`) and hairlines. One shadow token exists, `--shadow-sm` (dark `0 1px 2px 0 rgb(0 0 0 / .3)`, light `0 1px 2px 0 rgb(0 0 0 / .05)`), used on cards, inputs and segmented tabs.
+
+**Shadow Vocabulary** (literal values in the CSS; only floating layers get them):
+- Info tooltip (z 30): `0 10px 28px rgb(0 0 0 / .18)`.
+- Terminal menu (z 40): `0 12px 32px rgba(0,0,0,.35)`.
+- Terminal dock (z 50): `0 -8px 24px rgba(0,0,0,.25)`.
+- Explorer drawer (z 60): `-12px 0 32px rgb(0 0 0 / .25)`.
+- Toast (z 1000): `0 4px 16px rgba(0,0,0,.3)`.
+
+**The Float Earns Shadow Rule.** If it does not sit over other content, it gets `--shadow-sm` or nothing.
+
+**Motion.** Transitions are 0.14 to 0.2s on colour, opacity and box-shadow. Loops (thinking dots, spinners, running pulses) stop or slow under `prefers-reduced-motion`, which also turns transitions off globally.
+
+## Shapes
+
+`--radius` is 8px. Controls use `calc(var(--radius) - 2px)` (6px), cards `calc(var(--radius) + 4px)` (12px), rows, steps and popovers 8px, code chips and kbd 4px. Pills (999px) are for badges, session and instance chips, map chips and the toast; dots and step marks are circles. Borders are 1px; a dashed border means empty (Kit empty state) or skipped (setup step).
+
+## Components
+
+Icons come from `Kit.icon(name)`: 24×24 line icons, `currentColor`, stroke 2, drawn at 14 to 16px, always `aria-hidden`. Buttons come from `Kit.button(action, subject, onclick)`: the label is from the fixed `Kit.ACTIONS` vocabulary (Launch, Stop, Save, Test, Copy command…), the icon goes after the text, and `subject` adds an `aria-label` such as "Launch Floorplan" where many buttons share a word.
+
+### Buttons
+
+Quiet and compact. `button.btn`: 32px high, 0 12px, 13px/500, 6px radius, 6px icon gap.
+- **Primary** (`.btn`): `--primary` fill, `--primary-fg` text; hover drops opacity to .9.
+- **Secondary** (`.btn.secondary`, the Kit default): transparent, `--input` border; hover fills `--secondary`.
+- **Icon** (`.btn.icon`): 32×32, 16px icon, `aria-label` and `title` required.
+- **Disabled:** opacity .5, no pointer events.
+- **Focus:** the shared ring, `0 0 0 2px var(--background), 0 0 0 4px var(--ring)`.
+Kit's `.k-btn` matches these sizes and grows to 44px on coarse pointers.
+
+### Inputs and fields
+
+Every input, select and textarea: 36px high (textarea min 64px), 0 12px, 13px, `--input` border, 6px radius, transparent fill, `--shadow-sm`, muted placeholder. Selects use their own chevron (`--chevron`, per theme). Focus uses the shared ring. Labels sit above (12 to 13px), tied by `for`/`id` (`field()`, `labelFor()`). In the setup wizard an invalid field gets `aria-invalid="true"`, an `--err` border and an error line under it wired by `aria-describedby`; on submit the first bad field takes focus.
+
+### Cards
+
+`.harness-input-form` is the settings card: `--card`, 1px `--border`, 12px radius, 20px padding, `--shadow-sm`, max 520px (full width inside the settings columns). `cardHead()` builds its top: the title (16px/600) on the left, an ⓘ info button (32×32, muted, accent on hover and when open) at the top right, then a one-line muted summary (13px/1.45). The ⓘ opens a 320px tooltip (`role="tooltip"`, `aria-describedby`) on hover, keyboard focus or tap; Escape and blur close it. Other cards (`.ov-card`, `.ide-card`, `.k-card`) share the border, radius and fill.
+
+### Status lines
+
+`say(node, text, kind)` is the one way to report a result. Kinds: **ok** (green check), **info** (blue info), **busy** (muted text, no icon; text ends in "…"), **warn** and **err** (icon plus a tinted box: 8px 10px padding, 8px radius, 10%/9% fill, 35% border). A leading ✓ or ✗ in the text becomes the ok or err kind. Containers that `say()` writes to carry `aria-live="polite"`. Empty lines collapse.
+
+### Left rail
+
+Tabs are 32px rows (icon, label), 13px/500, muted. Hover fills `--secondary`. Active: accent 14% tint, `--fg` text, accent icon, 2px inset accent bar on the left. Groups are `<details>` with eyebrow summaries and ▾/▸ marks; Settings sits at the bottom.
+
+### Explorer (right sidebar)
+
+`--panel`, sections as `<details>` with a rotating caret and an inset ring on focus. Holds the work folder picker (accent border and 3px accent halo on focus), file tree (Geist Mono 12.5px) and token counts. Drawer behaviour on phones is in Layout.
+
+### Setup stepper (Remotes)
+
+`web/remotesetup.js`, inline in the card. Seven marks (30px circles) joined by a hairline that turns green after done steps. States: **active** (accent fill, white number, bold name, `aria-current="step"`), **done** (green border and icon), **skipped** (dashed border), **disabled**. Below it, one step at a time: 15px title (takes focus on step change), muted lead, fields, and an action row split left/right over a hairline. A count line ("Step 3 of 7: Connect the store") is `aria-live`, and Close sits beside it.
+
+### Terminal menu and dock
+
+The menu drops from its button: 244 to 320px, 6px padding, 8px radius, `--card`, the menu shadow. Items are 36px+ two-line rows (13px/600 title, 11.5px hint), `--secondary` on hover and focus. The dock has 28px tabs (active: accent border and 10% tint; ended: struck-through label), a 6px resize grip that tints accent on hover/focus, and 28px tool buttons.
+
+### Toasts
+
+`Kit.toast(text, isError)`: one pill at a time, bottom right (20px in), max 420px, 13px, inverted colours (`--fg` fill, `--bg` text), check or stop icon, `role="status"` with `aria-live="polite"`. 2s for success, 4s for errors (fill `#b3261e`). Fades and lifts 8px in .15s; no motion under reduced motion.
+
+### Badges, chips and dots
+
+Badges: pill, 1px border, 12px/600 (Kit: 20px high, 11px, status-tinted border). Chips: 28 to 30px, pill or 8px radius, pressed chips invert. Dots: 8px circles in a status colour, always next to a word.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** use the semantic tokens (`--fg`, `--muted`, `--border`, `--accent`, `--ok`, `--warn`, `--err`) so both themes work; check new colours in light and dark.
+- **Do** build buttons with `Kit.button()` and labels from `Kit.ACTIONS`, icon after the text, `aria-label` with the subject when labels repeat.
+- **Do** give every card a `cardHead()`: title, one-line summary, the rest behind ⓘ.
+- **Do** report results with `say()`: ✓ for done, ✗ for failed, "…" for in progress, inside an `aria-live="polite"` node.
+- **Do** write errors that say what happened and how to fix it ("Could not reach the store: check the address, and that it is deployed and running."), as `plainError()` does.
+- **Do** keep the shared focus ring on anything you can tab to; `aria-label` on icon-only buttons; `aria-expanded` on toggles.
+- **Do** keep 32px controls on desktop and 44px on coarse pointers (as `.k-*` does).
+- **Do** use tabular numbers for counts, clocks and costs.
+
+### Don't:
+- **Don't** use colour as the only signal; pair it with an icon or a word.
+- **Don't** use the accent for decoration or fill large areas with it.
+- **Don't** add shadows to things that do not float; cards get `--shadow-sm` at most.
+- **Don't** put long explanations in a card body; move them behind ⓘ.
+- **Don't** remove an outline without the ring replacing it.
+- **Don't** write "..." (use "…") or vague errors ("Invalid input", "Something went wrong").
+
+## Known gaps
+
+What the code does today that this system does not yet cover or that breaks its own rules:
+1. **Fonts are not loaded.** No `@font-face` or font link ships Geist or Geist Mono, so most machines render Inter or `system-ui`. The toast uses `system-ui`; some mono text skips Geist Mono; `--mono` is used with fallbacks but never defined.
+2. **Contrast misses on text.** Dark `--err` is 4.15:1 on `--bg` and light `--warn` 3.76:1 on white, under 4.5:1 where they colour text (`.test-out.err`, `.meta-value.over`, `.hint.warn`, warn badges and tags).
+3. **44px targets only in Kit.** The shell's `.btn`, rail tabs and ⓘ (32px), terminal tabs (28px) and instance chips (26px) have no coarse-pointer override.
+4. **Toast error colour** is a literal `#b3261e`, not `--err`, and does not change with the theme.
+5. **Three focus styles:** the two-ring box-shadow on native controls, a 2px accent outline in Kit, the ⓘ, the stepper and the terminal, and an inset ring on `<details>` summaries.
+6. **Primary hover lowers contrast** (opacity .9) instead of raising it.
+7. **Drawer focus:** opening the Explorer drawer does not move focus into it (Escape does return focus).
+8. **Two input looks:** older `.field` and `.hif-*` inputs use `--border`, 8px padding and a `--bg` fill; the global input rule uses `--input` on transparent.
+9. **One shadow token.** Floating-layer shadows are literals, and tooltip, menu and drawer use different ones.
+10. Breakpoints are spread across 560, 600, 640, 720, 760, 768, 900, 1100 and 1280 with no shared scale.
