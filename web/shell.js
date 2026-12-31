@@ -2321,22 +2321,47 @@ async function remotesCard() {
   const card = el("div", "harness-input-form");
   cardHead(card, "Remotes", "Where backups and agent sessions go. Kept on this computer only.",
     "Where this install sends its encrypted backups and its agent sessions. Addresses and tokens are kept on this computer only, never in harness.json, so a public repo does not show them. Only agent sessions go to a planner: no code, task text or conversations.");
+  // Set up remotes: the guided setup opens inline, in place of the forms, so the Secret card and
+  // the rest of Settings stay in view and nothing is lost behind a dialog.
+  const setup = el("div", "remote-setup");
+  const setupHost = el("div", "remote-setup-host");
   const inRepo = el("div", "remote-warn");
   const body = el("div", "remotes");
-  card.append(inRepo, body);
+  card.append(setup, setupHost, inRepo, body);
   let d = {};
   const load = async (opts, path) => {
     try { d = await fetchJSON(path || "/api/remotes", opts); } catch (e) { Kit.toast("✗ " + e.message, true); }
     render();
     if (opts) document.dispatchEvent(new Event("remotes-changed"));
   };
+  let setupOpen = false, opener = null;
+  const openSetup = async () => {
+    setupOpen = true;
+    render();
+    await RemoteSetup.open(setupHost, () => { setupOpen = false; load().then(() => opener && opener.isConnected && opener.focus()); });
+  };
   document.addEventListener("secret-changed", () => card.isConnected && load());
+  document.addEventListener("remotes-changed", () => card.isConnected && setupOpen && load());
   const json = (method, data) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
   const kinds = [
     { kind: "store", title: "Store", what: "Backups of chats and logs, encrypted here first, plus gates, verdicts and runs.", token: "Store token" },
     { kind: "planner", title: "Planner", what: "Agent session totals: tokens, cost and checks.", token: "Sync token (hsu_… from the planner's Settings)" },
   ];
   const render = () => {
+    setup.replaceChildren();
+    inRepo.hidden = body.hidden = setupOpen;
+    if (!setupOpen) {
+      const none = !d.store && !d.planner;
+      const go = Kit.button("open", "", () => { opener = go; openSetup(); }, "Set up remotes");
+      if (none) {
+        go.classList.remove("secondary");
+        const call = el("div", "remote-callout");
+        const t = el("p", "");
+        say(t, "Nothing is set up yet. The guided setup takes you from your secret to a first send to your store, and to a planner if you use one, checking each step as you go.", "info");
+        call.append(t, go);
+        setup.appendChild(call);
+      } else setup.appendChild(go);
+    }
     inRepo.replaceChildren();
     if (d.inRepo) {
       const w = el("p", "");
@@ -2357,20 +2382,22 @@ async function remotesCard() {
     say(status, !r ? "Not set." : (r.source === "harness.json" ? "From harness.json (visible in the repo) · " : r.source === "exported" ? "Exported in this terminal (HARNESS_STORE_URL; Save would keep it) · " : "On this computer · ")
       + r.url + " as " + r.project + " · token " + (!r.token ? "missing" : r.tokenFrom === "secret" ? "from your secret" + (r.secretFile ? " (" + r.secretFile + ")" : "") : r.tokenFrom === "exported" ? "exported in the terminal" : "saved") + (r.bypass ? " · bypass saved" : ""),
       !r ? "" : r.source === "harness.json" || !r.token ? "warn" : "info");
-    const input = (label, type, val, ph) => {
+    // fields start empty: what is saved shows in the status line above, and an empty field keeps it
+    const input = (label, type, ph) => {
       const i = el("input", "hif-input");
       i.type = type;
-      i.value = val || "";
       if (ph) i.placeholder = ph;
       i.autocomplete = type === "password" ? "new-password" : "off";
       i.spellcheck = false;
       return [i, field(label, i)];
     };
-    const [url, fu] = input("Address", "url", r && r.url, "https://…");
-    const [proj, fp] = input("Project name there", "text", r && r.project, "e.g. my-laptop");
-    const [tok, ft] = input(k.token, "password", "", r && r.tokenFrom === "secret" ? "from your secret · leave blank" : r && r.token ? "saved · leave blank to keep" : "paste it here");
-    const [byp, fb] = input("Vercel bypass secret (only if protected)", "password", "", r && r.bypass ? "saved · leave blank to keep" : "optional");
+    const [url, fu] = input("Address", "url", r ? "leave empty to keep" : "https://…");
+    const [proj, fp] = input("Project name there", "text", r ? "leave empty to keep" : "e.g. work-laptop");
+    const [tok, ft] = input(k.token, "password", r && r.tokenFrom === "secret" ? "from your secret · leave blank" : r && r.token ? "saved · leave blank to keep" : k.kind === "store" ? "leave blank: made from your secret" : "hsu_…");
+    const [byp, fb] = input("Vercel bypass secret (only if protected)", "password", r && r.bypass ? "saved · leave blank to keep" : "optional");
     const save = Kit.button("save", k.kind, async () => {
+      const bad = RemoteSetup.checkAddress(url.value, r) || RemoteSetup.checkProject(proj.value, r) || RemoteSetup.checkToken(k.kind, tok.value, k.kind === "planner" && !(r && r.token));
+      if (bad) { say(status, "✗ " + bad); return; }
       await load(json("PUT", { kind: k.kind, url: url.value.trim(), project: proj.value.trim(), token: tok.value.trim(), bypass: byp.value.trim() }));
       Kit.toast("Saved " + k.title.toLowerCase());
     }, "Save");
@@ -2383,7 +2410,7 @@ async function remotesCard() {
     }, "Test");
     test.disabled = !r || !r.token;
     const row = el("div", "vision-row");
-    row.append(save, test);
+    row.append(test);
     if (r && r.source === "local") row.appendChild(Kit.button("remove", k.kind, () => load({ method: "DELETE" }, "/api/remotes?kind=" + k.kind), "Remove"));
     let sched = null;
     if (k.kind === "store" && r) {
@@ -2403,7 +2430,7 @@ async function remotesCard() {
       every.value = ["off", "15m", "", "6h", "24h"].includes(r.every || "") ? (r.every || "") : "";
       every.disabled = !sl.on;
       every.onchange = async () => {
-        await load(json("PUT", { kind: "store", url: r.url, project: r.project, every: every.value }));
+        await load(json("PUT", { kind: "store", every: every.value }));
         Kit.toast(every.value === "off" ? "Sends only when asked" : "Sends " + every.options[every.selectedIndex].text.toLowerCase());
       };
       const sendNow = Kit.button("send", "store", async () => {
@@ -2431,7 +2458,7 @@ async function remotesCard() {
       sched.append(line, row);
     }
     if (k.kind === "planner") {
-      const send = Kit.button("save", "send", async () => {
+      const send = Kit.button("send", "planner", async () => {
         send.disabled = true;
         say(status, "Sending…");
         try {
@@ -2443,9 +2470,14 @@ async function remotesCard() {
       send.disabled = !r || !r.token;
       row.appendChild(send);
     }
+    // the fields behind a disclosure once something is saved: the status line and actions lead
     const fields = el("div", "remote-fields");
     fields.append(fu, fp, ft, fb);
-    box.append(status, fields, row);
+    const edit = el("details", "remote-edit");
+    edit.open = !r;
+    edit.appendChild(el("summary", "", r ? "Change address or tokens" : "Add by hand"));
+    edit.append(fields, save);
+    box.append(status, row, edit);
     if (sched) box.appendChild(sched);
     return box;
   };

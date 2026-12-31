@@ -17,6 +17,9 @@ func TestEveryScriptTheIndexLoadsIsEmbedded(t *testing.T) {
 		t.Fatal("no assets found in index.html")
 	}
 	for _, a := range m {
+		if strings.HasPrefix(string(a[1]), "data:") {
+			continue // inline, e.g. the empty favicon
+		}
 		if strings.HasPrefix(string(a[1]), "/uikit/") {
 			continue // served by the Go side; internal/harness checks it answers
 		}

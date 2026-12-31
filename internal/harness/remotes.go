@@ -23,7 +23,7 @@ import (
 // kept in the local remotes file, never harness.json. Tokens go in and are never sent back out.
 //
 //	GET    /api/remotes                       {store, planner, file, inRepo}
-//	PUT    /api/remotes  {kind, url, project, token?, bypass?}  an empty token keeps the saved one
+//	PUT    /api/remotes  {kind, url?, project?, token?, bypass?, every?}  an empty field keeps the saved one
 //	DELETE /api/remotes?kind=store|planner
 //	POST   /api/remotes/import                copy harness.json's blocks into the local file
 //	POST   /api/remotes/test?kind=store|planner  one call that needs the token, changing nothing
@@ -91,8 +91,13 @@ func (rt *Runtime) handleRemotes(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			r := config.Remote{URL: in.URL, Project: in.Project, Token: in.Token, Bypass: in.Bypass}
+			// an empty field keeps what is saved: the form starts empty, so nothing saved is put back in it
 			if old := *slot; old != nil {
+				r.URL, r.Project = keep(in.URL, old.URL), keep(in.Project, old.Project)
 				r.Token, r.Bypass, r.Every = keep(in.Token, old.Token), keep(in.Bypass, old.Bypass), old.Every
+			}
+			if r.URL == "" {
+				return errors.New("add the address (https://…)")
 			}
 			if in.Every != nil {
 				r.Every = *in.Every
