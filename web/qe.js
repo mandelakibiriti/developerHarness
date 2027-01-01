@@ -1,20 +1,62 @@
 // Quality tab: tests proposed before the code, what each does, and how passes and
 // coverage move as the build goes on, from /api/qe. Runs are `harness qe run`
-// or the Run tests button. Uses globals: el, fetchJSON, state, currentModel, UI.
+// or the Run tests button. Uses globals: el, fetchJSON, say, state, currentModel, UI, Kit.
 (function () {
   'use strict';
 
-  const LABEL = { proposed: 'Proposed', pass: 'Pass', fail: 'Fail', skip: 'Skipped' };
-  const DOT = { proposed: 'idle', pass: 'ok', fail: 'err', skip: 'warn' };
   const when = (t) => (t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
   const NS = 'http://www.w3.org/2000/svg';
   let timer = null;
+  let wasRunning = false;
 
-  function status(s) {
-    const n = el('span', 'call-status');
-    n.appendChild(el('span', 'status-dot ' + DOT[s]));
-    n.appendChild(document.createTextNode(LABEL[s] || s));
-    return n;
+  // testState is what a test's status cell says. A proposal the last run did not
+  // match stays "proposed": no Go test has its name yet, so it did not run.
+  function testState(status, hasRun, running) {
+    if (running) return { label: 'Running…', kind: 'busy' };
+    if (status === 'pass') return { label: 'Passed', kind: 'ok' };
+    if (status === 'fail') return { label: 'Failed', kind: 'err' };
+    if (status === 'skip') return { label: 'Skipped', kind: 'warn' };
+    return { label: hasRun ? 'Not run: no Go test has this name yet' : 'Not run yet', kind: 'info' };
+  }
+
+  // runFor is the go test invocation a test ran in, by its module folder.
+  const runFor = (module, runs) => (runs || []).find((r) => r.dir === (module || '.')) || null;
+
+  const secs = (s) => (s < 0.01 ? 'under 10 ms' : s < 1 ? Math.round(s * 1000) + ' ms' : s.toFixed(1) + ' s');
+
+  // statusCell: the state as an icon and a word (say()), then, once the test has run, how it ran and its output.
+  function statusCell(t, L, running) {
+    const cell = el('div', 'qe-state-cell');
+    const st = testState(t.status, !!L, running);
+    const line = el('div', 'qe-state');
+    say(line, st.label, st.kind);
+    cell.appendChild(line);
+    if (running || !L || !['pass', 'fail', 'skip'].includes(t.status)) return cell;
+    const run = runFor(t.module, L.runs);
+    const d = el('details', 'qe-run');
+    d.appendChild(el('summary', '', 'Output'));
+    const facts = el('dl', 'qe-facts');
+    const fact = (k, v) => { facts.append(el('dt', '', k), v instanceof Node ? v : el('dd', '', v)); };
+    if (run) {
+      const dd = el('dd', '');
+      dd.append(el('code', '', run.command), el('span', 'muted', run.dir === '.' ? ' in the project folder' : ' in ' + run.dir + '/'));
+      fact('Command', dd);
+    }
+    fact('Ran', when(L.at));
+    fact('Took', secs(t.secs || 0));
+    if (run) fact('Exit code', run.exit + ' (go test for the whole module)');
+    d.appendChild(facts);
+    d.appendChild(t.output ? el('pre', 'qe-out', t.output.trimEnd()) : el('p', 'hint', 'It printed nothing.'));
+    cell.appendChild(d);
+    return cell;
+  }
+
+  // wide lets a table scroll sideways on a narrow screen instead of squeezing it.
+  function wide(table, cls) {
+    const w = el('div', 'qe-wide ' + cls);
+    w.tabIndex = 0;
+    w.appendChild(table);
+    return w;
   }
 
   function svg(tag, attrs) {
@@ -66,31 +108,36 @@
     cards.appendChild(UI.statCard('Coverage', L ? L.coverage.toFixed(1) + '%' : '–', L ? 'statements, ' + L.modules + ' Go module(s)' : 'no run yet'));
     parts.push(cards);
     d.problems.forEach((p) => parts.push(el('p', 'err-text', p)));
+    if (d.run_error && !d.running) {
+      const n = el('p', 'qe-runerr');
+      say(n, '✗ The last test run did not finish (' + when(d.run_error.t) + '): ' + d.run_error.error);
+      parts.push(n);
+    }
 
     const prog = UI.card('Progress as the build goes on', d.series.length ? d.series.length + ' run(s), last ' + when(d.series[d.series.length - 1].t) : 'one column per test run');
     prog.appendChild(d.series.length ? chart(d.series) : el('p', 'hint', 'No run yet. Press Run tests, or run harness qe run after each build step.'));
     parts.push(prog);
 
-    const props = UI.card('Proposed tests', 'written before the code; each is matched to a Go test of the same name');
-    props.appendChild(d.proposals.length ? UI.table([
+    const props = UI.card('Proposed tests', 'A proposed test runs once a Go test with its name exists; Run tests runs every Go test.');
+    props.appendChild(d.proposals.length ? wide(UI.table([
       { label: 'Test', get: (r) => el('code', 'eval-code', r.id) },
       { label: 'What it proves', get: (r) => r.what },
       { label: 'Covers', get: (r) => r.covers || '–' },
       { label: 'Kind', get: (r) => r.kind || '–' },
-      { label: 'Status', get: (r) => status(r.status) },
-    ], d.proposals) : el('p', 'hint', 'Nothing proposed yet. Write the spec in Architect, then press Propose tests: the model reads docs/ and proposes one test per outcome, including failure cases.'));
+      { label: 'Status', get: (r) => statusCell(r, L, d.running) },
+    ], d.proposals), 'qe-props') : el('p', 'hint', 'Nothing proposed yet. Write the spec in Architect, then press Propose tests: the model reads docs/ and proposes one test per outcome, including failure cases.'));
     parts.push(props);
 
     const top = (d.tests || []).filter((t) => !t.parent);
     const asked = new Set(d.proposals.map((p) => p.id));
     const all = UI.card('Every test in the last run', L ? when(L.at) + ' · what each one does' : 'appears after the first run');
-    all.appendChild(top.length ? UI.table([
+    all.appendChild(top.length ? wide(UI.table([
       { label: 'Test', get: (t) => el('code', 'eval-code', t.name) },
       { label: 'What it does', get: (t) => t.what || '–' },
       { label: 'Planned', get: (t) => (asked.has(t.name) ? 'proposed' : 'not proposed') },
-      { label: 'Result', get: (t) => status(t.status) },
+      { label: 'Result', get: (t) => statusCell(t, L, false) },
       { label: 'Seconds', num: true, get: (t) => t.secs.toFixed(2) },
-    ], top) : el('p', 'hint', 'No run yet.'));
+    ], top), 'qe-all') : el('p', 'hint', 'No run yet.'));
     if (L && L.truncated) all.appendChild(el('p', 'hint', 'The list was cut at the first 2000 tests.'));
     parts.push(all);
     return parts;
@@ -103,51 +150,55 @@
     try { d = await fetchJSON('/api/qe'); }
     catch (e) { body.replaceChildren(el('p', 'muted', 'Quality view unavailable: ' + e.message)); return; }
     pane.querySelectorAll('button[data-qe]').forEach((b) => { b.disabled = d.running; });
-    if (d.running) { msg.className = 'qe-msg test-out'; msg.textContent = 'Running the tests…'; }
+    if (d.running) say(msg, 'Running the tests…');
+    else if (wasRunning) {
+      const L = d.latest;
+      say(msg, d.run_error || !L ? '' : '✓ Ran ' + L.total + ' tests: ' + L.passed + ' passed, ' + L.failed + ' failed, ' + L.skipped + ' skipped');
+    }
+    wasRunning = d.running;
     body.replaceChildren(...view(d));
     clearTimeout(timer);
     if (d.running) timer = setTimeout(() => render(pane), 1500);
-    else if (msg.textContent === 'Running the tests…') msg.textContent = '';
   }
 
   async function act(pane, url, doing, done) {
     const msg = pane.querySelector('.qe-msg');
-    msg.className = 'qe-msg test-out';
-    msg.textContent = doing;
+    say(msg, doing);
     pane.querySelectorAll('button[data-qe]').forEach((b) => { b.disabled = true; });
     try {
       const m = currentModel();
       const r = await fetchJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ level: state.level, provider: m.provider, model: m.model }) });
-      msg.className = 'qe-msg test-out ok';
-      msg.textContent = done(r);
+      say(msg, done(r));
     } catch (e) {
-      msg.className = 'qe-msg test-out err';
-      msg.textContent = '✗ ' + e.message;
+      say(msg, '✗ ' + e.message);
     }
     render(pane);
   }
 
   window.QE = {
+    testState, runFor,
     show(pane) {
       if (!pane.firstChild) {
-        const bar = el('div', 'tele-bar');
+        const bar = el('div', 'tele-bar qe-bar');
         bar.appendChild(el('h2', 'tele-h', 'Quality: tests, coverage and results'));
         bar.appendChild(el('span', 'spacer'));
-        const prop = el('button', 'btn secondary', 'Propose tests');
+        const prop = Kit.button('suggest', 'tests', null, 'Propose tests');
         prop.dataset.qe = '1';
         prop.title = 'Ask the model for the tests docs/ calls for. Existing proposals are kept.';
         prop.onclick = () => act(pane, '/api/qe/propose', 'Reading docs/ and proposing tests…',
           (r) => '✓ ' + r.added + ' proposed' + (r.skipped.length ? ', ' + r.skipped.length + ' already there or invalid' : ''));
-        const run = el('button', 'btn', 'Run tests');
+        const run = Kit.button('run', 'tests', null, 'Run tests');
+        run.className = 'btn';
         run.dataset.qe = '1';
         run.title = 'Run every Go module’s tests with coverage (same as harness qe run)';
-        run.onclick = () => act(pane, '/api/qe/run', 'Starting…', () => 'Running the tests…');
-        const refresh = el('button', 'btn secondary', 'Refresh');
-        refresh.onclick = () => render(pane);
+        run.onclick = () => { wasRunning = true; act(pane, '/api/qe/run', 'Starting…', () => 'Running the tests…'); };
+        const refresh = Kit.button('refresh', 'quality view', () => render(pane));
         [prop, run, refresh].forEach((b) => bar.appendChild(b));
         pane.appendChild(bar);
-        pane.appendChild(el('div', 'qe-msg'));
+        const msg = el('div', 'qe-msg');
+        msg.setAttribute('aria-live', 'polite');
+        pane.appendChild(msg);
         pane.appendChild(el('div', 'tele-body'));
       }
       render(pane);

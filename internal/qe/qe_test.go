@@ -104,6 +104,39 @@ func TestRunRecordsPassFailAndCoverageOfARealModule(t *testing.T) {
 	if add.What != "adds two numbers." || add.Status != "pass" {
 		t.Fatalf("%+v", add)
 	}
+	// what ran, where, and how it ended, so the tab can show it
+	if len(res.Runs) != 1 || res.Runs[0].Dir != "." || res.Runs[0].Exit != 1 || !strings.HasPrefix(res.Runs[0].Command, "go test -json") {
+		t.Fatalf("%+v", res.Runs)
+	}
+	for _, x := range res.Tests {
+		if x.Name == "TestBroken" && (!strings.Contains(x.Output, "no") || x.Module != ".") {
+			t.Fatalf("%+v", x)
+		}
+	}
+}
+
+const outStream = `{"Action":"output","Package":"m/a","Test":"TestBad","Output":"=== RUN   TestBad\n"}
+{"Action":"output","Package":"m/a","Test":"TestBad","Output":"    a_test.go:9: want 2, got 3\n"}
+{"Action":"fail","Package":"m/a","Test":"TestBad","Elapsed":0.1}
+{"ImportPath":"m/b","Action":"build-output","Output":"b.go:3:1: syntax error\n"}
+{"Action":"output","Package":"m/b","Output":"FAIL\tm/b [build failed]\n"}
+{"Action":"fail","Package":"m/b","Elapsed":0}
+`
+
+func TestParseStreamKeepsEachTestsOutput(t *testing.T) {
+	by := map[string]Test{}
+	for _, x := range parseStream(strings.NewReader(outStream)) {
+		by[x.Name] = x
+	}
+	if !strings.Contains(by["TestBad"].Output, "want 2, got 3") {
+		t.Fatalf("%q", by["TestBad"].Output)
+	}
+	if o := by["m/b (package did not run)"].Output; !strings.Contains(o, "syntax error") || !strings.Contains(o, "build failed") {
+		t.Fatalf("%q", o)
+	}
+	if got := tail(strings.Repeat("x", maxOutput+10), maxOutput); len(got) > maxOutput+len("…\n") || !strings.HasPrefix(got, "…") {
+		t.Fatalf("not trimmed: %d", len(got))
+	}
 }
 
 func TestRunWithoutAGoModuleSaysSo(t *testing.T) {
@@ -113,7 +146,7 @@ func TestRunWithoutAGoModuleSaysSo(t *testing.T) {
 }
 
 func TestStatusJoinsProposalsToResults(t *testing.T) {
-	res := Result{Tests: []Test{{Name: "TestA", Status: "pass"}, {Name: "TestB/sub", Parent: "TestB", Status: "fail"}, {Name: "TestC", Status: "pass"}}}
+	res := Result{Tests: []Test{{Name: "TestA", Status: "pass"}, {Name: "TestB/sub", Parent: "TestB", Status: "fail", Output: "boom", Module: "sub"}, {Name: "TestC", Status: "pass"}}}
 	props := []Proposal{{ID: "TestA"}, {ID: "TestB"}, {ID: "TestNotBuilt"}}
 	rows, unplanned := Join(props, res)
 	want := []string{"pass", "fail", "proposed"}
@@ -121,6 +154,9 @@ func TestStatusJoinsProposalsToResults(t *testing.T) {
 		if r.Status != want[i] {
 			t.Fatalf("%d %+v", i, r)
 		}
+	}
+	if rows[1].Output != "boom" || rows[1].Module != "sub" {
+		t.Fatalf("output not joined: %+v", rows[1])
 	}
 	if len(unplanned) != 1 || unplanned[0].Name != "TestC" {
 		t.Fatalf("%+v", unplanned)

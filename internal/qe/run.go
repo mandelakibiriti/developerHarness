@@ -27,6 +27,7 @@ const (
 	runTimeout = 10 * time.Minute
 	maxTests   = 2000 // what one run records; a larger suite is cut and says so
 	maxDepth   = 4    // how deep to look for Go modules
+	maxOutput  = 4000 // bytes of output kept per test: the end, where the failure is
 )
 
 // Test is one test and what it did. What is its doc comment, or its name in words.
@@ -36,24 +37,43 @@ type Test struct {
 	Status string  `json:"status"`           // pass | fail | skip
 	Secs   float64 `json:"secs"`
 	What   string  `json:"what,omitempty"`
+	Module string  `json:"module,omitempty"` // the module folder it ran in, relative to the project
+	Output string  `json:"output,omitempty"` // what it printed, trimmed to the last maxOutput bytes
+}
+
+// ModRun is one `go test` invocation: where, what command, how it ended.
+type ModRun struct {
+	Dir     string  `json:"dir"` // relative to the project root
+	Command string  `json:"command"`
+	Exit    int     `json:"exit"`
+	Secs    float64 `json:"secs"`
 }
 
 // Result is one run of the project's tests.
 type Result struct {
-	At        string  `json:"at"`
-	Total     int     `json:"total"` // top-level tests; subtests are listed, not counted
-	Passed    int     `json:"passed"`
-	Failed    int     `json:"failed"`
-	Skipped   int     `json:"skipped"`
-	Coverage  float64 `json:"coverage"` // percent of statements, across every module
-	Modules   int     `json:"modules"`
-	Truncated bool    `json:"truncated,omitempty"`
-	Tests     []Test  `json:"tests"`
+	At        string   `json:"at"`
+	Total     int      `json:"total"` // top-level tests; subtests are listed, not counted
+	Passed    int      `json:"passed"`
+	Failed    int      `json:"failed"`
+	Skipped   int      `json:"skipped"`
+	Coverage  float64  `json:"coverage"` // percent of statements, across every module
+	Modules   int      `json:"modules"`
+	Truncated bool     `json:"truncated,omitempty"`
+	Tests     []Test   `json:"tests"`
+	Runs      []ModRun `json:"runs"`
 }
 
 type jev struct {
-	Action, Package, Test string
-	Elapsed               float64
+	Action, Package, Test, Output, ImportPath string
+	Elapsed                                   float64
+}
+
+// tail keeps the last n bytes of s, marked as cut.
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return "…\n" + s[len(s)-n:]
 }
 
 // parseStream reads `go test -json`. A package that failed with no test to blame
@@ -64,14 +84,38 @@ func parseStream(r io.Reader) []Test {
 	var order []key
 	named := map[string]bool{} // packages with a named failure
 	var pkgFail []string
+	out := map[key]*strings.Builder{} // printed lines; a package's own under test ""
+	put := func(k key, s string) {
+		if out[k] == nil {
+			out[k] = &strings.Builder{}
+		}
+		if out[k].Len() < 4*maxOutput { // enough to keep the end; tail trims it later
+			out[k].WriteString(s)
+		} else {
+			cut := tail(out[k].String()+s, maxOutput)
+			out[k].Reset()
+			out[k].WriteString(cut)
+		}
+	}
+	var build strings.Builder // compiler output (go1.24+ reports it as build-output)
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1<<20), 8<<20)
 	for sc.Scan() {
 		var e jev
-		if json.Unmarshal(sc.Bytes(), &e) != nil || e.Package == "" {
+		if json.Unmarshal(sc.Bytes(), &e) != nil {
+			continue
+		}
+		if e.Action == "build-output" && build.Len() < 4*maxOutput {
+			build.WriteString(e.Output)
+			continue
+		}
+		if e.Package == "" {
 			continue
 		}
 		switch e.Action {
+		case "output":
+			put(key{e.Package, e.Test}, e.Output)
+			continue
 		case "pass", "fail", "skip":
 		default:
 			continue
@@ -91,21 +135,28 @@ func parseStream(r io.Reader) []Test {
 			named[e.Package] = true
 		}
 	}
-	var out []Test
+	text := func(k key) string {
+		if out[k] == nil {
+			return ""
+		}
+		return tail(out[k].String(), maxOutput)
+	}
+	var tests []Test
 	for _, k := range order {
 		e := final[k]
-		t := Test{Name: k.test, Status: e.Action, Secs: e.Elapsed}
+		t := Test{Name: k.test, Status: e.Action, Secs: e.Elapsed, Output: text(k)}
 		if i := strings.Index(k.test, "/"); i > 0 {
 			t.Parent = k.test[:i]
 		}
-		out = append(out, t)
+		tests = append(tests, t)
 	}
 	for _, p := range pkgFail {
 		if !named[p] {
-			out = append(out, Test{Name: p + " (package did not run)", Status: "fail"})
+			tests = append(tests, Test{Name: p + " (package did not run)", Status: "fail",
+				Output: tail(build.String()+text(key{p, ""}), maxOutput)})
 		}
 	}
-	return out
+	return tests
 }
 
 // coverage is the share of statements a cover profile reached; 0 if it is missing.
@@ -232,7 +283,7 @@ func Run(ctx context.Context, root string) (Result, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
-	res := Result{At: time.Now().UTC().Format(time.RFC3339), Modules: len(mods), Tests: []Test{}}
+	res := Result{At: time.Now().UTC().Format(time.RFC3339), Modules: len(mods), Tests: []Test{}, Runs: []ModRun{}}
 	_, hasWork := os.Stat(filepath.Join(root, "go.work"))
 	var sumAll, sumHit float64
 	for _, m := range mods {
@@ -242,7 +293,8 @@ func Run(ctx context.Context, root string) (Result, error) {
 		}
 		pf.Close()
 		profile := pf.Name()
-		cmd := exec.CommandContext(ctx, "go", "test", "-json", "-count=1", "-coverprofile="+profile, "./...")
+		args := []string{"test", "-json", "-count=1", "-coverprofile=" + profile, "./..."}
+		cmd := exec.CommandContext(ctx, "go", args...)
 		cmd.Dir = m
 		cmd.Env = scrub.Environ() // the tests run agent code: no developer credentials
 		if hasWork == nil {
@@ -254,16 +306,37 @@ func Run(ctx context.Context, root string) (Result, error) {
 		if err != nil {
 			return res, err
 		}
+		var stderr strings.Builder
+		cmd.Stderr = &limited{&stderr, 4 * maxOutput}
+		start := time.Now()
 		if err := cmd.Start(); err != nil {
 			return res, err
 		}
 		tests := parseStream(out)
-		cmd.Wait() // exit 1 just means a test failed; the stream says which
+		werr := cmd.Wait() // exit 1 just means a test failed; the stream says which
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
+		rel, _ := filepath.Rel(root, m)
+		run := ModRun{Dir: rel, Command: "go " + strings.Join(args[:3], " ") + " -coverprofile=<tmp> ./...",
+			Secs: time.Since(start).Seconds()}
+		var ee *exec.ExitError
+		if errors.As(werr, &ee) {
+			run.Exit = ee.ExitCode()
+		} else if werr != nil {
+			run.Exit = -1
+		}
+		res.Runs = append(res.Runs, run)
+		if run.Exit != 0 && stderr.Len() > 0 { // the go command's own complaint: blame it on the packages that did not run
+			for i := range tests {
+				if strings.HasSuffix(tests[i].Name, "(package did not run)") {
+					tests[i].Output = tail(tests[i].Output+stderr.String(), maxOutput)
+				}
+			}
+		}
 		d := docs(m)
 		for _, t := range tests {
+			t.Module = rel
 			if t.Parent == "" {
 				if w, ok := d[t.Name]; ok && w != "" {
 					t.What = w
@@ -301,11 +374,26 @@ func Run(ctx context.Context, root string) (Result, error) {
 	return res, nil
 }
 
+// limited keeps the first n bytes written and drops the rest, so a noisy command cannot fill memory.
+type limited struct {
+	b *strings.Builder
+	n int
+}
+
+func (l *limited) Write(p []byte) (int, error) {
+	if room := l.n - l.b.Len(); room > 0 {
+		l.b.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}
+
 // Row is a proposal and how far it has got.
 type Row struct {
 	Proposal
-	Status string  `json:"status"` // proposed | pass | fail | skip
+	Status string  `json:"status"` // proposed (no test of that name ran) | pass | fail | skip
 	Secs   float64 `json:"secs"`
+	Module string  `json:"module,omitempty"`
+	Output string  `json:"output,omitempty"`
 }
 
 // Join lines proposals up with a run. Tests no proposal asked for come back as
@@ -321,6 +409,10 @@ func Join(props []Proposal, res Result) ([]Row, []Test) {
 				continue
 			}
 			r.Secs += t.Secs
+			r.Module = t.Module
+			if t.Output != "" {
+				r.Output = tail(r.Output+t.Output, maxOutput)
+			}
 			switch {
 			case t.Status == "fail":
 				r.Status = "fail"
