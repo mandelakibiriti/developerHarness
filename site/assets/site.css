@@ -147,7 +147,7 @@ kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-r
 @media (max-width: 980px) { .loop { grid-template-columns: 1fr; } .loop li { border-left: 0; border-top: 1px solid var(--border); } .loop li:first-child { border-top: 0; } }
 
 .tabs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: start; margin-top: 88px; }
-.bench { margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fbfbfa; position: sticky; top: 92px; }
+.bench { grid-column: 1 / -1; margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fbfbfa; }
 :root[data-theme="dark"] .bench { background: #0b0b0c; }
 :root[data-theme="dark"] .bench img { filter: invert(.93) hue-rotate(180deg) contrast(.95); }
 .groups { margin: 28px 0 0; padding: 0; }
