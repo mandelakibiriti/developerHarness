@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect a store and planner: DevEx Harness docs</title>
+<meta name="description" content="The seven steps, and which value goes where.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="DevEx Harness home" translate="no">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><g class="mark-line" stroke-width="2" stroke-linecap="round" fill="none"><path d="M16 6v5M16 21v5M6 16h5M21 16h5"/><circle cx="16" cy="16" r="4.5"/></g><circle class="mark-dot" cx="16" cy="16" r="1.6"/></svg>
+      DevEx <span>Harness</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a class="hide-sm" href="../#how">How it works</a>
+      <a class="hide-sm" href="../#install">Install</a>
+      <a href="./" aria-current="page">Docs</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch theme" hidden>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="wrap docs">
+<nav class="docs-nav" aria-label="Documentation">
+<p class="nav-title">Documentation</p>
+<ol>
+<li><a href="./">Getting started</a></li>
+<li><a href="tabs.html">The tabs</a></li>
+<li><a href="remotes.html" aria-current="page">Connect a store and planner</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="advanced.html">Advanced</a></li>
+</ol>
+<div class="out"><a href="https://github.com/mandelakibiriti/developerHarness">GitHub repository <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a><a href="https://github.com/mandelakibiriti/developerHarness/tree/master/guides">All guides <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div>
+</nav>
+<main id="main" class="prose">
+<details class="docs-menu">
+<summary>Docs menu: Connect a store and planner</summary>
+<nav class="docs-nav" aria-label="Documentation, menu">
+<p class="nav-title">Documentation</p>
+<ol>
+<li><a href="./">Getting started</a></li>
+<li><a href="tabs.html">The tabs</a></li>
+<li><a href="remotes.html" aria-current="page">Connect a store and planner</a></li>
+<li><a href="commands.html">Commands</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="advanced.html">Advanced</a></li>
+</ol>
+<div class="out"><a href="https://github.com/mandelakibiriti/developerHarness">GitHub repository <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a><a href="https://github.com/mandelakibiriti/developerHarness/tree/master/guides">All guides <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div>
+</nav>
+</details>
+<h1>Connect a store and planner</h1>
+<p class="lead">Optional. Send encrypted backups to a store and agent sessions to a planner, in seven steps.</p>
+<p>The harness works without either. A <strong>store</strong> keeps encrypted backups of your chats and logs, plus gates, verdicts and runs from all your projects. A <strong>planner</strong> (such as portal_planner) shows your agent sessions next to your day.</p>
+
+<h2 id="how"><a class="anchor" href="#how">How the values fit together</a></h2>
+<p>One secret on your computer makes the values the store and planner need. The picture shows where each one goes.</p>
+<figure class="wide token-flow">
+<a href="../assets/img/token-flow.png"><img src="../assets/img/token-flow.png" width="1488" height="1512" loading="lazy" alt="Token flow. On your computer, the secret (hs1_) makes the store token, the store hash and the sessions key. The store token signs in to the store. The store hash goes on the store server as an environment variable. The sessions key is pasted into the planner. The planner creates a sync token (hsu_), which goes into the harness Planner field. A Vercel bypass secret goes into the matching Bypass field. The sync token and bypass secret are saved in the local remotes file."></a>
+<figcaption>Where each token goes. Open the image for full size.</figcaption>
+</figure>
+
+<h2 id="before"><a class="anchor" href="#before">Before you start</a></h2>
+<p>You need a store that is already deployed. The <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/advanced.md#the-standards-store">store section of the advanced guide</a> shows how to deploy one on Vercel, or run it with Docker or <code>go run</code>.</p>
+
+<h2 id="steps"><a class="anchor" href="#steps">The seven steps</a></h2>
+<p>In the harness, go to <strong>Settings › Remotes</strong> and press <strong>Set up remotes</strong>. The guided setup takes you through these steps in order and checks each one.</p>
+<figure class="wide">
+<img class="only-light" src="../assets/img/hub-remotes-light.webp" width="1772" height="434" loading="lazy" alt="The guided setup in light mode, on step 1 of 7. A row of numbered circles reads Secret, Prepare the store, Connect the store, Connect the planner, Planner key, Sync and Review. Below: One secret signs this computer in to the store and encrypts what it sends. It never leaves this computer.">
+<img class="only-dark" src="../assets/img/hub-remotes-dark.webp" width="1772" height="434" loading="lazy" alt="The guided setup in dark mode, on step 1 of 7, Secret, with the six steps that follow.">
+<figcaption>Settings › Remotes › Set up remotes.</figcaption>
+</figure>
+<ol class="steps">
+<li><h3 id="step-secret"><a class="anchor" href="#step-secret">Secret</a></h3><p>Settings › Secret: make one, or import it from your other computer. Keep a copy in a password manager. It never leaves the computer.</p></li>
+<li><h3 id="step-prepare"><a class="anchor" href="#step-prepare">Prepare the store</a></h3><p>On the store&rsquo;s Vercel project, set <code>HARNESS_STORE_TOKEN_SHA256</code> to the value of Settings › Secret › Store hash (<code>harness secret show store-hash</code>), then redeploy. If Deployment Protection is on, copy its bypass secret.</p></li>
+<li><h3 id="step-store"><a class="anchor" href="#step-store">Connect the store</a></h3><p>Settings › Remotes › Store: your store&rsquo;s address and a project name. Leave the token blank, because it is made from your secret. Add the bypass secret if the store is protected. Save, then Test.</p></li>
+<li><h3 id="step-planner"><a class="anchor" href="#step-planner">Connect the planner</a></h3><p>Optional. In the planner&rsquo;s Settings, create a sync token (<code>hsu_…</code>). In the harness Planner section, enter the address, a project name, that sync token, and the bypass secret if protected. Save, then Test.</p></li>
+<li><h3 id="step-key"><a class="anchor" href="#step-key">Planner key</a></h3><p>Copy Settings › Secret › Sessions key (<code>hsk1_…</code>, or <code>harness secret show sessions-key</code>) into the planner&rsquo;s Settings › Harness sessions key, so the planner can open the sealed summaries.</p></li>
+<li><h3 id="step-sync"><a class="anchor" href="#step-sync">Sync</a></h3><p>Choose how often to send, press Send now, then Read back to check.</p></li>
+<li><h3 id="step-review"><a class="anchor" href="#step-review">Review</a></h3><p>Check what is set.</p></li>
+</ol>
+
+<h2 id="values"><a class="anchor" href="#values">Which value goes where</a></h2>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Value</th><th scope="col">Looks like</th><th scope="col">Where it comes from</th><th scope="col">Where it goes</th></tr></thead>
+<tbody>
+<tr><td data-label="Value">Secret</td><td data-label="Looks like"><code>hs1_</code> + 64 hex</td><td data-label="Where it comes from">Settings › Secret › Make a secret</td><td data-label="Where it goes">Stays on this computer. Keep a copy in a password manager.</td></tr>
+<tr><td data-label="Value">Store hash</td><td data-label="Looks like">64 hex</td><td data-label="Where it comes from">Settings › Secret › Store hash</td><td data-label="Where it goes">Only on the store server, as <code>HARNESS_STORE_TOKEN_SHA256</code>.</td></tr>
+<tr><td data-label="Value">Store token</td><td data-label="Looks like">made for you</td><td data-label="Where it comes from">Made from the secret when the harness signs in</td><td data-label="Where it goes">Nowhere. Leave the Store token field blank.</td></tr>
+<tr><td data-label="Value">Sync token</td><td data-label="Looks like"><code>hsu_…</code></td><td data-label="Where it comes from">The planner&rsquo;s Settings</td><td data-label="Where it goes">Settings › Remotes › Planner › Sync token.</td></tr>
+<tr><td data-label="Value">Sessions key</td><td data-label="Looks like"><code>hsk1_…</code></td><td data-label="Where it comes from">Settings › Secret › Sessions key</td><td data-label="Where it goes">The planner&rsquo;s Settings › Harness sessions key.</td></tr>
+<tr><td data-label="Value">Bypass secret</td><td data-label="Looks like">Vercel string</td><td data-label="Where it comes from">Vercel › Deployment Protection › Protection Bypass for Automation</td><td data-label="Where it goes">The matching Bypass field (Store or Planner).</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="file"><a class="anchor" href="#file">Where the settings are saved</a></h2>
+<p>Nothing is prefilled or committed. Each person enters their own addresses and tokens, and they are saved only in a local remotes file, never in <code>harness.json</code>.</p>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">System</th><th scope="col">Remotes file</th></tr></thead>
+<tbody>
+<tr><td data-label="System">macOS</td><td data-label="Remotes file"><code>~/Library/Application Support/harness/remotes.json</code></td></tr>
+<tr><td data-label="System">Linux</td><td data-label="Remotes file"><code>~/.config/harness/remotes.json</code></td></tr>
+<tr><td data-label="System">Windows</td><td data-label="Remotes file"><code>%AppData%\harness\remotes.json</code></td></tr>
+</tbody>
+</table></div>
+<p>Only you can read the file, and it has one entry per project folder. <code>HARNESS_LOCAL_CONFIG</code> moves it. By default the secret is in the same folder, in a file called <code>secret</code>.</p>
+<p>Exported variables override the file, which helps in CI and scripts: <code>HARNESS_STORE_URL</code>, <code>HARNESS_STORE_TOKEN</code>, <code>HARNESS_STORE_BYPASS</code>, <code>HARNESS_PLANNER_URL</code>, <code>HARNESS_PLANNER_TOKEN</code> and <code>HARNESS_PLANNER_BYPASS</code>. <code>HARNESS_SECRET_FILE</code> points at a different secret, for example one for a preview store.</p>
+
+<h2 id="terminal"><a class="anchor" href="#terminal">The same steps from the terminal</a></h2>
+<p>Most steps also work from the terminal, in the project folder. <code>--token -</code> reads the token from stdin, so it stays out of your shell history. Restart the harness after <code>remote set</code>. Send now and Read back are only in Settings › Remotes.</p>
+<div class="code">
+<pre translate="no"><code>harness secret new<span class="c">  # step 1 (or: pbpaste | harness secret import)</span>
+harness secret show store-hash<span class="c">  # step 2</span>
+harness remote set store --url https://your-store.vercel.app --project my-laptop<span class="c">  # step 3</span>
+pbpaste | harness remote set planner --url https://your-planner.vercel.app --project my-laptop --token -<span class="c">  # step 4</span>
+harness secret show sessions-key<span class="c">  # step 5</span>
+harness planner sync<span class="c">  # step 6, planner only</span>
+harness remote list &amp;&amp; harness secret status<span class="c">  # step 7, tokens hidden</span></code></pre>
+<button class="copy" type="button" aria-label="Copy remote setup commands" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="copy-text">Copy</span></button>
+<span class="copy-status visually-hidden" aria-live="polite"></span>
+</div>
+<p>Replace the example addresses with your own store and planner.</p>
+
+<h2 id="sent"><a class="anchor" href="#sent">What is sent, and when</a></h2>
+<p>Sessions go out as one sealed summary: totals, the last 30 days, and the newest 200 sessions. Only your secret opens it. Backups are encrypted on your computer first. Code, task text and conversations are never sent.</p>
+<p>The harness sends every hour by default. In Settings › Remotes you can pick anything from 15 minutes to 24 hours, or only when you ask. To the store it sends the summary, then a backup if any chat or log changed since the last one. To a planner it sends the summary. Without a secret, nothing is sent on a schedule.</p>
+<p>The wire format, for anyone writing their own store, is in the <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/guides/remote-api.md">Remote API guide</a>.</p>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="tabs.html" rel="prev"><span>Previous</span><b>The tabs</b></a><a class="next" href="commands.html" rel="next"><span>Next</span><b>Commands</b></a></nav>
+</main>
+</div>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p>DevEx Harness is open source under the MIT license.</p>
+    <nav aria-label="Footer">
+      <a href="../">Home</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness">Source on GitHub</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness/issues">Report an issue</a>
+      <a href="https://github.com/mandelakibiriti/developerHarness/blob/master/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
