@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -26,5 +28,19 @@ func TestEveryScriptTheIndexLoadsIsEmbedded(t *testing.T) {
 		if _, err := FS.ReadFile(string(a[1])); err != nil {
 			t.Errorf("index.html loads %s but it is not embedded: %v", a[1], err)
 		}
+	}
+}
+
+// The self-hosted fonts are embedded and go out as font/woff2, not octet-stream.
+func TestFontsAreEmbeddedAndTyped(t *testing.T) {
+	for _, f := range []string{"fonts/atkinson-hyperlegible-next.woff2", "fonts/atkinson-hyperlegible-mono.woff2", "fonts/OFL.txt"} {
+		if _, err := FS.ReadFile(f); err != nil {
+			t.Errorf("%s is not embedded: %v", f, err)
+		}
+	}
+	rec := httptest.NewRecorder()
+	http.FileServer(http.FS(FS)).ServeHTTP(rec, httptest.NewRequest("GET", "/fonts/atkinson-hyperlegible-next.woff2", nil))
+	if ct := rec.Header().Get("Content-Type"); rec.Code != 200 || ct != "font/woff2" {
+		t.Errorf("GET font: %d %q, want 200 font/woff2", rec.Code, ct)
 	}
 }

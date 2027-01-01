@@ -9,10 +9,10 @@
   --k-input: var(--input, var(--k-line));
   --k-soft: var(--secondary, hsl(240 3.7% 15.9%));
   --k-muted: var(--muted, hsl(240 5% 64.9%));
-  --k-accent: var(--accent, hsl(217.2 91.2% 59.8%));
+  --k-accent: var(--accent, hsl(217.2 91.2% 63.5%));
   --k-ok: var(--ok, hsl(142 71% 45%));
   --k-warn: var(--warn, hsl(38 92% 50%));
-  --k-err: var(--err, hsl(0 72% 51%));
+  --k-err: var(--err, hsl(0 72% 65%));
   --k-primary: var(--primary, hsl(0 0% 98%));
   --k-primary-fg: var(--primary-fg, hsl(240 5.9% 10%));
   --k-r: var(--radius, .5rem);
@@ -68,7 +68,7 @@ textarea.k-input { resize: vertical; line-height: 1.5; }
 .k-step-text b { font-weight: 600; }
 .k-step-text small { overflow: hidden; color: var(--k-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .k-step.k-current { border-color: var(--k-accent); box-shadow: 0 0 0 1px var(--k-accent); }
-.k-step.k-current .k-step-n { background: var(--k-accent); border-color: var(--k-accent); color: #fff; }
+.k-step.k-current .k-step-n { background: var(--k-accent); border-color: var(--k-accent); color: var(--k-bg); }
 .k-step.k-done .k-step-n { border-color: var(--k-ok); color: var(--k-ok); }
 .k-step.k-blocked .k-step-n { border-color: var(--k-warn); color: var(--k-warn); }
 @media (max-width: 560px) { .k-pipeline { grid-template-columns: 1fr; } .k-step { min-height: 48px; } }
@@ -112,7 +112,7 @@ textarea.k-input { resize: vertical; line-height: 1.5; }
 .k-reader-body { min-width: 0; }
 .k-frame { display: block; width: 100%; height: min(78vh, 900px); border: 1px solid var(--k-line); border-radius: var(--k-r); background: #fff; }
 .k-pre { max-height: 70vh; margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--k-line); border-radius: var(--k-r); background: var(--k-bg);
-  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  font: 12px/1.55 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
 .k-md { max-width: 72ch; overflow-wrap: anywhere; }
 .k-md h1 { font-size: 18px; } .k-md h2 { font-size: 15px; } .k-md h3 { font-size: 14px; }
 .k-md code { padding: .1em .35em; border-radius: 4px; background: var(--k-soft); font-size: .92em; }
@@ -144,7 +144,7 @@ textarea.k-input { resize: vertical; line-height: 1.5; }
 .k-graph { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 12px; min-width: 0; }
 .k-graph-canvas { min-width: 0; overflow-x: auto; border: 1px solid var(--k-line); border-radius: var(--k-r); background: var(--k-bg); }
 /* drawn at its own size (never scaled up), so text matches the page */
-.k-graph-svg { display: block; width: 100%; max-width: 720px; min-width: 560px; height: auto; margin: 0 auto; font: 12px system-ui, sans-serif; }
+.k-graph-svg { display: block; width: 100%; max-width: 720px; min-width: 560px; height: auto; margin: 0 auto; font: 12px var(--sans, system-ui, sans-serif); }
 .k-edge { fill: none; stroke: var(--k-line); stroke-width: 1.5; }
 .k-edge.k-lit { stroke: var(--k-accent); stroke-width: 2; }
 .k-node { cursor: pointer; outline: none; }
@@ -166,7 +166,7 @@ textarea.k-input { resize: vertical; line-height: 1.5; }
 /* PromptEditor */
 .k-prompt-box { display: grid; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--k-line); border-radius: var(--k-r); background: var(--k-card); }
 .k-prompt-box > .k-group-title { margin: 0; }
-.k-prompt { font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.k-prompt { font: 12px/1.55 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 
 /* Library layout: list | reader | provenance; two columns on a tablet, one on a phone */
 .k-split { display: grid; grid-template-columns: 280px minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
