@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,11 +71,29 @@ func TestQERunRecordsResultsAndProgress(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if rep.Latest == nil || rep.Latest.Passed != 1 || rep.Rows[0].Status != "pass" || len(rep.Series) != 1 || rep.Series[0].Coverage <= 0 {
+	if rep.Latest == nil || rep.Latest.Passed != 1 || rep.Rows[0].Status != "pass" || len(rep.Series) != 1 || rep.Series[0].Coverage <= 0 || rep.RunError != nil {
 		t.Fatalf("%+v", rep)
 	}
 	if rec := serveJSON(h, http.MethodGet, "/api/qe/run", ""); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatal(rec.Code)
+	}
+}
+
+// A run that could not start must say why on the tab, not only in the event log.
+func TestQERunThatCannotStartIsReported(t *testing.T) {
+	h, _ := qeRuntime(t)
+	if rec := serveJSON(h, http.MethodPost, "/api/qe/run", ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	var rep qeReport
+	for i := 0; i < 100; i++ {
+		if rep = getQE(t, h); !rep.Running && rep.RunError != nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if rep.RunError == nil || !strings.Contains(rep.RunError.Error, "no Go module") || rep.RunError.T == "" {
+		t.Fatalf("%+v", rep.RunError)
 	}
 }
 

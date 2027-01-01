@@ -36,6 +36,12 @@ type qeReport struct {
 	Problems  []string       `json:"problems"`
 	Tests     []qe.Test      `json:"tests"`
 	Counts    map[string]int `json:"counts"`
+	RunError  *qeRunError    `json:"run_error"` // the last run could not start or finish; nil once a later run succeeds
+}
+
+type qeRunError struct {
+	T     string `json:"t"`
+	Error string `json:"error"`
 }
 
 func (rt *Runtime) qeReport() qeReport {
@@ -60,9 +66,15 @@ func (rt *Runtime) qeReport() qeReport {
 		rep.Problems = append(rep.Problems, err.Error())
 	}
 	for _, ev := range evs {
+		if ev.Ev == "qe-error" {
+			msg, _ := ev.Data["error"].(string)
+			rep.RunError = &qeRunError{T: ev.T, Error: msg}
+			continue
+		}
 		if ev.Ev != "qe-run" {
 			continue
 		}
+		rep.RunError = nil
 		cov, _ := ev.Data["coverage"].(float64)
 		rep.Series = append(rep.Series, qePoint{T: ev.T, Total: num(ev.Data["total"]), Passed: num(ev.Data["passed"]),
 			Failed: num(ev.Data["failed"]), Coverage: cov})

@@ -744,7 +744,7 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .tele-table tr:last-child td { border-bottom: 0; }
 .tele-table tbody tr:hover td { background: var(--secondary); }
 .tele-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tele-table td:last-child span { display: inline-block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.tele-table td:last-child > span:not(.call-status) { display: inline-block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .call-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .call-status .status-dot:not(.ok):not(.err) { background: var(--muted); }
 .err-text { color: var(--err); }
@@ -1125,6 +1125,31 @@ button.btn.destructive { background: var(--err); color: #fff; }
 .qe-label { font-size: 10px; fill: var(--muted); }
 .qe-msg:empty { display: none; }
 .qe-msg { margin: 0 0 10px; }
+.qe-runerr { margin: 0 0 12px; }
+.qe-wide { overflow-x: auto; }
+.qe-wide .tele-table { min-width: 640px; }
+.qe-state-cell { min-width: 150px; }
+.qe-state { font-size: 13px; }
+.qe-state.status-warn, .qe-state.status-err { padding: 0; background: none; border: 0; } /* a table cell, not a banner */
+.qe-run { margin-top: 4px; }
+.qe-run summary { cursor: pointer; color: var(--muted); font-size: 12px; width: max-content; border-radius: var(--radius); }
+.qe-run summary:hover { color: var(--fg); }
+.qe-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0; font-size: 12px; }
+.qe-facts dt { color: var(--muted); }
+.qe-facts dd { margin: 0; overflow-wrap: anywhere; }
+.qe-facts code, .qe-out { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.qe-out { margin: 0; max-height: 240px; max-width: min(560px, 80vw); overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.qe-bar { flex-wrap: wrap; row-gap: 8px; }
+@media (max-width: 600px) { /* rows become stacked blocks: the status stays in view without scrolling sideways */
+  .qe-bar .tele-h { flex-basis: 100%; }
+  .qe-wide .tele-table { min-width: 0; }
+  .qe-wide thead { display: none; }
+  .qe-wide tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .qe-wide tr:last-child { border-bottom: 0; }
+  .qe-wide td { display: block; padding: 2px 0; border: 0; text-align: left; }
+  .qe-wide tbody tr:hover td { background: none; }
+  .qe-props td:nth-child(3), .qe-props td:nth-child(4), .qe-all td:nth-child(3), .qe-all td:nth-child(5) { display: none; }
+}
 
 /* Map: choose which module to break down */
 .fp-target { max-width: 220px; }
