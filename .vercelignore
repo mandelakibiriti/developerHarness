@@ -6,6 +6,6 @@ graphify-out
 floorplan
 imgs
 runs
-docs
+/docs
 *.db
 .DS_Store
