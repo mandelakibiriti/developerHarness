@@ -165,10 +165,10 @@
       const style = document.createElement("style");
       style.textContent =
         ".kit-toast{position:fixed;right:20px;bottom:20px;z-index:1000;display:inline-flex;align-items:center;gap:8px;" +
-        "max-width:min(420px,calc(100vw - 40px));padding:8px 14px;border-radius:999px;font:13px/1.4 system-ui,sans-serif;" +
+        "max-width:min(420px,calc(100vw - 40px));padding:8px 14px;border-radius:999px;font:13px/1.4 var(--sans,system-ui,sans-serif);" +
         "background:var(--fg,#f2f2f2);color:var(--bg,#111);box-shadow:0 4px 16px rgba(0,0,0,.3);" +
         "opacity:0;transform:translateY(8px);transition:opacity .15s,transform .15s;pointer-events:none}" +
-        ".kit-toast.show{opacity:1;transform:none}.kit-toast.error{background:#b3261e;color:#fff}" +
+        ".kit-toast.show{opacity:1;transform:none}.kit-toast.error{background:var(--err,#b3261e);color:var(--bg,#fff)}" +
         ".kit-toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
         "@media (prefers-reduced-motion:reduce){.kit-toast{transition:none}}";
       document.head.append(style);

@@ -95,7 +95,9 @@
     const css = getComputedStyle(document.documentElement);
     const xterm = new window.Terminal({
       cursorBlink: true, fontSize: 12.5, scrollback: 5000,
-      fontFamily: '"Geist Mono", ui-monospace, Menlo, monospace',
+      // System mono, not the UI's Atkinson Hyperlegible Mono: TUIs draw with box and
+      // block glyphs (U+2500-259F) that Atkinson lacks, and mixed widths break the grid.
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       theme: { background: css.getPropertyValue("--bg").trim() || "#0b0b0c", foreground: css.getPropertyValue("--fg").trim() || "#e6e6e6",
         cursor: css.getPropertyValue("--accent").trim() || "#4c8dff", selectionBackground: "rgba(76,141,255,.3)" },
     });

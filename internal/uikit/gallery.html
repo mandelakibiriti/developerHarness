@@ -9,11 +9,11 @@
   /* the harness's colour tokens; a page that already has --fg, --bg … skips this */
   :root { --bg: hsl(240 10% 3.9%); --card: hsl(240 10% 5.5%); --secondary: hsl(240 3.7% 15.9%); --input: hsl(240 3.7% 15.9%);
     --primary: hsl(0 0% 98%); --primary-fg: hsl(240 5.9% 10%); --radius: .5rem; --border: hsl(240 3.7% 15.9%); --fg: hsl(0 0% 98%);
-    --muted: hsl(240 5% 64.9%); --accent: hsl(217.2 91.2% 59.8%); --ok: hsl(142 71% 45%); --warn: hsl(38 92% 50%); --err: hsl(0 72% 51%); color-scheme: dark; }
+    --muted: hsl(240 5% 64.9%); --accent: hsl(217.2 91.2% 63.5%); --ok: hsl(142 71% 45%); --warn: hsl(38 92% 50%); --err: hsl(0 72% 65%); color-scheme: dark; }
   :root[data-theme="light"] { --bg: hsl(0 0% 100%); --card: hsl(0 0% 100%); --secondary: hsl(240 4.8% 95.9%); --input: hsl(240 5.9% 90%);
-    --primary: hsl(240 5.9% 10%); --primary-fg: hsl(0 0% 98%); --border: hsl(240 5.9% 90%); --fg: hsl(240 10% 3.9%); --muted: hsl(240 3.8% 46.1%);
-    --accent: hsl(221.2 83.2% 53.3%); --ok: hsl(142 72% 29%); --warn: hsl(32 95% 40%); --err: hsl(0 72% 45%); color-scheme: light; }
-  body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font: 13px/1.5 Geist, Inter, system-ui, -apple-system, sans-serif; }
+    --primary: hsl(240 5.9% 10%); --primary-fg: hsl(0 0% 98%); --border: hsl(240 5.9% 90%); --fg: hsl(240 10% 3.9%); --muted: hsl(240 3.8% 45%);
+    --accent: hsl(221.2 83.2% 50%); --ok: hsl(142 72% 27%); --warn: hsl(32 95% 31%); --err: hsl(0 72% 44%); color-scheme: light; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font: 13px/1.5 var(--sans, system-ui, -apple-system, sans-serif); }
   main { display: grid; gap: 24px; max-width: 1280px; margin: 0 auto; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   h1 { margin: 0; font-size: 18px; } h2.g { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
