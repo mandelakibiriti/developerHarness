@@ -125,6 +125,7 @@ func TestEveryFolderKeepsItsGraphWhateverTheWorkingFolder(t *testing.T) {
 func TestHomeIsAWorkingFolderAndItsSearchSkipsLibrary(t *testing.T) {
 	do, _ := craftRuntime(t)
 	home := os.Getenv("HOME")
+	t.Setenv("USERPROFILE", home) // Windows takes home from here, not HOME
 	os.MkdirAll(filepath.Join(home, "Library", "zzapp"), 0o755)
 	os.MkdirAll(filepath.Join(home, "code", "zzwork"), 0o755)
 	if rec := do("POST", "/api/workdir", `{"path":"~"}`); rec.Code != 200 {
