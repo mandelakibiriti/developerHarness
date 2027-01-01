@@ -362,19 +362,18 @@ func (rt *Runtime) handleTrail(w http.ResponseWriter, r *http.Request) {
 func numf(v any) float64 { f, _ := v.(float64); return f }
 
 // The store and planner summaries count what Trail shows: every agent session in the event log,
-// forgotten ones too, and each harness run that asked a model (a run with no model call is left
-// out: it spent nothing).
+// forgotten ones too, and the harness's own model calls. A harness session can run for days, so
+// its calls go as runs: consecutive calls for the same purpose (Propose tests, a research plan,
+// an explainer), each with its own start, model, tokens and cost.
 func init() {
 	storesync.TrailSessions = func(evs []events.Event) []*pb.AgentSession {
 		var out []*pb.AgentSession
 		for _, s := range buildTrail(evs, func(string) bool { return false }) {
-			if s.Kind == "harness" && s.Requests == 0 {
+			if s.Kind == "harness" {
+				out = append(out, harnessRuns(s)...)
 				continue
 			}
-			agent, via := s.Agent, "agent"
-			if s.Kind == "harness" {
-				agent, via = "harness", "harness"
-			}
+			agent := s.Agent
 			if agent == "" {
 				agent = "agent" // an older session-start without its agent
 			}
@@ -382,9 +381,38 @@ func init() {
 			if len(s.Models) > 0 {
 				model = s.Models[0]
 			}
-			out = append(out, &pb.AgentSession{Id: s.ID, Agent: agent, Via: via, Model: model, StartedAt: s.Started, EndedAt: s.Ended,
+			out = append(out, &pb.AgentSession{Id: s.ID, Agent: agent, Via: "agent", Model: model, StartedAt: s.Started, EndedAt: s.Ended,
 				TokensIn: int64(s.In), TokensOut: int64(s.Out), CostUsd: s.CostUSD, TokensReported: s.In+s.Out > 0})
 		}
 		return out
 	}
+}
+
+// harnessRuns splits a harness session's model calls into runs of one purpose each.
+func harnessRuns(s trailSession) []*pb.AgentSession {
+	var out []*pb.AgentSession
+	var cur *pb.AgentSession
+	purpose := ""
+	for _, st := range s.Steps {
+		if st.Kind != "llm" {
+			continue
+		}
+		if cur == nil || st.Purpose != purpose {
+			purpose = st.Purpose
+			name := "harness"
+			if purpose != "" {
+				name += " · " + purpose
+			}
+			cur = &pb.AgentSession{Id: s.ID + "/" + st.Call, Agent: name, Via: "harness", Model: st.Model, StartedAt: st.T}
+			out = append(out, cur)
+		}
+		cur.TokensIn += int64(st.In)
+		cur.TokensOut += int64(st.Out)
+		cur.CostUsd += st.CostUSD
+		cur.TokensReported = cur.TokensIn+cur.TokensOut > 0
+		if t, err := time.Parse(time.RFC3339, st.T); err == nil {
+			cur.EndedAt = t.Add(time.Duration(st.Ms) * time.Millisecond).UTC().Format(time.RFC3339)
+		}
+	}
+	return out
 }
