@@ -147,18 +147,48 @@ kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-r
 @media (max-width: 980px) { .loop { grid-template-columns: 1fr; } .loop li { border-left: 0; border-top: 1px solid var(--border); } .loop li:first-child { border-top: 0; } }
 
 .tabs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: start; margin-top: 88px; }
-.bench { grid-column: 1 / -1; margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fbfbfa; }
-:root[data-theme="dark"] .bench { background: #0b0b0c; }
-:root[data-theme="dark"] .bench img { filter: invert(.93) hue-rotate(180deg) contrast(.95); }
-.groups { margin: 28px 0 0; padding: 0; }
-.groups > div { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 18px 0; border-top: 1px solid var(--border); }
-.groups > div:last-child { border-bottom: 1px solid var(--border); }
-.groups dt { font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.groups dt small { font-size: 0.85rem; font-weight: 450; color: var(--muted); }
-.groups dd { margin: 0; color: var(--muted); font-size: 0.95rem; max-width: 56ch; }
+/* Tab tour: without JS every tab shows its text; with JS one panel shows the tab the tour, a hover, a focus or a tap is on. */
+.tabs-grid > div:not(.tour) { order: -1; grid-column: 1 / -1; max-width: 72ch; }
+.tabs-grid > .tour { grid-column: 1 / -1; }
+.tour { --tour-ms: 3500ms; margin: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); padding: 20px; display: grid; gap: 20px; }
+.tour ul { list-style: none; margin: 0; padding: 0; }
+.tour-rail { display: grid; gap: 14px; }
+.tour-group-name { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin: 0 0 4px 10px; }
+.tour-group ul { display: grid; gap: 2px; }
+.tour-tab { position: relative; display: block; width: 100%; min-height: 40px; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.tour-name { font-weight: 600; font-size: 0.95rem; }
+.tour-text { display: block; margin-top: 2px; color: var(--muted); font-size: 0.9rem; }
+.tour-panel, .tour-play { display: none; }
+.tour.is-live { grid-template-columns: minmax(170px, 230px) minmax(0, 1fr); align-items: start; }
+.tour.is-live .tour-text { display: none; }
+.tour.is-live .tour-group ul { gap: 0; }
+.tour.is-live .tour-tab { color: var(--muted); }
+.tour.is-live .tour-tab:hover, .tour.is-live .tour-tab[aria-current="true"] { background: var(--sunk); color: var(--fg); }
+.tour.is-live .tour-tab[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+.tour.is-running .tour-tab[aria-current="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 4px; height: 2px; border-radius: 1px; background: var(--accent); transform-origin: left; animation: tour-fill var(--tour-ms) linear forwards; }
+@keyframes tour-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.tour.is-live .tour-panel { display: block; position: sticky; top: 92px; min-height: 220px; padding: 28px 32px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+.tour-panel .tour-hint { margin: 0; color: var(--muted); }
+.tour-panel .tour-kicker { margin: 0 0 6px; font-size: 0.82rem; font-weight: 600; color: var(--accent); }
+.tour-panel h4 { margin: 0 0 12px; font-size: clamp(1.35rem, 2.4vw, 1.9rem); line-height: 1.2; }
+.tour-panel p { margin: 0 0 10px; max-width: 52ch; font-size: 1.05rem; }
+.tour-panel .tour-when { color: var(--muted); font-size: 0.95rem; }
+.tour.is-live .tour-play { display: inline-flex; grid-column: 1 / -1; justify-self: start; min-height: 40px; padding: 8px 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: none; color: var(--fg); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.tour-tab:focus-visible, .tour-play:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) { .tour-panel > * { animation: tour-in 220ms ease-out; } }
+@keyframes tour-in { from { opacity: 0; transform: translateY(4px); } }
+@media (max-width: 640px) {
+  .tour { padding: 14px; }
+  .tour.is-live { grid-template-columns: minmax(0, 1fr); }
+  .tour.is-live .tour-group ul { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tour.is-live .tour-tab { width: auto; min-height: 44px; border: 1px solid var(--border); }
+  .tour.is-live .tour-tab[aria-current="true"]::before { display: none; }
+  .tour.is-live .tour-tab[aria-current="true"] { border-color: var(--accent); }
+  .tour.is-live .tour-panel { position: static; min-height: 200px; padding: 18px; }
+}
 .level { margin-top: 24px; padding: 16px 18px; border-radius: var(--radius); background: var(--sunk); border: 1px solid var(--border); font-size: 0.95rem; color: var(--muted); }
 .level strong { color: var(--fg); font-weight: 600; }
-@media (max-width: 980px) { .tabs-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; } .bench { position: static; } }
+@media (max-width: 980px) { .tabs-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
 
 /* Privacy */
 .privacy-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 56px; margin-top: 44px; align-items: start; }
@@ -305,7 +335,6 @@ td:first-child { min-width: 9.5em; }
 :root[data-theme="dark"] .token-flow img { filter: invert(.92) hue-rotate(180deg); }
 .token-flow a { display: block; max-width: 640px; margin: 0 auto; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .prose .token-flow img { border: 0; border-radius: 0; width: 100%; }
-.bench figcaption { margin: 0; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 0.85rem; }
 .code:not(:has(.copy:not([hidden]))) pre { padding-top: 16px; }
 .prose .steps > li > h3 + p { margin-top: 2px; }
 @media (max-width: 600px) {

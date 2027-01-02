@@ -83,20 +83,52 @@
       </ol>
 
       <div class="tabs-grid">
-        <figure class="bench">
-          <img src="assets/img/tab-flow.png" width="1874" height="680" loading="lazy" alt="Five steps, one tab group each: 1 Connect (Settings), 2 Understand (Research, Learn), 3 Design and build (Architect to Graph), 4 Check (Quality, Evals), 5 Watch (Trail, Telemetry).">
-          <figcaption>Connect, understand, design and build, check, watch: the order you use the tabs in.</figcaption>
-        </figure>
+        <div class="tour" data-tour>
+          <ul class="tour-rail" aria-label="The harness tabs">
+            <li class="tour-group"><span class="tour-group-name">Monitor</span>
+              <ul>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Overview</span><span class="tour-text"><span class="tour-what">Lists the agent tools on this computer and their state. Launch, stop, install or check them for updates.</span> <span class="tour-when">Use it when: you start the day, or want a new tool.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Telemetry</span><span class="tour-text"><span class="tour-what">Model calls, tokens, time, errors and cost, by feature and model.</span> <span class="tour-when">Use it when: you want to know what it cost.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Trail</span><span class="tour-text"><span class="tour-what">Replays agent sessions and logs each model request.</span> <span class="tour-when">Use it when: you want to see what an agent did.</span></span></button></li>
+              </ul>
+            </li>
+            <li class="tour-group"><span class="tour-group-name">Research &amp; learning</span>
+              <ul>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Research</span><span class="tour-text"><span class="tour-what">Turns a topic into notes with a source for every claim.</span> <span class="tour-when">Use it when: you are learning a new subject.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Learn</span><span class="tour-text"><span class="tour-what">Turns approved notes into an offline HTML explainer, then publishes it.</span> <span class="tour-when">Use it when: your notes are approved.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Library</span><span class="tour-text"><span class="tour-what">Every document of every topic, as a list or a graph.</span> <span class="tour-when">Use it when: you want to find or review a document.</span></span></button></li>
+              </ul>
+            </li>
+            <li class="tour-group"><span class="tour-group-name">Build</span>
+              <ul>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Architect</span><span class="tour-text"><span class="tour-what">Writes the architecture, requirements and API contract into docs/.</span> <span class="tour-when">Use it when: you are starting something new.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Map</span><span class="tour-text"><span class="tour-what">Turns the spec into components, tracks and a build order.</span> <span class="tour-when">Use it when: your spec is ready.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Explorer</span><span class="tour-text"><span class="tour-what">Writes code test first from the spec, runs it and answers: will this work?</span> <span class="tour-when">Use it when: you are writing code.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Graph</span><span class="tour-text"><span class="tour-what">Builds a graph of a folder&rsquo;s code so you can search it and ask about it.</span> <span class="tour-when">Use it when: you are learning a codebase.</span></span></button></li>
+              </ul>
+            </li>
+            <li class="tour-group"><span class="tour-group-name">Assurance</span>
+              <ul>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Evals</span><span class="tour-text"><span class="tour-what">Eval runs, proposed improvements and signals from daily use.</span> <span class="tour-when">Use it when: you want to know if the harness is improving.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Quality</span><span class="tour-text"><span class="tour-what">Proposes tests from docs/ before the code, then runs them as you build.</span> <span class="tour-when">Use it when: before and during a build.</span></span></button></li>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Cybersecurity</span><span class="tour-text"><span class="tour-what">The guard that checks every agent tool call, and pentests of apps you own.</span> <span class="tour-when">Use it when: you want to limit or test what ships.</span></span></button></li>
+              </ul>
+            </li>
+            <li class="tour-group"><span class="tour-group-name">Settings</span>
+              <ul>
+              <li><button type="button" class="tour-tab" aria-describedby="tour-panel"><span class="tour-name">Settings</span><span class="tour-text"><span class="tour-what">Model API keys, your secret, and the optional store and planner.</span> <span class="tour-when">Use it when: the first run, to add a key.</span></span></button></li>
+              </ul>
+            </li>
+          </ul>
+          <div class="tour-panel" id="tour-panel" aria-live="polite">
+            <p class="tour-hint">Hover over or tap a tab to see what it does.</p>
+          </div>
+          <button type="button" class="tour-play" hidden>Pause tour</button>
+        </div>
         <div>
           <h3>One server, four groups of tabs</h3>
           <p class="intro"><code>harness up</code> starts one server on your computer. Every tab in the browser is a station on it.</p>
-          <dl class="groups">
-            <div><dt>Monitor <small>Overview, Telemetry, Trail</small></dt><dd>The agent tools on this computer and their state, what each model call cost, and replays of what an agent did.</dd></div>
-            <div><dt>Research &amp; learning <small>Research, Learn, Library</small></dt><dd>Turn a topic into notes with a source for every claim, then into an offline explainer page.</dd></div>
-            <div><dt>Build <small>Architect, Map, Explorer, Graph</small></dt><dd>Write the spec, plan the build, write and run code, and search a codebase as a graph.</dd></div>
-            <div><dt>Assurance <small>Evals, Quality, Cybersecurity</small></dt><dd>Tests proposed before the code, eval runs, and a guard that checks every tool call an agent makes.</dd></div>
-            <div><dt>Settings</dt><dd>Model keys, your secret, and the optional store and planner.</dd></div>
-          </dl>
+          
           <p class="level">Set your <strong>Skill</strong> level in the top bar. <strong>Beginner</strong>: you write the code and get hints. <strong>Intermediate</strong>: you review what the agent writes. <strong>Advanced</strong>: the agent works behind gates.</p>
           <p class="intro"><a href="docs/tabs.html">Every tab, and when to use it</a></p>
         </div>

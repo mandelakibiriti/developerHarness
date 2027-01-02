@@ -60,4 +60,55 @@
       });
     });
   });
+
+  // Tab tour: steps through the tabs while in view; a hover, focus or tap shows that tab instead.
+  var tour = document.querySelector("[data-tour]");
+  if (tour) {
+    var tabs = Array.prototype.slice.call(tour.querySelectorAll(".tour-tab"));
+    var panel = tour.querySelector(".tour-panel");
+    var play = tour.querySelector(".tour-play");
+    var ms = 3500, at = -1, timer = null, inside = false, seen = false;
+    var paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text; return n; }
+    function show(k) {
+      at = k;
+      tabs.forEach(function (t, n) { if (n === k) t.setAttribute("aria-current", "true"); else t.removeAttribute("aria-current"); });
+      var t = tabs[k];
+      panel.replaceChildren(
+        el("p", "tour-kicker", t.closest(".tour-group").querySelector(".tour-group-name").textContent),
+        el("h4", "", t.querySelector(".tour-name").textContent),
+        el("p", "", t.querySelector(".tour-what").textContent),
+        el("p", "tour-when", t.querySelector(".tour-when").textContent));
+    }
+    function hint() {
+      at = -1;
+      tabs.forEach(function (t) { t.removeAttribute("aria-current"); });
+      panel.replaceChildren(el("p", "tour-hint", "Hover over or tap a tab to see what it does."));
+    }
+    function stop() { clearInterval(timer); timer = null; tour.classList.remove("is-running"); }
+    function run() {
+      stop();
+      if (paused || inside || !seen) return;
+      show(at < 0 ? 0 : at);
+      tour.classList.add("is-running");
+      timer = setInterval(function () { show((at + 1) % tabs.length); }, ms);
+    }
+    function label() { play.textContent = paused ? "Play tour" : "Pause tour"; }
+    function enter(k) { inside = true; stop(); show(k); }
+    function leave() { inside = false; if (paused) hint(); else run(); }
+    tour.classList.add("is-live");
+    tour.style.setProperty("--tour-ms", ms + "ms");
+    play.hidden = false; label();
+    tabs.forEach(function (t, n) {
+      t.addEventListener("mouseenter", function () { enter(n); });
+      t.addEventListener("focus", function () { enter(n); });
+      t.addEventListener("click", function () { paused = true; label(); enter(n); });
+    });
+    tour.querySelector(".tour-rail").addEventListener("mouseleave", leave);
+    tour.addEventListener("focusout", function (e) { if (!tour.contains(e.relatedTarget)) leave(); });
+    play.addEventListener("click", function () { paused = !paused; label(); inside = false; if (paused) { stop(); hint(); } else run(); });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (es) { seen = es[0].isIntersecting; if (seen) run(); else stop(); }, { threshold: 0.4 }).observe(tour);
+    } else { seen = true; run(); }
+  }
 })();
